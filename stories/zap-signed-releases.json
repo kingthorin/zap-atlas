@@ -1,0 +1,72 @@
+{
+  "title": "Signed Windows and macOS releases from ZAP 2.17.1",
+  "description": "How the Windows and macOS installers came to be signed in the 2.17.1 release, after requests dating back to 2017 and 2020.",
+  "narrative": "Anyone who installed ZAP on Windows or a Mac before 2.17.1 probably met a warning before they met the tool. Windows SmartScreen flagged the installer, and macOS Gatekeeper blocked the app because it came from a developer it could not verify, so users had to work around the block before they could start. The requests to fix this were not new. The Windows signing request was opened in 2017 and the macOS one in 2020.\n\nThe 2.17.1 release, posted on 29 November 2026, is where that changed. Simon Bennetts, who wrote the release post, says the Windows and macOS releases are now signed, and thanks Lior Poterman from the Checkmarx DevOps team for the work. The post notes that Checkmarx employs three Core Team members full time on ZAP, which is the context for work like this. It does not say how the signing was set up.\n\nThe same release had a less welcome job. The Java runtime bundled with the macOS build was updated to fix CVE-2026-114938, known as Java4Shell or Java2Shell. The flaw only bites on x86-64 CPUs with the relevant AVX-512 instructions, so Apple Silicon Macs are not affected, but the post recommends updating on macOS anyway, especially on Intel Macs. Windows and Linux builds do not bundle Java, so those users depend on whatever Java they already run.\n\nFor a tool often installed on a laptop for a single test, a signed installer probably matters most to people outside the project, who have no other way to know the download is genuine. The release notes list the rest of the changes.",
+  "narrative_sources": [
+    {
+      "label": "ZAP 2.17.1, the release post",
+      "url": "https://www.zaproxy.org/blog/2026-11-29-zap-2-17-1/"
+    },
+    {
+      "label": "ZAP 2.17.1 release notes",
+      "url": "https://www.zaproxy.org/docs/desktop/releases/2.17.1/"
+    },
+    {
+      "label": "Windows signing request, issue 3337",
+      "url": "https://github.com/zaproxy/zaproxy/issues/3337"
+    },
+    {
+      "label": "macOS signing request, issue 6162",
+      "url": "https://github.com/zaproxy/zaproxy/issues/6162"
+    }
+  ],
+  "group": "history",
+  "date": "2026-11-29",
+  "status": "reviewed",
+  "chapters": [
+    {
+      "title": "The signing requests",
+      "text": "The Windows signing request, issue 3337, was opened in 2017, and the macOS request, issue 6162, in 2020. The 2.17.1 release post says that before signing, Windows SmartScreen warned at install time and macOS Gatekeeper blocked ZAP as not from a verified developer, so users needed workarounds.",
+      "evidence": [
+        {
+          "label": "Windows signing request, issue 3337",
+          "url": "https://github.com/zaproxy/zaproxy/issues/3337"
+        },
+        {
+          "label": "macOS signing request, issue 6162",
+          "url": "https://github.com/zaproxy/zaproxy/issues/6162"
+        }
+      ]
+    },
+    {
+      "title": "Signed releases in 2.17.1",
+      "text": "The 2.17.1 release post, by Simon Bennetts, says the Windows and macOS releases are now signed, and thanks Lior Poterman from the Checkmarx DevOps team for the signing. The release notes give the full list of changes.",
+      "milestones": ["milestone:zaproxy:v2.17.1"],
+      "evidence": [
+        {
+          "label": "ZAP 2.17.1, the release post",
+          "url": "https://www.zaproxy.org/blog/2026-11-29-zap-2-17-1/"
+        },
+        {
+          "label": "ZAP 2.17.1 release notes",
+          "url": "https://www.zaproxy.org/docs/desktop/releases/2.17.1/"
+        }
+      ]
+    },
+    {
+      "title": "The macOS Java runtime",
+      "text": "The Java runtime bundled with the macOS release was updated to 17.0.21.1+2 to fix CVE-2026-114938 (Java4Shell or Java2Shell), a flaw in a hardware-accelerated Base64 decoder in OpenJDK 17 and later. The post says it is only exploitable on x86-64 CPUs with AVX-512 instructions, so Apple Silicon Macs are not affected, and recommends updating on macOS, especially on Intel Macs. Windows and Linux builds do not bundle a Java runtime.",
+      "milestones": ["milestone:zaproxy:v2.17.1"],
+      "evidence": [
+        {
+          "label": "ZAP 2.17.1, the release post",
+          "url": "https://www.zaproxy.org/blog/2026-11-29-zap-2-17-1/"
+        },
+        {
+          "label": "Java4Shell",
+          "url": "https://java4shell.io/"
+        }
+      ]
+    }
+  ]
+}
