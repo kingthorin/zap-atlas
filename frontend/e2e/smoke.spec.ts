@@ -417,6 +417,8 @@ test("timeline: story markers are packed so that none sits on another", async ({
 });
 
 test("timeline: repositories can be hidden, a dragged range zooms, and the choices survive", async ({ page }) => {
+  page.on("console", m => { if (m.text().includes("debug select") || m.type() === "error") console.log(`[browser ${m.type()}] ${m.text()}`); });   // TEMP DEBUG: printed in the CI log
+  page.on("pageerror", e => console.log(`[browser pageerror] ${e.message}`));
   await page.setViewportSize({ width: 1280, height: 1100 });
   await page.goto("timeline");
   const lanes = () => page.locator("svg[role=group] text[font-weight='bold']", { hasText: /^(zap|zest|browser)/ });   // the repository lanes only: "Stories" and "Core team" are also bold, and the team lane loads late

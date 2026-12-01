@@ -133,6 +133,7 @@ export default function TimelinePage() {
   };
   const clampX = (v: number) => Math.max(ML, Math.min(W - MR, v));
   const onSelectStart = (e: React.PointerEvent<SVGRectElement>) => {
+    console.log("[debug select] start", { button: e.button, selectMode, shift: e.shiftKey, x: svgX(e) }); // TEMP DEBUG
     if (e.button || !(selectMode || e.shiftKey)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     bandRef.current = { a: clampX(svgX(e)), b: clampX(svgX(e)) };
@@ -145,6 +146,7 @@ export default function TimelinePage() {
   };
   const onSelectEnd = () => {
     const r = bandRef.current;
+    console.log("[debug select] end", { band: r, k: t.k, x: t.x, hasZoom: !!zoomRef.current }); // TEMP DEBUG
     bandRef.current = null; setBand(null);
     if (!r) return;
     const [a, b] = [Math.min(r.a, r.b), Math.max(r.a, r.b)];
