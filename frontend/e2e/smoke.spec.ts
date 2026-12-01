@@ -30,6 +30,10 @@ test("overview: the π hat tip opens and closes its card", async ({ page }) => {
   await expect(page.locator("#hat-tip-card")).toContainText("The Net");
   await tip.click();
   await expect(page.locator("#hat-tip-card")).toHaveCount(0);
+  await tip.click();
+  await page.keyboard.press("Escape");                                   // Escape hides it again
+  await expect(page.locator("#hat-tip-card")).toHaveCount(0);
+  await expect(tip).toBeFocused();
 });
 
 test("overview: tiles, activity chart, latest panel and featured stories", async ({ page }) => {

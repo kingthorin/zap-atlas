@@ -185,7 +185,7 @@ function HatTip() {
     card.current.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
   }, [open]);
   return (
-    <span className="block text-right">
+    <span className="block text-right" onKeyDown={e => { if (e.key === "Escape" && open) { setOpen(false); (e.currentTarget.querySelector("button") as HTMLButtonElement | null)?.focus(); } }}>
       <button type="button" aria-expanded={open} aria-controls="hat-tip-card" onClick={() => setOpen(o => !o)}
         className="px-1 rounded text-slate-500 hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
         π<span className="sr-only"> (a hat tip)</span>
