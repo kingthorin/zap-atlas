@@ -200,8 +200,9 @@ test("stories filter by status, keep it in the URL and step to the next draft", 
   await expect(cards).toHaveCount(drafts);
   expect(await page.locator("a[href*='/stories/'] h3", { hasText: "draft" }).count()).toBe(drafts);
   await page.getByRole("button", { name: /^Features and add-ons/ }).click();   // counts follow the group
+  await expect.poll(() => n("Draft")).not.toBe(drafts);                       // the group filter has applied
   const featureDrafts = await n("Draft");
-  await expect(cards).toHaveCount(featureDrafts);                              // the list follows the group after the transition
+  await expect(cards).toHaveCount(featureDrafts);                              // the list follows the group
   expect(await n("Draft")).toBe(featureDrafts);
   await page.goto("stories?status=draft");                                      // a bookmarked queue
   await expect(cards).toHaveCount(drafts);
