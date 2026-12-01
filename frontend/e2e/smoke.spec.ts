@@ -416,7 +416,7 @@ test("timeline: story markers are packed so that none sits on another", async ({
   expect((await overlapping()).n).toBe(0);                                                    // and in a year with many stories
 });
 
-test("timeline: repositories can be hidden, a dragged range zooms, and the choices survive", async ({ page }) => {
+test("timeline: repositories can be hidden, a dragged range zooms, and the choices survive", async ({ page }, testInfo) => {
   page.on("console", m => { if (m.text().includes("debug select") || m.type() === "error") console.log(`[browser ${m.type()}] ${m.text()}`); });   // TEMP DEBUG: printed in the CI log
   page.on("pageerror", e => console.log(`[browser pageerror] ${e.message}`));
   await page.setViewportSize({ width: 1280, height: 1100 });
@@ -446,6 +446,14 @@ test("timeline: repositories can be hidden, a dragged range zooms, and the choic
   await page.getByRole("button", { name: "Select range" }).click();                         // the toggle: plain drag selects
   await expect(page.getByRole("button", { name: "Select range" })).toHaveAttribute("aria-pressed", "true");
   const box2 = (await page.locator("svg[role=group] rect[style*='touch-action']").boundingBox())!;   // measured again: the page may have moved
+  // TEMP DEBUG: what is under the start of the plain drag, and where the chart is, attached to the test result.
+  const hit = await page.evaluate(([x, y, b]) => {
+    const el = document.elementFromPoint(x, y);
+    return { point: [x, y], chart: b, scrollY: window.scrollY, topmost: el && {
+      tag: el.tagName, id: el.id, role: el.getAttribute("role"), aria: el.getAttribute("aria-label"),
+      cls: (el.getAttribute("class") ?? "").slice(0, 160), style: (el.getAttribute("style") ?? "").slice(0, 160) } };
+  }, [box2.x + box2.width * 0.3, box2.y + 100, box2] as const);
+  await testInfo.attach("plain-drag-hit-test", { body: JSON.stringify(hit, null, 2), contentType: "application/json" });
   await page.mouse.move(box2.x + box2.width * 0.3, box2.y + 100);
   await page.mouse.down();
   await page.mouse.move(box2.x + box2.width * 0.5, box2.y + 100, { steps: 5 });
