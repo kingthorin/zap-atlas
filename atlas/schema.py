@@ -48,10 +48,11 @@ RELATIONSHIP_TYPES = [
     "MODIFIED_BY",
     "INTRODUCED_BY",
     "PART_OF",
+    "BUNDLES",
 ]
 
 # Evidence types for relationship confidence
-EVIDENCE_TYPES = ["syntactic", "inferred", "resolved"]
+EVIDENCE_TYPES = ["syntactic", "inferred", "resolved", "documented"]
 
 # ---------------------------------------------------------------------------
 # ID helpers

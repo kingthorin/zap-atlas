@@ -27,9 +27,15 @@ class Ecosystem:
     coverage: dict = field(default_factory=dict)
 
 
+# Repos whose code an add-on ships a copy of, with the add-on's short id and the file that says so.
+BUNDLED_BY = {"browser-extension": ("client", "README.md")}
+
+
 def discover_ecosystem(repo_name: str, repo_path: Path, revision: str | None = None) -> Ecosystem:
     eco = Ecosystem()
     mods = discover_modules(repo_path)
+    if not mods and (repo_path / "package.json").is_file() and (repo_path / "source").is_dir():
+        _javascript_module(repo_name, revision, eco)
     known_addons = {m.slug or Path(m.path).name for m in mods if m.is_addon}
     cov = {"modules": len(mods), "addons": 0, "addons_without_status": 0,
            "addons_without_name": 0, "docs": 0, "unresolved_dependencies": 0}
@@ -78,6 +84,22 @@ def discover_ecosystem(repo_name: str, repo_path: Path, revision: str | None = N
     _resolve_doc_links(repo_name, repo_path, revision, topics, eco, cov)
     eco.coverage = cov
     return eco
+
+
+def _javascript_module(repo_name: str, revision: str | None, eco: Ecosystem) -> None:
+    """A JavaScript or TypeScript project without a Gradle build, such as the browser extension: one module, ``source``.
+
+    Its code is not parsed. The one link Atlas records is an add-on that ships a copy of it, when known."""
+    mid = module_id(repo_name, "source")
+    eco.modules.append(asdict(Module(id=mid, repository=repo_name, name=repo_name, path="source", kind="javascript", addon=False)))
+    eco.relationships.append(asdict(Relationship(
+        source=repo_id(repo_name), target=mid, type="CONTAINS", repository=repo_name,
+        source_revision=revision, evidence_type="resolved", source_file="package.json")))
+    if repo_name in BUNDLED_BY:
+        slug, doc = BUNDLED_BY[repo_name]
+        eco.relationships.append(asdict(Relationship(
+            source=addon_id(slug), target=mid, type="BUNDLES", repository=repo_name,
+            source_revision=revision, evidence_type="documented", source_file=doc)))
 
 
 def _resolve_doc_links(repo_name, repo_path, revision, topics, eco, cov) -> None:

@@ -82,3 +82,22 @@ def test_groovy_root_build_is_one_module(tmp_path):
     (tmp_path / "build.gradle").write_text("plugins { id 'java' }")
     eco = discover_ecosystem("zest", tmp_path)
     assert [(m["id"], m["path"], m["addon"]) for m in eco.modules] == [("module:zest:src", "src", False)]
+
+
+def test_javascript_repo_is_one_module_bundled_by_client(tmp_path):
+    (tmp_path / "source").mkdir()
+    (tmp_path / "package.json").write_text("{}")
+    eco = discover_ecosystem("browser-extension", tmp_path)
+    assert [(m["id"], m["path"], m["addon"]) for m in eco.modules] == [
+        ("module:browser-extension:source", "source", False)]
+    bundles = [r for r in eco.relationships if r["type"] == "BUNDLES"]
+    assert [(r["source"], r["target"], r["evidence_type"]) for r in bundles] == [
+        ("addon:client", "module:browser-extension:source", "documented")]
+
+
+def test_javascript_repo_without_bundling_add_on(tmp_path):
+    (tmp_path / "source").mkdir()
+    (tmp_path / "package.json").write_text("{}")
+    eco = discover_ecosystem("other-web", tmp_path)
+    assert len(eco.modules) == 1
+    assert not [r for r in eco.relationships if r["type"] == "BUNDLES"]
