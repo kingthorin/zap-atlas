@@ -439,17 +439,16 @@ test("timeline: repositories can be hidden, a dragged range zooms, and the choic
   await page.mouse.move(box.x + box.width * 0.6, box.y + 100, { steps: 5 });
   await page.mouse.up();
   await page.keyboard.up("Shift");
-  const [b0, b1] = await span();
-  expect(b1 - b0).toBeLessThan((a1 - a0) * 0.3);
+  await expect.poll(async () => { const [x, y] = await span(); return y - x; }).toBeLessThan((a1 - a0) * 0.3);
   await page.getByRole("button", { name: "Reset" }).click();
   await page.getByRole("button", { name: "Select range" }).click();                         // the toggle: plain drag selects
   await expect(page.getByRole("button", { name: "Select range" })).toHaveAttribute("aria-pressed", "true");
-  await page.mouse.move(box.x + box.width * 0.3, box.y + 100);
+  const box2 = (await page.locator("svg[role=group] rect[style*='touch-action']").boundingBox())!;   // measured again: the page may have moved
+  await page.mouse.move(box2.x + box2.width * 0.3, box2.y + 100);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.5, box.y + 100, { steps: 5 });
+  await page.mouse.move(box2.x + box2.width * 0.5, box2.y + 100, { steps: 5 });
   await page.mouse.up();
-  const [c0, c1] = await span();
-  expect(c1 - c0).toBeLessThan((a1 - a0) * 0.3);
+  await expect.poll(async () => { const [x, y] = await span(); return y - x; }).toBeLessThan((a1 - a0) * 0.3);
 });
 
 test("full width is offered on wide screens for data pages only", async ({ page }) => {
