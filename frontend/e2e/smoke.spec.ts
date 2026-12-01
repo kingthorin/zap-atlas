@@ -20,6 +20,18 @@ test("overview shows non-zero totals", async ({ page }) => {
   for (const s of await stats.allTextContents()) expect(Number(s)).toBeGreaterThan(0);
 });
 
+test("overview: the π hat tip opens and closes its card", async ({ page }) => {
+  await page.goto("");
+  const tip = page.getByRole("button", { name: /hat tip/ });
+  await expect(tip).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#hat-tip-card")).toHaveCount(0);
+  await tip.click();
+  await expect(tip).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#hat-tip-card")).toContainText("The Net");
+  await tip.click();
+  await expect(page.locator("#hat-tip-card")).toHaveCount(0);
+});
+
 test("overview: tiles, activity chart, latest panel and featured stories", async ({ page }) => {
   await page.goto("");
   const explore = page.getByRole("region", { name: "Explore" });

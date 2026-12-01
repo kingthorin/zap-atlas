@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { NAV } from "../components/layout";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui";
@@ -71,6 +71,7 @@ export default function Home() {
       {extra && <div className="grid grid-cols-1 lg:grid-cols-2 gap-6"><Activity tl={extra.tl} /><Latest extra={extra} newest={newest} /></div>}
       {extra && <Featured stories={extra.stories} />}
 
+      <div className="flex justify-end"><HatTip /></div>
     </div>
   );
 }
@@ -170,6 +171,33 @@ function Latest({ extra, newest }: { extra: Extra; newest: Commit | null }) {
         </p>}
       </CardContent>
     </Card>
+  );
+}
+
+/** A hat tip to The Net (1995): a small π that opens a card. Nothing is shown until it is pressed. */
+function HatTip() {
+  const [open, setOpen] = useState(false);
+  const card = useRef<HTMLSpanElement>(null);
+  // Bring the card into view when it opens; "nearest" moves the page only as far as needed.
+  useEffect(() => {
+    if (!open || !card.current) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    card.current.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+  }, [open]);
+  return (
+    <span className="block text-right">
+      <button type="button" aria-expanded={open} aria-controls="hat-tip-card" onClick={() => setOpen(o => !o)}
+        className="px-1 rounded text-slate-500 hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+        π<span className="sr-only"> (a hat tip)</span>
+      </button>
+      {open && (
+        <span ref={card} id="hat-tip-card" className="block mt-2 ml-auto max-w-sm p-3 rounded-lg border border-slate-200 text-left text-slate-600">
+          π is the symbol that opens the Praetorians' hidden data in <em>The Net</em> (1995), where Sandra Bullock's Angela Bennett clicks it and gets pulled in.
+          A hat tip to the film.{" "}
+          <a className="text-indigo-600 hover:underline" href="https://en.wikipedia.org/wiki/The_Net_(1995_film)" rel="noopener noreferrer">The Net (1995 film)</a>
+        </span>
+      )}
+    </span>
   );
 }
 
