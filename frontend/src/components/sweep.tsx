@@ -35,6 +35,31 @@ const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const easeIn = (t: number) => t ** 3;
+/** A small string hash, so a name always starts from the same palette slot. */
+function nameHash(s: string): number {
+  let h = 0;
+  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h;
+}
+
+/**
+ * Gives each person the colour for their name's slot, moving to the next free slot only when two people in the
+ * same month would share one. Names are taken alphabetically, so a person's colour does not depend on their rank.
+ */
+function assignColors(people: Actor[], palette: string[]) {
+  const taken = new Set<string>();
+  for (const a of [...people].sort((x, y) => x.name.localeCompare(y.name))) {
+    const start = nameHash(a.name) % palette.length;
+    let pick = palette[start];
+    for (let k = 0; k < palette.length; k++) {
+      const c = palette[(start + k) % palette.length];
+      if (!taken.has(c)) { pick = c; break; }
+    }
+    taken.add(pick);
+    a.color = pick;
+  }
+}
+
 /** Accounts that commit automatically: zapbot (all its display names), dependabot and GitHub Actions. */
 const isBot = (name: string) => /^zapbot\b|\[bot\]$|^github-actions/i.test(name);
 
@@ -134,14 +159,15 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
     }
     const sorted = [...by.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
     // Build a palette that avoids clashing with the module node colours contributors fire pulses at.
-    const nodeColors = [...new Set(sorted.flatMap(a => a.mods.map(m => colorOf(m.id))))].filter(Boolean);
+    // Built from the whole year, not this month, so the palette does not change as the sweep moves on.
+    const nodeColors = [...new Set(Object.values(data).flat().map(([, id]) => colorOf(id)))].filter(Boolean);
     const palette = avoidColors(nodeColors);
     // The text is a comma separated list: a person matches if their name contains any of the parts (ignoring case).
     const terms = pin.split(",").map(t => t.trim().toLowerCase()).filter(Boolean), q = terms.length > 0;
     const matches = (a: Actor) => terms.some(t => a.name.toLowerCase().includes(t));
     if (q && pinMode === "only") {                                   // only the people who match, nobody pooled as Other
       const found: Actor[] = sorted.filter(matches).slice(0, MAX_PINNED).map(a => ({ ...a, pinned: true }));
-      found.forEach((a, i) => { a.color = palette[i % palette.length]; });
+      assignColors(found, palette);
       return found;
     }
     const top = sorted.slice(0, TOP_AUTHORS);
@@ -149,7 +175,7 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
     const rest = sorted.slice(TOP_AUTHORS).filter(a => !pinned.includes(a));
     const out: Actor[] = [...top, ...pinned.map(a => ({ ...a, pinned: true }))];
     if (q) top.forEach(a => { if (matches(a)) a.pinned = true; });
-    out.forEach((a, i) => { a.color = palette[i % palette.length]; });
+    assignColors(out.filter(a => !a.people), palette);
     if (rest.length) {
       const mods = new Map<string, number>();
       for (const a of rest) for (const m of a.mods) mods.set(m.id, (mods.get(m.id) ?? 0) + m.n);
