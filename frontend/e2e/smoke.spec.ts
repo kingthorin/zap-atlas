@@ -223,6 +223,14 @@ test("a story with a narrative shows it instead of the chapters", async ({ page 
   await expect(page.locator("section[aria-labelledby=short-version] a[href^='https://']").first()).toBeVisible();
 });
 
+test("the HUD and Zest modules are named in full in the graph", async ({ page }) => {
+  await page.goto("graph");
+  const module = page.getByLabel("Module");
+  await expect(module.getByRole("option", { name: "HUD add-on", exact: true })).toHaveCount(1);
+  await expect(module.getByRole("option", { name: "Zest", exact: true })).toHaveCount(1);
+  await expect(module.getByRole("option", { name: "hud", exact: true })).toHaveCount(0);
+});
+
 test("a help page and an add-on page open", async ({ page }) => {
   await page.goto("search?q=active scan");
   await page.locator("a[href*='/doc/']").first().click();

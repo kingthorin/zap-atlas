@@ -66,7 +66,9 @@ function ramp(t: number): string {
 
 const repoOf = (id: string) => id.split(":")[1];
 const pathOf = (id: string) => id.split(":").slice(2).join(":");
-const short = (id: string) => (repoOf(id) === "zaproxy" ? `${pathOf(id)} (core)` : pathOf(id) === "src" ? repoOf(id).replace(/^zap-/, "") : pathOf(id).replace(/^addOns\//, "")); // zap-hud's one module is its src directory
+/** The single-project repositories, named in full wherever they are shown (their one module is src). */
+const SINGLE_PROJECT = new Map([["zap-hud", "HUD add-on"], ["zest", "Zest"]]);
+const short = (id: string) => (repoOf(id) === "zaproxy" ? `${pathOf(id)} (core)` : pathOf(id) === "src" ? (SINGLE_PROJECT.get(repoOf(id)) ?? repoOf(id).replace(/^zap-/, "")) : pathOf(id).replace(/^addOns\//, "")); // zap-hud's one module is its src directory
 
 const TYPE_KINDS = new Set(["class", "interface", "enum", "record", "annotation_type"]);
 const CODE_EDGES = new Set(["CALLS", "IMPORTS", "EXTENDS", "IMPLEMENTS"]); // edges that expanding a module replaces with type-level ones
@@ -226,7 +228,7 @@ function buildGraph(nodes: string[], pairs: Pair[], typeParent: Map<string, stri
     const isDir = kind === "dir";
     const color = isDir ? DIR_COLOR : !isChild ? base : kind === "file" ? fileColor(base) : typeColor(base);
     g.addNode(id, { ...place(id, i), size: isDir ? 3.5 : isChild ? Math.min(9, 2.5 + Math.sqrt(total.get(id) ?? 0) * 0.35) : Math.min(22, 4 + Math.sqrt(total.get(id) ?? 0) * 0.5),
-      label: labelOf(id), color });
+      label: labelOf(id), color, ...(SINGLE_PROJECT.has(repoOf(id)) && pathOf(id) === "src" ? { forceLabel: true } : {}) });
   });
   for (const p of pairs) {
     if (!g.hasNode(p.a) || !g.hasNode(p.b)) continue;
