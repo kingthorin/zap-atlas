@@ -182,7 +182,7 @@ test("stories are one flat list tagged by group, sortable and filterable", async
   const za = await titles();
   expect(za).toEqual([...za].sort((a, b) => b.localeCompare(a)));
   await page.getByRole("button", { name: /^Features and add-ons/ }).click();
-  expect(new Set((await meta.allTextContents()).map(t => t.split(/\d{4}/)[0]))).toEqual(new Set(["Feature"]));
+  await expect.poll(async () => new Set((await meta.allTextContents()).map(t => t.split(/\d{4}/)[0]))).toEqual(new Set(["Feature"]));
   expect(await cards.count()).toBeLessThan(asc.length);
 });
 
@@ -238,12 +238,14 @@ test("a story with a narrative shows it instead of the chapters", async ({ page 
   await expect(page.locator("section[aria-label=Story] a[href^='https://']").first()).toBeVisible();
 });
 
-test("the HUD and Zest modules are named in full in the graph", async ({ page }) => {
+test("the HUD, Zest and browser extension modules are named in full in the graph", async ({ page }) => {
   await page.goto("graph");
   const module = page.getByLabel("Module");
   await expect(module.getByRole("option", { name: "HUD add-on", exact: true })).toHaveCount(1);
   await expect(module.getByRole("option", { name: "Zest", exact: true })).toHaveCount(1);
+  await expect(module.getByRole("option", { name: "Browser extension", exact: true })).toHaveCount(1);
   await expect(module.getByRole("option", { name: "hud", exact: true })).toHaveCount(0);
+  await expect(module.getByRole("option", { name: "source", exact: true })).toHaveCount(0);
 });
 
 test("a help page and an add-on page open", async ({ page }) => {
@@ -320,8 +322,11 @@ test("add-on releases are grouped by year without listing every row", async ({ p
 test("releases: latest line, most released add-ons and a monthly heatmap", async ({ page }) => {
   await page.goto("releases");
   await expect(page.getByText(/^Latest ZAP release: ZAP \d.*latest add-on release: /)).toBeVisible();
+  const countShown = async () => Number((await page.getByText(/^[\d,]+ releases, newest first/).textContent())!.match(/^([\d,]+)/)![1].replace(/,/g, ""));
+  const zapCount = await countShown();
   await page.getByRole("tab", { name: /^Add-ons/ }).click();
-  const total = Number((await page.getByText(/^[\d,]+ releases, newest first/).textContent())!.match(/^([\d,]+)/)![1].replace(/,/g, ""));
+  await expect.poll(countShown).not.toBe(zapCount);                             // the add-on count replaces the ZAP count
+  const total = await countShown();
   const chips = page.getByRole("group", { name: "Most released add-ons" }).getByRole("button");
   await expect(chips).toHaveCount(12);
   const counts = await chips.allTextContents();
@@ -424,14 +429,16 @@ test("timeline: repositories can be hidden, a dragged range zooms, and the choic
   await page.goto("timeline");
   const lanes = () => page.locator("svg[role=group] text[font-weight='bold']", { hasText: /^(zap|zest|browser)/ });   // the repository lanes only: "Stories" and "Core team" are also bold, and the team lane loads late
   await expect(lanes()).toHaveCount(6);                              // wait for the chart before counting
-  await page.getByRole("checkbox", { name: /zap-hud/ }).uncheck();
+  const repoBox = (name: RegExp) => page.getByRole("checkbox", { name });   // the page updates the checkbox after the click (a transition), so wait for it
+  await repoBox(/zap-hud/).click();
+  await expect(repoBox(/zap-hud/)).not.toBeChecked();
   await expect(lanes()).toHaveCount(5);
   await expect(page).toHaveURL(/hide=zap-hud/);
-  for (const r of ["zap-core-help", "zap-extensions", "zest", "browser-extension"]) await page.getByRole("checkbox", { name: new RegExp(r) }).uncheck();
+  for (const r of ["zap-core-help", "zap-extensions", "zest", "browser-extension"]) { await repoBox(new RegExp(r)).click(); await expect(repoBox(new RegExp(r))).not.toBeChecked(); }
   await expect(page.getByRole("checkbox", { name: /zaproxy$/ })).toBeDisabled();          // the last one stays
   await page.reload();
   await expect(page.getByRole("checkbox", { name: /zap-hud/ })).not.toBeChecked();         // the URL keeps the choice
-  for (const r of ["zap-hud", "zap-core-help", "zap-extensions", "zest", "browser-extension"]) await page.getByRole("checkbox", { name: new RegExp(r) }).check();
+  for (const r of ["zap-hud", "zap-core-help", "zap-extensions", "zest", "browser-extension"]) { await repoBox(new RegExp(r)).click(); await expect(repoBox(new RegExp(r))).toBeChecked(); }
   const status = page.locator("span.text-slate-500", { hasText: " bars" });
   const span = async () => (await status.textContent())!.match(/(\d{4}-\d\d-\d\d) to (\d{4}-\d\d-\d\d)/)!.slice(1).map(d => Date.parse(d));
   const [a0, a1] = await span();

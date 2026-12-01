@@ -67,8 +67,10 @@ function ramp(t: number): string {
 const repoOf = (id: string) => id.split(":")[1];
 const pathOf = (id: string) => id.split(":").slice(2).join(":");
 /** The single-project repositories, named in full wherever they are shown (their one module is src). */
-const SINGLE_PROJECT = new Map([["zap-hud", "HUD add-on"], ["zest", "Zest"]]);
-const short = (id: string) => (repoOf(id) === "zaproxy" ? `${pathOf(id)} (core)` : pathOf(id) === "src" ? (SINGLE_PROJECT.get(repoOf(id)) ?? repoOf(id).replace(/^zap-/, "")) : pathOf(id).replace(/^addOns\//, "")); // zap-hud's one module is its src directory
+const SINGLE_PROJECT = new Map([["zap-hud", "HUD add-on"], ["zest", "Zest"], ["browser-extension", "Browser extension"]]);
+/** A repo with one module, named after the repo: its path is src (Gradle) or source (the browser extension). */
+const isSingleProject = (id: string) => SINGLE_PROJECT.has(repoOf(id)) && (pathOf(id) === "src" || pathOf(id) === "source");
+const short = (id: string) => (repoOf(id) === "zaproxy" ? `${pathOf(id)} (core)` : isSingleProject(id) ? SINGLE_PROJECT.get(repoOf(id))! : pathOf(id).replace(/^addOns\//, "")); // zap-hud's one module is its src directory
 
 const TYPE_KINDS = new Set(["class", "interface", "enum", "record", "annotation_type"]);
 const CODE_EDGES = new Set(["CALLS", "IMPORTS", "EXTENDS", "IMPLEMENTS"]); // edges that expanding a module replaces with type-level ones
@@ -227,8 +229,9 @@ function buildGraph(nodes: string[], pairs: Pair[], typeParent: Map<string, stri
     const kind = kinds.get(id);
     const isDir = kind === "dir";
     const color = isDir ? DIR_COLOR : !isChild ? base : kind === "file" ? fileColor(base) : typeColor(base);
-    g.addNode(id, { ...place(id, i), size: isDir ? 3.5 : isChild ? Math.min(9, 2.5 + Math.sqrt(total.get(id) ?? 0) * 0.35) : Math.min(22, 4 + Math.sqrt(total.get(id) ?? 0) * 0.5),
-      label: labelOf(id), color, ...(SINGLE_PROJECT.has(repoOf(id)) && pathOf(id) === "src" ? { forceLabel: true } : {}) });
+    const size = isDir ? 3.5 : isChild ? Math.min(9, 2.5 + Math.sqrt(total.get(id) ?? 0) * 0.35) : Math.min(22, 4 + Math.sqrt(total.get(id) ?? 0) * 0.5);
+    g.addNode(id, { ...place(id, i), size: isSingleProject(id) ? Math.max(size, 10) : size,   // a one-module repo stays visible among the add-ons
+      label: labelOf(id), color, ...(isSingleProject(id) ? { forceLabel: true, zIndex: 1 } : {}) });
   });
   for (const p of pairs) {
     if (!g.hasNode(p.a) || !g.hasNode(p.b)) continue;
@@ -518,7 +521,7 @@ export default function GraphPage() {
   useEffect(() => {
     if (!graph || !box.current) return;
     const s = new Sigma(graph, box.current, {
-      labelRenderedSizeThreshold: 7, defaultDrawNodeHover: drawHover, defaultDrawNodeLabel: drawLabel, labelColor: { color: isDark() ? "#e2e8f0" : "#334155" }, renderEdgeLabels: false, edgeProgramClasses: { arrow: EdgeArrowProgram },
+      zIndex: true, labelRenderedSizeThreshold: 7, defaultDrawNodeHover: drawHover, defaultDrawNodeLabel: drawLabel, labelColor: { color: isDark() ? "#e2e8f0" : "#334155" }, renderEdgeLabels: false, edgeProgramClasses: { arrow: EdgeArrowProgram },
       nodeReducer: (n, raw) => {
         const cur = selRef.current, foc = focusRef.current, d = styleNode(n, raw);
         if (foc.set) {

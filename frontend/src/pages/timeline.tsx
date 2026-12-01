@@ -366,7 +366,7 @@ export default function TimelinePage() {
           <g clipPath="url(#plot)">
             {repos.map((repo, i) => {
               const top = TOP + STORY_H + i * LANE_H, h = LANE_H - 26;
-              const { bars: all, mode } = laneData[i];
+              const { bars: all } = laneData[i];
               const vis = all.filter(b => inView(b.x0, b.x1));
               const max = Math.max(1, ...vis.map(b => b.v));
               return (
@@ -385,7 +385,6 @@ export default function TimelinePage() {
                       </g>
                     );
                   })()}
-                  <text x={W - MR - 4} y={top + 14} textAnchor="end" fontSize="10" fill="currentColor" className="text-slate-500">max {max} per {mode === "weekly" ? "week" : "month"}{focus && repo === focusRepo ? ` · ${focusPath}` : ""}</text>
                 </g>
               );
             })}
@@ -415,6 +414,13 @@ export default function TimelinePage() {
               );
             })}
           </g>
+          {repos.map((repo, i) => {       // the max label sits above the release lines; pointer events pass through to them
+            const { bars: all, mode } = laneData[i];
+            const max = Math.max(1, ...all.filter(b => inView(b.x0, b.x1)).map(b => b.v));
+            return (
+              <text key={`max-${repo}`} pointerEvents="none" x={W - MR - 4} y={TOP + STORY_H + i * LANE_H + 14} textAnchor="end" fontSize="10" fill="currentColor" className="text-slate-500">max {max} per {mode === "weekly" ? "week" : "month"}{focus && repo === focusRepo ? ` · ${focusPath}` : ""}</text>
+            );
+          })}
           {showTeam && team && (
             <g>
               <text x={8} y={lanesBottom + 16} fontSize="12" fontWeight="bold" fill="currentColor" className="text-slate-700">Core team</text>
