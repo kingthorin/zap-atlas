@@ -400,7 +400,7 @@ export default function TimelinePage() {
             {repos.map((repo, i) => releases.filter(m => m.repository === repo).map(m => {
               const top = TOP + STORY_H + i * LANE_H, mx = x(new Date(m.date));
               return (
-                <Link key={m.id} to={`/release/${encodeURIComponent(m.id)}`} style={{ cursor: dragging ? "grabbing" : CURSOR }}>
+                <Link key={m.id} to={`/release/${encodeURIComponent(m.id)}`} style={{ cursor: dragging ? "grabbing" : CURSOR, pointerEvents: selectMode ? "none" : undefined }}>
                   <title>{`${m.title} · ${m.date.slice(0, 10)}`}</title>
                   <line x1={mx} x2={mx} y1={top + 2} y2={top + LANE_H - 22} stroke="#00549e" strokeWidth={1.2} strokeOpacity={0.7} />
                   <line x1={mx} x2={mx} y1={top + 2} y2={top + LANE_H - 22} stroke="transparent" strokeWidth={8} />
