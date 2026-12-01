@@ -14,7 +14,6 @@
   "chapters": [
     {
       "title": "The Zest add-on begins, 2013",
-      "text": "On 2013-03-29 zap-extensions has \"First version of Zest add-on\", followed by \"Added Zest\" (2013-04-03) and \"Started on the Zest help pages\" (2013-04-04). The March 2016 newsletter describes Zest as \"a graphical security scripting language from the Mozilla Security team\".",
       "entities": [
         "repo:zap-extensions",
         "addon:zest"
@@ -34,7 +33,6 @@
     },
     {
       "title": "Support in the core, 2013 and 2014",
-      "text": "zaproxy has \"Allow scripts to override interfaces (Zest support)\" (2013-08-06) and \"Added initial Zest templates\" (2013-08-14). On 2014-02-10 it has \"Moved Zest scripts from core\".",
       "entities": [
         "repo:zaproxy"
       ],
@@ -48,7 +46,6 @@
     },
     {
       "title": "Authentication with Zest scripts",
-      "text": "zaproxy has \"Required changes to properly propagate session cookies during Zest Authentication\" (2014-02-15), \"Fixed issue with Zest based Authentication scripts\" (2014-02-21) and \"Issue 1411 - Missing authentication handling for Zest scripts called from scanner\" (2014-11-18).",
       "entities": [
         "repo:zaproxy"
       ],
@@ -62,7 +59,6 @@
     },
     {
       "title": "Its own project, 2019",
-      "text": "On 2019-04-03 zap-extensions has \"zest: relocate to its own project\".",
       "entities": [
         "addon:zest"
       ],
@@ -74,7 +70,6 @@
     },
     {
       "title": "Options and chains, 2023 to 2026",
-      "text": "On 2023-11-13 zap-extensions has \"jython, zest: Move options under \"Scripts\" node\". The scripts add-on changelog for 45.18.0 (2026-03-31) lists support for \"Executing a chain of one or more Zest standalone scripts using the chain parameter\" in the Automation Framework Script job, and 45.20.0 (2026-07-13) lists GUI support for Zest script chains.",
       "entities": [
         "addon:zest",
         "addon:scripts"

@@ -14,7 +14,6 @@ Human-authored, evidence-backed narratives. One JSON file per story; the file na
   "chapters": [
     {
       "title": "…",
-      "text": "Plain text. State only what the evidence shows.",
       "entities": ["addon:graphql", "module:zaproxy:zap"],
       "commits": ["commit:zaproxy:<full 40-char sha>"],
       "documents": ["doc:<repo>:<path>"],
@@ -33,8 +32,8 @@ term (Summer = June, Spring = March, Autumn = October; a year alone if the term 
 unclear), otherwise the date of the earliest event the story cites.
 
 `narrative` is optional, at most 2500 characters (about 400 words), and is the story as a reader meets it:
-the story page shows it, headed "The short version", in place of the chapters. The chapters, commits and
-evidence stay in the file and are validated as before; a story with no `narrative` shows its chapters.
+the story page shows it, headed "The short version". The chapters (title, commits, documents, milestones and
+evidence) stay in the file and are validated; the page does not show them.
 `narrative_sources` (required with a narrative, at least one entry) lists the posts and pages the text relies on.
 The page shows them under the text as "Sources"; each label is a link to an https URL.
 

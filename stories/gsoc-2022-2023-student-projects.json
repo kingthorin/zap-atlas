@@ -26,7 +26,6 @@
   "chapters": [
     {
       "title": "Param Digger",
-      "text": "Arkaprabha Chakraborty's Param Digger (2022) begins as \"Add initial param miner extension\" (2022-06-02), then \"Add refactorings to change paramminer to paramdigger\" (2022-08-21). The add-on finds parameters that are not visible in the normal interface.",
       "entities": [
         "addon:paramdigger"
       ],
@@ -46,7 +45,6 @@
     },
     {
       "title": "Browser Recorder",
-      "text": "Aryan Gupta is listed for Browser Recorder (2023). The commit \"zest: add dialogs for new client statements (#4698)\" is dated 2023-07-05. The page states ZAP was not selected as a GSoC mentoring organisation in 2024.",
       "entities": [
         "addon:client",
         "addon:zest"
@@ -67,7 +65,6 @@
     },
     {
       "title": "Postman Support",
-      "text": "Vitika Soni is listed for Postman Support (2023). The commit \"Add Postman add-on\" is dated 2023-06-03.",
       "entities": [
         "addon:postman"
       ],

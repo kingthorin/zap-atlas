@@ -26,7 +26,6 @@
   "chapters": [
     {
       "title": "GraphQL support",
-      "text": "Akshath Kothari is listed for GraphQL Support (2020). The graphql add-on's first commit \"Initial commit\" is dated 2020-05-21.",
       "entities": [
         "addon:graphql"
       ],
@@ -46,7 +45,6 @@
     },
     {
       "title": "Out-of-band Application Security Testing",
-      "text": "Akshath Kothari is listed for Out-of-band Application Security Testing (2021). The oast add-on's first commit \"Initial commit\" is dated 2021-06-18.",
       "entities": [
         "addon:oast"
       ],
@@ -66,7 +64,6 @@
     },
     {
       "title": "Retesting Alerts",
-      "text": "Pranav Saxena's Retesting Alerts (2021) starts with \"Initial addon\" on 2021-08-20.",
       "entities": [
         "addon:retest"
       ],

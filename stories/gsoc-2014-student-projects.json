@@ -18,7 +18,6 @@
   "chapters": [
     {
       "title": "Advanced fuzzing",
-      "text": "The Hall of Fame lists Sebastian Schulze for Advanced fuzzing (2014 Summer GSoC). The commit \"Core packages for multi-fuzzing.\" is dated 2014-06-04.",
       "entities": [
         "addon:fuzz"
       ],
@@ -34,7 +33,6 @@
     },
     {
       "title": "SOAP scanning",
-      "text": "The Hall of Fame lists Alberto Verza for SOAP scanning (2014 Summer GSoC). The commit \"WSDL file import Add-On.\" is dated 2014-04-30. Blog post: https://www.zaproxy.org/blog/2014-09-03-alberto-s-gsoc-2014-project-for-zap-soap-scanner-add-on/",
       "entities": [
         "addon:soap"
       ],
@@ -54,7 +52,6 @@
     },
     {
       "title": "Advanced Access Control testing",
-      "text": "The Hall of Fame lists Cosmin Stefan for Advanced Access Control testing (2014 Summer GSoC). The commit \"Core packages for multi-fuzzing.\" is dated 2014-06-04.",
       "entities": [
         "repo:zaproxy"
       ],

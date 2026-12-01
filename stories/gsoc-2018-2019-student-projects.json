@@ -18,7 +18,6 @@
   "chapters": [
     {
       "title": "WebSocket scanning phase 1",
-      "text": "Manos Kirtas is listed for Scanning websockets, phase 1 (2018 Summer). The commit \"WebSocket regex & non-regex filter #1382 (#1506)\" is dated 2018-04-27.",
       "entities": [
         "addon:websocket"
       ],
@@ -38,7 +37,6 @@
     },
     {
       "title": "WebSocket scanning phase 2",
-      "text": "In 2019, Manos Kirtas is also listed for Scanning websockets, phase 2. The commit \"[WS-Passive-Scan] Infrastructure & Passive Script Plugin\" is dated 2019-07-04. In 2019 Nirojan Selvanathan is also listed for the ZAP API documentation (Season of Docs), which is kept in the separate zap-api-docs repository.",
       "entities": [
         "addon:websocket"
       ],

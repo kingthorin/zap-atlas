@@ -201,6 +201,8 @@ function HatTip() {
   );
 }
 
+const STORY_GROUP: Record<string, string> = { projects: "Student project", features: "Feature", history: "History" };
+
 /** Up to four reviewed stories, one per group first. */
 function Featured({ stories }: { stories: Story[] }) {
   const reviewed = stories.filter(s => s.status === "reviewed").sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
@@ -217,7 +219,7 @@ function Featured({ stories }: { stories: Story[] }) {
       <ul className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {picks.map(s => (
           <li key={s.id}><Link to={`/stories/${s.id.split(":").pop()}`} className="block h-full rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-indigo-400">
-            <span className="text-xs text-slate-500">{s.date} · {s.chapters.length} chapters</span>
+            <span className="text-xs text-slate-500"><span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 mr-2">{STORY_GROUP[s.group ?? ""] ?? s.group}</span>{s.date}</span>
             <span className="block text-lg font-bold">{s.title}</span>
             <span className="mt-1 block text-sm text-slate-600 line-clamp-3">{s.description}</span>
           </Link></li>

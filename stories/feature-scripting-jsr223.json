@@ -14,7 +14,6 @@
   "chapters": [
     {
       "title": "A ScriptConsole extension, 2012",
-      "text": "On 2012-06-25 zap-extensions has the commit \"Added the ScriptConsole extension\".",
       "entities": [
         "repo:zap-extensions"
       ],
@@ -26,7 +25,6 @@
     },
     {
       "title": "Script support moves into the core, 2013",
-      "text": "On 2013-07-15 zaproxy has \"Issue 735: Move script support into the core\". It adds ExtensionScript.java, ScriptEngineWrapper.java, ScriptWrapper.java, ScriptType.java and JavascriptEngineWrapper.java under org/zaproxy/zap/extension/script, active and passive script classes, and ECMAScript templates. The new classes import javax.script types such as ScriptEngine and Invocable.",
       "entities": [
         "repo:zaproxy",
         "module:zaproxy:zap"
@@ -39,7 +37,6 @@
     },
     {
       "title": "Languages that are not text, 2013",
-      "text": "On 2013-08-02 zaproxy has \"Issue 750: Upgrade script console to support non text based scripting languages\", and on 2013-08-06 \"Allow scripts to override interfaces (Zest support)\".",
       "entities": [
         "repo:zaproxy"
       ],
@@ -52,7 +49,6 @@
     },
     {
       "title": "A new script type, 2014",
-      "text": "On 2014-02-09 zaproxy has \"Added Custom Input Vector scripting capabilities to ZAP\".",
       "entities": [
         "repo:zaproxy"
       ],
@@ -64,7 +60,6 @@
     },
     {
       "title": "What ZAP says about JSR 223",
-      "text": "The March 2016 newsletter says \"By default ZAP supports ECMAScript (JavaScipt) and Zest, a graphical security scripting language from the Mozilla Security team\", that add-ons extend support to Jython and JRuby, and \"ZAP will be able to support any language that supports JSR 223\".",
       "entities": [],
       "commits": [],
       "documents": [],
@@ -77,7 +72,6 @@
     },
     {
       "title": "The scripts add-on, 2019 and after",
-      "text": "On 2019-04-03 zap-extensions has \"scripts: relocate to its own project\". The add-on's changelog has, under Unreleased, \"Move script types from core (Issue 8027).\" At HEAD zaproxy still contains zap/src/main/java/org/zaproxy/zap/extension/script/ExtensionScript.java.",
       "entities": [
         "addon:scripts",
         "module:zaproxy:zap"

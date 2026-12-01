@@ -26,7 +26,6 @@
   "chapters": [
     {
       "title": "The signing requests",
-      "text": "The Windows signing request, issue 3337, was opened in 2017, and the macOS request, issue 6162, in 2020. The 2.17.1 release post says that before signing, Windows SmartScreen warned at install time and macOS Gatekeeper blocked ZAP as not from a verified developer, so users needed workarounds.",
       "evidence": [
         {
           "label": "Windows signing request, issue 3337",
@@ -40,7 +39,6 @@
     },
     {
       "title": "Signed releases in 2.17.1",
-      "text": "The 2.17.1 release post, by Simon Bennetts, says the Windows and macOS releases are now signed, and thanks Lior Poterman from the Checkmarx DevOps team for the signing. The release notes give the full list of changes.",
       "milestones": ["milestone:zaproxy:v2.17.1"],
       "evidence": [
         {
@@ -55,7 +53,6 @@
     },
     {
       "title": "The macOS Java runtime",
-      "text": "The Java runtime bundled with the macOS release was updated to 17.0.21.1+2 to fix CVE-2026-114938 (Java4Shell or Java2Shell), a flaw in a hardware-accelerated Base64 decoder in OpenJDK 17 and later. The post says it is only exploitable on x86-64 CPUs with AVX-512 instructions, so Apple Silicon Macs are not affected, and recommends updating on macOS, especially on Intel Macs. Windows and Linux builds do not bundle a Java runtime.",
       "milestones": ["milestone:zaproxy:v2.17.1"],
       "evidence": [
         {

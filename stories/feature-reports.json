@@ -22,7 +22,6 @@
   "chapters": [
     {
       "title": "Report classes in the first core import",
-      "text": "The zaproxy commit \"Version 1.0.0\" (2010-09-04) includes org/parosproxy/paros/extension/report/ExtensionReport.java, ReportGenerator.java and ReportLastScan.java. Later core commits touch them, for example \"Support Markdown format Fixes #2886 ...\" (2016-09-22) and \"support JSON format for reports add API option to output report in JSON format fix #3559\" (2017-06-29).",
       "entities": [
         "repo:zaproxy"
       ],
@@ -34,7 +33,6 @@
     },
     {
       "title": "BIRT reporting add-on, October 2013",
-      "text": "The zap-extensions commit \"BIRT Reporting with XML data source and Scripting - GSoC 2013 by Rauf Butt\" is dated 2013-10-09. It adds a birtreports extension with classes such as AlertReport, BirtTopMenu, and ReportLastScan. \"Added birtreports jars to top level lib directory\" follows on 2013-10-14.",
       "entities": [
         "repo:zap-extensions"
       ],
@@ -45,7 +43,6 @@
     },
     {
       "title": "A new reports add-on, March 2021",
-      "text": "\"Report Generation - first version\" (2021-03-09) is the first commit under addOns/reports. The CHANGELOG lists 0.0.1 (2021-03-09) as \"First version.\" 0.2.0 (2021-04-12) adds \"Support for template sections\", 0.3.0 (2021-05-06) adds \"API Support.\" and \"Promote to beta\", and 0.4.0 (2021-06-28) adds \"Modern template - submitted via the ZAP Reporting Competition\" and \"Traditional JSON report\".",
       "entities": [
         "addon:reports",
         "module:zap-extensions:addOns/reports"
@@ -62,7 +59,6 @@
     },
     {
       "title": "The report competition, March 2021",
-      "text": "Three days after the first commit under addOns/reports, the post \"ZAP Report Competition\" (2021-03-12) offers $100 for each HTML or PDF report template that is submitted and included with ZAP, and is frank about why: \"Lets be honest - creating stylish reports is probably not one of the ZAP core team's strengths\". The page now reports the result: three templates were accepted, the pull requests numbered 2876 ($200, for the number of themes), 2896 ($100) and 3188 ($150, \"now the ZAP default template!\"). The post says the new add-on uses Thymeleaf for templates and lists planned work, including data from any add-on, custom fields, report sections and translated reports. It also reports what a questionnaire answered: configuring the report format and adding custom information were rated most important. The 2.11.0 release post of 2021-10-07 says the previous reporting add-ons were removed from the marketplace and lists the templates that shipped.",
       "entities": [
         "addon:reports"
       ],
@@ -81,7 +77,6 @@
     },
     {
       "title": "Older report add-ons and core reports removed in 2021",
-      "text": "On 2021-04-06 the commit \"Remove superseded report add-ons\" says \"Remove `alertReport`, `birtreports`, `customreport`, and `exportreport`.\" In zaproxy, \"Redirect core API reports to report add-on\" is dated 2021-06-23 and \"Remove Paros Reports\" is dated 2021-07-22; the latter deletes ReportGeneratorUnitTest among 1064 removed lines.",
       "entities": [
         "repo:zap-extensions",
         "repo:zaproxy",
@@ -95,7 +90,6 @@
     },
     {
       "title": "More formats and the Automation Framework",
-      "text": "The CHANGELOG lists, for 0.5.0 (2021-08-05), \"Automation Framework 'theme' parameter.\" and \"Automation Framework GUI\"; for 0.4.0, \"Automation job: outputSummary, aimed at mimicking the output of the packaged scans.\"; for 0.16.0 (2022-10-27), \"\"XML Plus\" report format for XML with requests and responses\"; and for 0.17.0 (2022-11-22), \"SARIF reporting\". The dataset lists the add-on as a release and as depending on automation.",
       "entities": [
         "addon:reports",
         "addon:automation"

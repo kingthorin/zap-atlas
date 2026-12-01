@@ -26,7 +26,6 @@
   "chapters": [
     {
       "title": "WebSockets",
-      "text": "The Hall of Fame lists Robert Koch for WebSocket testing (2012 Summer GSoC). A commit dated 2012-05-07 reads \"create branch for my GSoC project: Enhancing ZAP with WebSockets\".",
       "entities": [
         "repo:zaproxy"
       ],
@@ -46,7 +45,6 @@
     },
     {
       "title": "Ajax Spider",
-      "text": "The Hall of Fame lists Guifre Ruiz for Ajax Spider (2012 Summer GSoC). On 2012-06-22 a commit by guifre reads \"modifications needed to run the ajax spider\". The crawler work shows as \"New SpiderParam in org.zaproxy.zap.spider...\" (2012-05-29) and \"Removed old and unused Spider-related Paros Proxy packages\" (2012-07-12).",
       "entities": [
         "addon:spiderAjax"
       ],
@@ -66,7 +64,6 @@
     },
     {
       "title": "Crawler redesign",
-      "text": "The Hall of Fame lists Cosmin Stefan for a crawler redesign with session support (2012 Summer GSoC). The crawler work shows as \"New SpiderParam in org.zaproxy.zap.spider...\" (2012-05-29) and \"Removed old and unused Spider-related Paros Proxy packages\" (2012-07-12).",
       "entities": [
         "repo:zaproxy"
       ],

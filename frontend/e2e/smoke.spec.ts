@@ -226,13 +226,12 @@ test("stories list and a story open, labelled draft", async ({ page }) => {
 
 test("a story with a narrative shows it instead of the chapters", async ({ page }) => {
   await page.goto("stories/feature-dark-mode-themes");
-  await expect(page.getByRole("heading", { name: "The short version" })).toBeVisible();
-  const paras = page.locator("section[aria-labelledby=short-version] p");
+  const paras = page.locator("section[aria-label=Story] p");
   await expect(paras).toHaveCount(4);
   await expect(paras.first()).toContainText("whatever look and feel the Java runtime supplied");
   await expect(page.getByRole("heading", { level: 2, name: /^\d+\./ })).toHaveCount(0);        // the numbered chapters are not shown
   await expect(page.getByRole("heading", { name: "Sources" })).toBeVisible();          // the narrative's sources are listed under it
-  await expect(page.locator("section[aria-labelledby=short-version] a[href^='https://']").first()).toBeVisible();
+  await expect(page.locator("section[aria-label=Story] a[href^='https://']").first()).toBeVisible();
 });
 
 test("the HUD and Zest modules are named in full in the graph", async ({ page }) => {

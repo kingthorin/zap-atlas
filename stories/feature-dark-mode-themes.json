@@ -22,7 +22,6 @@
   "chapters": [
     {
       "title": "Selecting the look and feel, 2016 and 2018",
-      "text": "In zaproxy, \"Use L&F specified through JVM args\" is dated 2016-11-02 and \"Allow to select the look and feel\" is dated 2018-03-01; the latter changes OptionsParamView.java and OptionsViewPanel.java.",
       "entities": [
         "repo:zaproxy"
       ],
@@ -35,7 +34,6 @@
     },
     {
       "title": "FlatLaf is added, February 2020",
-      "text": "On 2020-02-24 zaproxy has \"Add FlatLaf L&F\". Its message says it adds the FlatLaf dependency, changes ExtensionUiUtils to install the look and feel provided by FlatLaf, and is \"Part of #5542 - Add a dark mode\". The first release tag containing it is the weekly tag w2020-03-02. ExtensionUiUtils at HEAD lists \"Flat Light\", \"Flat Dark\", \"Flat IntelliJ\", and \"Flat Darcula\".",
       "entities": [
         "repo:zaproxy",
         "module:zaproxy:zap"
@@ -53,7 +51,6 @@
     },
     {
       "title": "Dark mode in the weekly release",
-      "text": "Two days after that weekly tag, Simon Bennetts published \"Dark Mode in the Weekly Release\" (2020-03-04). It announces \"first steps towards an all new dark mode for the ZAP Desktop UI\" and is candid about how far along it is: \"It's early days - not all screens use suitable colours, but it should be mostly usable.\" To try it, readers open Options, choose the Display screen, select \"Flat Dark\" or \"Flat Darcula\" and restart ZAP. The post sends progress and further problems to issue 5542, the issue the FlatLaf commit says it is part of, and thanks @JFormDesigner for the FlatLaf look and feel \"which adds this feature to ZAP\". The commits around it fit that description of unfinished work: \"Set RSyntaxTextArea dark mode is dark LookAndFeel used\" is dated 2020-02-27, before the post, and \"Handle dark mode in splash screen\" is dated 2020-03-23, after it.",
       "entities": [
         "repo:zaproxy"
       ],
@@ -75,7 +72,6 @@
     },
     {
       "title": "Six months later: dynamic switching and ZAP 2.10.0",
-      "text": "The early version needed a restart to change theme. On 2020-09-29 zaproxy has \"Add support for dynamic Look and Feel switching\"; its diff adds a default look and feel documented as \"Flat Light\" (FlatLightLaf). The release notes for 2.10.0 list \"Dynamic Look and Feel including Dark Mode\", say the UI includes a set of open source look and feels from FlatLaf including 2 dark mode options, and list Issue 5542, Issue 5873, and Issue 6201. The v2.10.0 tag is dated 2020-12-17.",
       "entities": [
         "repo:zaproxy"
       ],
@@ -95,7 +91,6 @@
     },
     {
       "title": "Later fixes",
-      "text": "Later commits in zaproxy include \"fix: HTTP Panels Font setting for dark LaFs (Theme)\" (2021-04-21), \"Use FlatLaf add-on for SwingX\" (2025-03-02, which adds one line to zap/zap.gradle.kts) and \"Address UI trees not updating fully on theme switch\" (2026-03-04). 58 commits in the zaproxy history have a subject beginning \"Update FlatLaf\".",
       "entities": [
         "module:zaproxy:zap"
       ],

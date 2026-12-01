@@ -57,8 +57,7 @@ export function StoryDetail() {
         <p className="mt-2 text-slate-600">{story.description}</p>
       </header>
       {story.narrative ? (
-        <section aria-labelledby="short-version" className="space-y-3 max-w-prose">
-          <h2 id="short-version" className="text-lg font-semibold">The short version</h2>
+        <section aria-label="Story" className="space-y-3 max-w-prose">
           {story.narrative.split(/\n\s*\n/).map((para: string, i: number) => <p key={i} className="leading-relaxed">{para}</p>)}
           {story.narrative_sources?.length > 0 && (
             <div>
@@ -137,7 +136,7 @@ export default function Stories() {
           <Link key={story.id} to={`/stories/${slugOf(story.id)}${qs ? `?${qs}` : ""}`} state={{ fromList: true }} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm hover:border-indigo-400">
             <div className="text-xs text-slate-400 mb-1">
               <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 mr-2">{GROUPS.find(g => g.id === story.group)?.short ?? story.group}</span>
-              {story.date} · {story.chapters.length} chapters
+              {story.date}
             </div>
             <h3 className="text-lg font-bold">{story.title}<Badge status={story.status} /></h3>
             <p className="text-slate-600 text-sm mt-2">{story.description}</p>
