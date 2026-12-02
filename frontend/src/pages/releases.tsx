@@ -67,7 +67,7 @@ const SW = 1000, SML = 12, SMR = 12, STRIP_H = 64;
 const cardId = (m: Milestone) => `rel-${m.tag.replace(/[^\w.-]/g, "_")}`;
 
 /** One tick per ZAP release, spaced by date; the keyboard moves between ticks with Tab, Enter or Space jumps to the card. */
-function ReleaseStrip({ core, selected, onPick }: { core: Milestone[]; selected: string; onPick: (m: Milestone) => void }) {
+function ReleaseStrip({ label, core, selected, onPick }: { label: string; core: Milestone[]; selected: string; onPick: (m: Milestone) => void }) {
   const [tip, setTip] = useState<Milestone | null>(null);
   const first = new Date(core[0].date), last = new Date(core[core.length - 1].date);
   const x = scaleUtc().domain([new Date(Date.UTC(first.getUTCFullYear(), 0, 1)), new Date(Date.UTC(last.getUTCFullYear() + 1, 0, 1))]).range([SML, SW - SMR]);
@@ -75,7 +75,7 @@ function ReleaseStrip({ core, selected, onPick }: { core: Milestone[]; selected:
   const major = (m: Milestone) => /\.0$/.test(m.version) || m.version.split(".").length === 2;
   return (
     <div className="relative rounded-xl border border-slate-200 bg-white p-2" onMouseLeave={() => setTip(null)}>
-      <svg viewBox={`0 0 ${SW} ${STRIP_H}`} className="w-full h-auto select-none" role="group" aria-label="ZAP releases over time, one tick per release">
+      <svg viewBox={`0 0 ${SW} ${STRIP_H}`} className="w-full h-auto select-none" role="group" aria-label={`${label} releases over time, one tick per release`}>
         <g className="text-slate-500" fill="currentColor" fontSize="11">
           {years.map(d => (
             <g key={d.getTime()}>
@@ -173,6 +173,7 @@ export default function Releases() {
   if (!data) return <Loading />;
   const repoOf = (name: string) => data.repos.find(r => r.name === name);
   const core = data.ms.filter(m => m.kind === "core-release").sort((a, b) => a.date.localeCompare(b.date));
+  const kindAll = data.ms.filter(m => m.kind === kind).sort((a, b) => a.date.localeCompare(b.date));
   const prevOf = new Map(core.map((m, i) => [m.id, core[i - 1]]));
   const addonAll = data.ms.filter(m => m.kind === "addon-release");
   const latest = (list: Milestone[]) => list.reduce<Milestone | undefined>((a, m) => (!a || m.date > a.date ? m : a), undefined);
@@ -233,7 +234,7 @@ export default function Releases() {
           <Heatmap rows={addonAll} onPick={(f, t) => { const n = new URLSearchParams(params); n.set("from", f); n.set("to", t); setParams(n, { replace: true }); }} />
         </>
       )}
-      {kind === "core-release" && core.length > 0 && <ReleaseStrip core={core} selected={core.find(m => cardId(m) === picked)?.id ?? ""} onPick={pick} />}
+      {kind !== "addon-release" && kindAll.length > 0 && <ReleaseStrip label={KINDS.find(k => k.id === kind)?.label ?? kind} core={kindAll} selected={kindAll.find(m => cardId(m) === picked)?.id ?? ""} onPick={pick} />}
       {kind === "core-release" && <p className="text-sm text-slate-500">{withNotes} of {core.length} ZAP releases have release notes in the core help; the others say so.</p>}
       {kind === "core-release" ? years.map(y => (
         <section key={y.year} aria-label={y.year} className="space-y-2">
