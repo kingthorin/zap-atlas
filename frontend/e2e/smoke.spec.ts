@@ -66,6 +66,43 @@ test("repositories list modules and languages, and a module page opens", async (
   await noError(page);
 });
 
+test("repository cards show a commit sparkline", async ({ page }) => {
+  await page.goto("repositories");
+  await expect(page.getByRole("img", { name: /Commits per month for the last 5 years/ }).first()).toBeVisible();
+  await expect(page.getByText(/last active \d{4}-\d{2}/).first()).toBeVisible();
+});
+
+test("history has a year heatmap that filters to a day, and release bars", async ({ page }) => {
+  await page.goto("history");
+  await expect(page.getByRole("group", { name: /Commits per month from \d{4} to \d{4}/ })).toBeVisible();
+  const day = page.getByRole("group", { name: /Commits per day in/ }).getByRole("button").first();
+  await day.click();
+  await expect(page.getByText(/Showing \d+ commits on \d{4}-\d{2}-\d{2}/)).toBeVisible();
+  await page.getByRole("button", { name: "Show the whole range" }).click();
+  await expect(page.getByText(/Showing \d+ commits on/)).toHaveCount(0);
+});
+
+test("history author filter limits the commit list", async ({ page }) => {
+  await page.goto("history?repo=zap-extensions&from=2024-01&to=2024-12&author=thc202");
+  await expect(page.getByRole("button", { name: "Remove author thc202" })).toBeVisible();
+  const rows = page.locator("tbody tr");
+  await expect(rows.first()).toBeVisible();
+  for (const t of await rows.locator("td:nth-child(3)").allTextContents()) expect(t).toBe("thc202");
+});
+
+test("history range brush resizes with the keyboard, the table can show everything, and top and bottom buttons exist", async ({ page }) => {
+  await page.goto("history?repo=zap-extensions&from=2024-01&to=2024-12");
+  const end = page.getByRole("slider", { name: "Range end" });
+  await end.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page).toHaveURL(/to=2024-11/);
+  await page.getByRole("button", { name: /^Show all [\d,]+ commits$/ }).click();
+  await expect(page.getByRole("button", { name: /^Show only the newest/ })).toBeVisible();
+  await page.getByRole("button", { name: "Jump to bottom" }).click();
+  await page.getByRole("button", { name: "Jump to top" }).click();
+  await noError(page);
+});
+
 test("every repository's symbol data loads", async ({ page }) => {
   for (const [repo, mod, listed] of [["zaproxy", "zap", true], ["zap-extensions", "addOns/accessControl", true], ["zap-core-help", "addOns/help", false], ["zap-hud", "src", true]] as const) {
     await page.goto(`module/${repo}/${mod}`);

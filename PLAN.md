@@ -110,6 +110,21 @@ Ideas from a Gemini list (written from the project description; it could not ope
 - **Export as video** (done as WebM only): a Record WebM button on the sweep plays from the chosen month to the end and saves a clip of the graph area. The tab must stay visible and the window must not be resized (it stops if it is, and the width toggle is disabled meanwhile). Real time only. MP4 and animated WebP were left out (MP4 works only in some browsers; WebP needs an encoder library and frame-by-frame rendering).
 - **SQL console:** DuckDB-Wasm over the shards, loaded only when opened. Heavy download and the shards are large; low priority.
 
+### Repositories and History (done)
+
+Repository cards show a 5-year commit sparkline, last active month, the three busiest modules and a count of add-ons with code changes and no help change in two years. History has an all-years monthly bar chart with release lines and a year picker, and a year heatmap whose days filter the commit list.
+
+### Future ideas for History (not started)
+
+- **Rename and move ticker**: a feed of notable renames and moves from lineage ("X moved from A to B in 2019").
+- **Time scrubber**: one slider drives the module list, the activity ranking and the Graph to show the state at that date.
+- **Hot-file churn board**: files ranked by commits in the selected window, each linking to its Lineage page.
+- **"On this day"**: past commits and releases from the same calendar date.
+
+### Future ideas: History filters
+
+- **Filter by add-on** (zap-extensions): commits carry no module, so add a generator step that writes a small commit-to-module index (like `module_activity.json`), then add an add-on dropdown to History that filters the table, the calendar and the bars. A commit touching several add-ons counts under each. Measure the file size first.
+
 ### Considered and ruled out
 
 - **Graph pathfinding** (shortest or typed path between two nodes). The maintainer doubted it fits ZAP, and the data agrees: `zap (core)` is linked to almost every module, so most shortest paths are just "A, core, B" and say nothing. The add-on dependency graph is small enough to read directly; "blast radius" above covers the useful part.

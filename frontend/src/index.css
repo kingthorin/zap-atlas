@@ -73,3 +73,7 @@ html[data-recording] .width-toggle { opacity: .45; pointer-events: none; }
 .dark .bg-green-50 { background-color: rgb(22 101 52 / 0.3); }
 .dark .text-slate-800 { color: #e2e8f0; }
 .dark .text-red-600 { color: #fca5a5; }
+
+/* History range brush and calendar selection: lighter in dark mode so they stand out */
+.dark .brush-band { fill: rgba(165, 180, 252, 0.4); stroke: #c7d2fe; }
+.dark .heat-pick { --tw-ring-color: #f1f5f9; }
