@@ -29,6 +29,7 @@ from atlas.activity import write_activity
 from atlas.credits import CORE_TEAM, core_team
 from atlas.aliases import ALIASES, load_aliases
 from atlas.extension_points import write_extension_points
+from atlas.code_docs import write_code_docs
 from atlas.help_links import write_help_links
 from atlas.lineage import write_lineage
 from atlas.release_windows import write_core_windows
@@ -238,6 +239,7 @@ class AtlasGenerator:
             (output_dir / ALIASES).write_text(jsonfmt.dumps(aliases, ensure_ascii=False), encoding="utf-8")
             names.append(ALIASES)
         names += write_activity(output_dir, self.rows[CHUNK_MODULES], self.rows[CHUNK_COMMITS], self.rows[CHUNK_FILES], self.rows[CHUNK_SYMBOLS], self.rows[CHUNK_DOCS])
+        names.append(write_code_docs(output_dir, self.rows[CHUNK_MODULES], self.rows[CHUNK_COMMITS], self.rows[CHUNK_FILES]))
         names += write_lineage(output_dir, self.rows[CHUNK_COMMITS], self.rows[CHUNK_FILES])
         return names
 

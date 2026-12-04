@@ -8,10 +8,12 @@ import { routeForEntity } from "../lib/routes";
 import { Loading, ErrorBox } from "../components/ui";
 import ExtensionPoints from "./extension-points";
 import HelpLinks from "./help-links";
+import CodeDocsTab from "./code-docs";
 import LineageLink from "../components/lineage-link";
+import { SortTh, useSort } from "../components/sortable";
 
-type Tab = "symbols" | "rels" | "links" | "deps" | "points" | "help";
-const TABS: [Tab, string][] = [["symbols", "Symbols"], ["rels", "Relationships"], ["links", "Module links"], ["deps", "Add-on dependencies"], ["points", "Extension points"], ["help", "Help links"]];
+type Tab = "symbols" | "rels" | "links" | "deps" | "points" | "help" | "drift";
+const TABS: [Tab, string][] = [["symbols", "Symbols"], ["rels", "Relationships"], ["links", "Module links"], ["deps", "Add-on dependencies"], ["points", "Extension points"], ["help", "Help links"], ["drift", "Code and docs"]];
 const TYPE_KINDS = new Set(["class", "interface", "enum", "record", "annotation_type"]);
 const EVIDENCE = ["resolved", "inferred", "syntactic"];
 const PAGE = 100;
@@ -81,10 +83,13 @@ function SymbolsTab({ symbols, dir, base }: { symbols: Symbol[]; dir: string; ba
   const [typesOnly, setTypesOnly] = useState(true);
   const [shown, setShown] = useState(PAGE);
   const dq = useDeferredValue(q.trim().toLowerCase());
-  const rows = useMemo(() => symbols
+  const filtered = useMemo(() => symbols
     .filter(s => (!typesOnly || TYPE_KINDS.has(s.kind)) && (!dq || s.qualified_name.toLowerCase().includes(dq)) && filePathOf(s.file).startsWith(dir))
     .sort((a, b) => filePathOf(a.file).localeCompare(filePathOf(b.file)) || a.start_line - b.start_line), [symbols, typesOnly, dq, dir]);
-  useEffect(() => setShown(PAGE), [dq, typesOnly, dir]);
+  const { sorted: rows, sort, toggle } = useSort(filtered, {
+    kind: s => s.kind, symbol: s => s.signature, file: s => filePathOf(s.file), lines: s => s.end_line - s.start_line + 1,
+  });
+  useEffect(() => setShown(PAGE), [dq, typesOnly, dir, sort]);
   let last = "";
   return (
     <div className="space-y-2">
@@ -96,7 +101,8 @@ function SymbolsTab({ symbols, dir, base }: { symbols: Symbol[]; dir: string; ba
       </div>
       <div className="overflow-x-auto"><table className="w-full text-sm border-collapse">
         <thead><tr className="text-left text-slate-500 border-b border-slate-200">
-          <th className="pb-1 w-24">Kind</th><th className="pb-1">Symbol</th><th className="pb-1 pl-3">File</th><th className="pb-1 pl-3 text-right">Lines</th>
+          <SortTh label="Kind" col="kind" sort={sort} toggle={toggle} className="pb-1 w-24" /><SortTh label="Symbol" col="symbol" sort={sort} toggle={toggle} className="pb-1" />
+          <SortTh label="File" col="file" sort={sort} toggle={toggle} className="pb-1 pl-3" /><SortTh label="Lines" col="lines" sort={sort} toggle={toggle} className="pb-1 pl-3 text-right" />
         </tr></thead>
         <tbody>
           {rows.slice(0, shown).map(s => {
@@ -136,7 +142,10 @@ function RelationshipsTab({ rels, dir }: { rels: Relationship[]; dir: string }) 
   const filtered = useMemo(() => inDir.filter(r =>
     (!types.size || types.has(r.type)) && (!evidence.size || evidence.has(r.evidence_type)) &&
     (!dq || r.source.toLowerCase().includes(dq) || r.target.toLowerCase().includes(dq))), [inDir, types, evidence, dq]);
-  useEffect(() => setPage(0), [types, evidence, dq, dir]);
+  const { sorted: ordered, sort, toggle: sortBy } = useSort(filtered, {
+    source: r => r.source, type: r => r.type, target: r => r.target, evidence: r => r.evidence_type, file: r => `${r.source_file ?? ""}:${String(r.source_line ?? 0).padStart(6, "0")}`,
+  });
+  useEffect(() => setPage(0), [types, evidence, dq, dir, sort]);
   const toggle = (set: Set<string>, v: string, put: (s: Set<string>) => void) => { const n = new Set(set); n.has(v) ? n.delete(v) : n.add(v); put(n); };
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
   return (
@@ -156,10 +165,12 @@ function RelationshipsTab({ rels, dir }: { rels: Relationship[]; dir: string }) 
       <div className="overflow-x-auto">
         <table className="w-full text-sm border-collapse">
           <thead><tr className="text-left text-slate-500 border-b border-slate-200">
-            <th className="pb-1">Source</th><th className="pb-1 pl-3">Type</th><th className="pb-1 pl-3">Target</th><th className="pb-1 pl-3">Evidence</th><th className="pb-1 pl-3">File:Line</th>
+            <SortTh label="Source" col="source" sort={sort} toggle={sortBy} className="pb-1" /><SortTh label="Type" col="type" sort={sort} toggle={sortBy} className="pb-1 pl-3" />
+            <SortTh label="Target" col="target" sort={sort} toggle={sortBy} className="pb-1 pl-3" /><SortTh label="Evidence" col="evidence" sort={sort} toggle={sortBy} className="pb-1 pl-3" />
+            <SortTh label="File:Line" col="file" sort={sort} toggle={sortBy} className="pb-1 pl-3" />
           </tr></thead>
           <tbody className="divide-y divide-slate-100">
-            {filtered.slice(page * PAGE, (page + 1) * PAGE).map((r, i) => (
+            {ordered.slice(page * PAGE, (page + 1) * PAGE).map((r, i) => (
               <tr key={`${r.source}|${r.target}|${r.type}|${i}`} className="align-top">
                 <td className="py-0.5 max-w-[28%]"><Entity id={r.source} /></td>
                 <td className="py-0.5 pl-3 whitespace-nowrap">{r.type}</td>
@@ -198,7 +209,8 @@ function LinksTab({ graph, selected, pick }: { graph: ModuleGraph; selected: str
     return [...by.entries()].map(([id, v]) => ({ id, ...v })).sort((x, y) => (y.out + y.inc) - (x.out + x.inc));
   }, [graph, selected]);
   const term = q.trim().toLowerCase();
-  const shown = rows.filter(r => !term || r.id.toLowerCase().includes(term));
+  const matching = rows.filter(r => !term || r.id.toLowerCase().includes(term));
+  const { sorted: shown, sort, toggle } = useSort(matching, { module: r => label(r.id), out: r => r.out, inc: r => r.inc, total: r => r.out + r.inc });
   return (
     <div className="space-y-2">
       <p className="text-sm text-slate-600">
@@ -213,7 +225,8 @@ function LinksTab({ graph, selected, pick }: { graph: ModuleGraph; selected: str
       </div>
       <div className="overflow-x-auto"><table className="w-full text-sm border-collapse">
         <thead><tr className="text-left text-slate-500 border-b border-slate-200">
-          <th className="pb-1">Module</th><th className="pb-1 text-right">Out</th><th className="pb-1 text-right pl-3">In</th><th className="pb-1 pl-4">Edge types</th>
+          <SortTh label="Module" col="module" sort={sort} toggle={toggle} className="pb-1" /><SortTh label="Out" col="out" sort={sort} toggle={toggle} className="pb-1 text-right" />
+          <SortTh label="In" col="inc" sort={sort} toggle={toggle} className="pb-1 text-right pl-3" /><SortTh label="Total" col="total" sort={sort} toggle={toggle} className="pb-1 text-right pl-3" /><th className="pb-1 pl-4">Edge types</th>
         </tr></thead>
         <tbody className="divide-y divide-slate-100">
           {shown.map(r => (
@@ -221,6 +234,7 @@ function LinksTab({ graph, selected, pick }: { graph: ModuleGraph; selected: str
               <td className="py-0.5"><button className="text-indigo-600 hover:underline text-left" onClick={() => pick(r.id)}>{label(r.id)}</button> <span className="text-xs text-slate-400">{r.id.split(":")[1]}</span></td>
               <td className="py-0.5 text-right tabular-nums">{r.out.toLocaleString()}</td>
               <td className="py-0.5 text-right tabular-nums pl-3">{r.inc.toLocaleString()}</td>
+              <td className="py-0.5 text-right tabular-nums pl-3">{(r.out + r.inc).toLocaleString()}</td>
               <td className="py-0.5 pl-4 text-xs text-slate-500">{[...r.types.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([t, n]) => `${t} ${n.toLocaleString()}`).join(" · ")}</td>
             </tr>
           ))}
@@ -232,7 +246,6 @@ function LinksTab({ graph, selected, pick }: { graph: ModuleGraph; selected: str
 
 function DepsTab() {
   const [addons, setAddons] = useState<AddOn[] | null>(null);
-  const [sort, setSort] = useState<"name" | "deps" | "usedBy">("usedBy");
   const [q, setQ] = useState("");
   const [error, setError] = useState("");
   useEffect(() => { loadAddons().then(setAddons).catch(e => setError(e.message)); }, []);
@@ -242,11 +255,11 @@ function DepsTab() {
     for (const a of addons ?? []) for (const d of a.dependencies) (usedBy.get(d) ?? usedBy.set(d, []).get(d)!).push(a.id);
     return (addons ?? []).map(a => ({ a, deps: a.dependencies, usedBy: usedBy.get(a.id) ?? [], known }));
   }, [addons]);
+  const term = q.trim().toLowerCase();
+  const matching = rows.filter(r => !term || r.a.name.toLowerCase().includes(term) || r.a.id.toLowerCase().includes(term));
+  const { sorted: shown, sort, toggle } = useSort(matching, { name: r => r.a.name, deps: r => r.deps.length, usedBy: r => r.usedBy.length }, { key: "usedBy", dir: "desc" });
   if (error) return <ErrorBox message={error} />;
   if (!addons) return <Loading />;
-  const term = q.trim().toLowerCase();
-  const shown = rows.filter(r => !term || r.a.name.toLowerCase().includes(term) || r.a.id.toLowerCase().includes(term))
-    .sort((x, y) => sort === "name" ? x.a.name.localeCompare(y.a.name) : sort === "deps" ? y.deps.length - x.deps.length : y.usedBy.length - x.usedBy.length);
   const name = (id: string, known: Set<string>) => known.has(id)
     ? <Link key={id} className="text-indigo-600 hover:underline mr-2" to={`/addon/${encodeURIComponent(id)}`}>{id.replace("addon:", "")}</Link>
     : <span key={id} className="text-slate-400 mr-2" title="not in this dataset">{id.replace("addon:", "")}</span>;
@@ -256,15 +269,10 @@ function DepsTab() {
       <div className="flex flex-wrap gap-3 items-center text-sm">
         <input type="search" placeholder="Filter add-ons…" aria-label="Filter add-ons" value={q} onChange={e => setQ(e.target.value)}
           className="w-full md:w-72 rounded border border-slate-200 bg-white px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
-        <label>Sort by{" "}
-          <select className="border border-slate-300 rounded px-2 py-1 bg-white" value={sort} onChange={e => setSort(e.target.value as any)}>
-            <option value="usedBy">most required by others</option><option value="deps">most dependencies</option><option value="name">name</option>
-          </select>
-        </label>
         <span aria-live="polite" className="text-slate-500">{shown.length} add-ons</span>
       </div>
       <div className="overflow-x-auto"><table className="w-full text-sm border-collapse">
-        <thead><tr className="text-left text-slate-500 border-b border-slate-200"><th className="pb-1">Add-on</th><th className="pb-1 pl-4">Depends on</th><th className="pb-1 pl-4">Required by</th></tr></thead>
+        <thead><tr className="text-left text-slate-500 border-b border-slate-200"><SortTh label="Add-on" col="name" sort={sort} toggle={toggle} className="pb-1" /><SortTh label="Depends on" col="deps" sort={sort} toggle={toggle} className="pb-1 pl-4" /><SortTh label="Required by" col="usedBy" sort={sort} toggle={toggle} className="pb-1 pl-4" /></tr></thead>
         <tbody className="divide-y divide-slate-100">
           {shown.map(({ a, deps, usedBy, known }) => (
             <tr key={a.id} className="align-top">
@@ -326,7 +334,7 @@ export default function Code() {
     for (const [k, v] of Object.entries(next)) v ? p.set(k, v) : p.delete(k);
     setParams(p);                      // a history entry per tab, module, directory and type, so Back and Forward work
   };
-  const pickModule = (r: string, path: string) => set({ repo: r, mod: path, dir: "", tab: tab === "links" || tab === "deps" || tab === "points" || tab === "help" ? tab : "symbols", type: "" });
+  const pickModule = (r: string, path: string) => set({ repo: r, mod: path, dir: "", tab: tab === "links" || tab === "deps" || tab === "points" || tab === "help" || tab === "drift" ? tab : "symbols", type: "" });
   const pickModuleId = (id: string) => { const [, r, ...rest] = id.split(":"); pickModule(r, rest.join(":")); };
   const tree = useMemo(() => (symbols && mod ? buildTree(mod, symbols) : null), [symbols, mod]);
 
@@ -367,7 +375,7 @@ export default function Code() {
                       <button className={`w-full text-left truncate py-0.5 ${on ? "font-semibold text-indigo-700" : "text-slate-700 hover:underline"}`}
                         title={m.path} aria-current={on ? "true" : undefined} onClick={() => pickModule(m.repository, m.path)}>{m.path}</button>
                       {on && tree && <ul className="ml-1 border-l border-slate-200 text-xs">
-                        <DirRow node={tree} dir={dir} pick={d => set({ dir: d === mod ? "" : d, tab: tab === "links" || tab === "deps" || tab === "points" || tab === "help" ? "symbols" : tab })} depth={0} />
+                        <DirRow node={tree} dir={dir} pick={d => set({ dir: d === mod ? "" : d, tab: tab === "links" || tab === "deps" || tab === "points" || tab === "help" || tab === "drift" ? "symbols" : tab })} depth={0} />
                       </ul>}
                       {on && !tree && <div className="ml-3 text-xs text-slate-400 italic">loading…</div>}
                     </li>
@@ -392,6 +400,7 @@ export default function Code() {
           {tab === "links" && <LinksTab graph={graph} selected={selected} pick={pickModuleId} />}
           {tab === "deps" && <DepsTab />}
           {tab === "help" && <HelpLinks selected={selected} />}
+          {tab === "drift" && <CodeDocsTab selected={selected} />}
           {tab === "points" && <ExtensionPoints selected={selected} type={params.get("type") ?? ""} setType={id => set({ type: id })} />}
           {(tab === "symbols" || tab === "rels") && (
             !selected ? <Start modules={modules} pick={pickModule} />

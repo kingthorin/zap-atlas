@@ -245,6 +245,14 @@ export function loadExtensionPoints(): Promise<ExtensionPoint[]> {
   return pointsCache;
 }
 
+/** Module id -> "YYYY-MM" -> [commits changing its code, commits changing its help pages, commits changing both]. */
+export type CodeDocs = Record<string, Record<string, [number, number, number]>>;
+let codeDocsCache: Promise<CodeDocs> | null = null;
+export function loadCodeDocs(): Promise<CodeDocs> {
+  if (!codeDocsCache) codeDocsCache = fetchText(`${DATA_DIR}/code_docs.json`).then(t => JSON.parse(t));
+  return codeDocsCache;
+}
+
 /** One file's lineage: earlier names (newest first), activity, and the files that often change with it. */
 export interface Lineage { commits: number; first: string; last: string; names?: [string, string, string][]; deleted?: string; with?: [string, number][] }
 const lineageCache = new Map<string, Promise<Record<string, Lineage>>>();

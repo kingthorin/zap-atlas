@@ -88,7 +88,8 @@ def main(argv: list[str] | None = None) -> int:
         from atlas.extension_points import rebuild_from_shards as rebuild_points
         from atlas.help_links import rebuild_from_shards as rebuild_help
         from atlas.lineage import rebuild_from_shards as rebuild_lineage
-        print(f"[atlas] wrote {rebuild_from_shards(args.dataset)}, {rebuild_windows(args.dataset)}, {rebuild_points(args.dataset)}, {rebuild_help(args.dataset)} and {', '.join(rebuild_activity(args.dataset) + rebuild_lineage(args.dataset))}")
+        from atlas.code_docs import rebuild_from_shards as rebuild_code_docs
+        print(f"[atlas] wrote {rebuild_from_shards(args.dataset)}, {rebuild_windows(args.dataset)}, {rebuild_points(args.dataset)}, {rebuild_help(args.dataset)} and {', '.join(rebuild_activity(args.dataset) + rebuild_lineage(args.dataset) + [rebuild_code_docs(args.dataset)])}")
         return 0
     if args.command == "report":
         from atlas.report import build_report

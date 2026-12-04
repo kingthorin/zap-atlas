@@ -836,6 +836,36 @@ test("file lineage: an earlier name finds the current file and its partners", as
   await expect(page.getByRole("region", { name: "Matching files" })).toBeVisible();
 });
 
+test("source tables sort when a column header is clicked", async ({ page }) => {
+  await page.goto("source?tab=deps");
+  const addon = page.getByRole("columnheader", { name: "Add-on" });
+  await addon.getByRole("button").click();
+  await expect(addon).toHaveAttribute("aria-sort", "ascending");
+  await page.goto("source?tab=links");
+  const out = page.getByRole("columnheader", { name: "Out" });
+  await out.getByRole("button").click();
+  await expect(out).toHaveAttribute("aria-sort", "descending");
+  await page.goto("source?repo=zap-extensions&mod=addOns/automation&tab=symbols");
+  const kind = page.getByRole("columnheader", { name: "Kind" });
+  await kind.getByRole("button").click();
+  await expect(kind).toHaveAttribute("aria-sort", "ascending");
+});
+
+test("code and docs: add-ons ranked by code change against help change", async ({ page }) => {
+  await page.goto("source?tab=drift");
+  await expect(page.getByText(/\d+ add-ons, \d{4}-\d{2} to \d{4}-\d{2}/)).toBeVisible();
+  const code = page.getByRole("columnheader", { name: "Code", exact: true });
+  await code.getByRole("button").click();                                              // first click: most first
+  await expect(code).toHaveAttribute("aria-sort", "descending");
+  await code.getByRole("button").click();
+  await expect(code).toHaveAttribute("aria-sort", "ascending");
+  await code.getByRole("button").click();                                              // third click: back to the page's own order
+  await expect(code).not.toHaveAttribute("aria-sort", /.+/);
+  await page.getByLabel("Period").selectOption("all");
+  await page.getByLabel("Only add-ons with no help change").check();
+  await expect(page.getByText(/no help change|No add-ons match/).first()).toBeVisible();
+});
+
 test("graph: selection and expansion are in the URL, so Back and Forward step through them", async ({ page }) => {
   await page.goto("graph");
   await page.waitForSelector("canvas");

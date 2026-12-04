@@ -66,8 +66,8 @@ export default function ExtensionPoints({ selected, type, setType }: { selected:
       </p>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <label>Filter <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="e.g. Extension" className="border border-slate-300 rounded px-2 py-1 bg-white" /></label>
-        <label>Type{" "}
-          <select aria-label="Extension point" value={chosen?.id ?? ""} onChange={e => pick(e.target.value)} className="border border-slate-300 rounded px-2 py-1 bg-white max-w-[28rem]">
+        <label className="block max-w-full">Type{" "}
+          <select aria-label="Extension point" value={chosen?.id ?? ""} onChange={e => pick(e.target.value)} className="border border-slate-300 rounded px-2 py-1 bg-white w-full sm:w-auto max-w-full sm:max-w-[28rem]">
             <option value="">Choose a type ({shown.length})</option>
             {shown.map(p => <option key={p.id} value={p.id}>{p.name} ({p.users.length}) - {p.qualified_name.replace(/\.[^.]+$/, "")}</option>)}
           </select>
