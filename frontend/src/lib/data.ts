@@ -237,6 +237,14 @@ export function loadContributorAliases(): Promise<ContributorAliases> {
   return aliasCache;
 }
 
+/** A type that other modules extend or implement, and who does: users are [source symbol id, source module id, EXTENDS or IMPLEMENTS]. */
+export interface ExtensionPoint { id: string; name: string; qualified_name: string; kind: string; module: string; users: [string, string, string][] }
+let pointsCache: Promise<ExtensionPoint[]> | null = null;
+export function loadExtensionPoints(): Promise<ExtensionPoint[]> {
+  if (!pointsCache) pointsCache = fetchText(`${DATA_DIR}/extension_points.json`).then(t => JSON.parse(t).points);
+  return pointsCache;
+}
+
 /** "YYYY-MM" -> [[author, module id, commits]] for one year: who committed to which module. */
 export type AuthorMonths = Record<string, [string, string, number][]>;
 const authorCache = new Map<string, Promise<AuthorMonths>>();

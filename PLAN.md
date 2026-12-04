@@ -85,7 +85,7 @@ Ideas from a Gemini list (written from the project description; it could not ope
 
 **Graph and code**
 - **Focus mode** (done): lock a centre node (`Lock focus` / `Focus` or `F`), expand 1 or 2 hops on demand, and toggle `Hide hubs & syntactic` to hide high-degree utility nodes and syntactic-only edges while inspecting neighbours.
-- **Extension-point map:** choose a core class or interface (ExtensionAdaptor, AbstractPlugin and so on) and list every add-on that extends or implements it, grouped by add-on status. Cross-repository `EXTENDS` and `IMPLEMENTS` edges are in the data. Medium.
+- **Extension-point map** (done): the Extension points tab on the Source page (`source?tab=points`, `&type=` for a type). Types that other modules extend or implement come from `extension_points.json` (resolved links between different modules only). With a module selected the tab lists what it offers and what it builds on; for a chosen type, the add-ons that extend it are grouped by status (release, beta, alpha, none, not an add-on). Test helpers are hidden unless ticked. `/extension-points` redirects there.
 - **Blast radius** (done): in Focus mode on a module, `Dependents (all levels)` and `Dependencies (all levels)` follow `DEPENDS_ON` one way through every level and fade the rest; the 1 and 2 hop buttons are hidden while one is on.
 - **Help-page graph:** hubs, dead ends and cross-add-on help links, from the help link graph that is in the data but not drawn. Medium.
 

@@ -801,6 +801,19 @@ test("timeline range opens the graph with a month window", async ({ page }) => {
   await expect(win).toHaveCount(0);
 });
 
+test("extension points: pick a core type and see the add-ons that extend it, grouped by status", async ({ page }) => {
+  await page.goto("source?tab=points");
+  await page.getByLabel("Filter").fill("ExtensionAdaptor");
+  await page.getByLabel("Extension point").selectOption("symbol:zaproxy:org.parosproxy.paros.extension.ExtensionAdaptor");
+  await expect(page.getByRole("heading", { name: "ExtensionAdaptor", level: 2 })).toBeVisible();
+  await page.goto("source?repo=zap-extensions&mod=addOns/automation&tab=points");               // a module: what it builds on
+  await expect(page.getByRole("heading", { name: /^Builds on \(\d+\)$/ })).toBeVisible();
+  await page.goto("source?tab=points&type=symbol%3Azaproxy%3Aorg.parosproxy.paros.extension.ExtensionAdaptor");
+  await expect(page.getByRole("heading", { name: /^Release add-ons \(\d+\)$/ })).toBeVisible();
+  await expect(page).toHaveURL(/type=symbol/);
+  await expect(page.getByRole("link", { name: "Automation Framework" }).first()).toBeVisible();   // an add-on that has an extension class
+});
+
 test("graph: sweep adheres to the focused subgraph", async ({ page }) => {
   await page.goto("graph");
   await page.waitForSelector("canvas");

@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Layout } from "./components/layout";
 import Home from "./pages/home";
 import Repositories from "./pages/repositories";
@@ -35,6 +35,7 @@ export default function App() {
           <Route path="/commit/:repo/:sha" element={<CommitPage />} />
           <Route path="/addon/:id" element={<AddOnPage />} />
           <Route path="/module/:repo/*" element={<ModulePage />} />
+          <Route path="/extension-points" element={<Navigate to="/source?tab=points" replace />} />
           <Route path="/releases" element={<Releases />} />
           <Route path="/release/:id" element={<ReleasePage />} />
           <Route path="/doc/:id" element={<DocPage />} />
