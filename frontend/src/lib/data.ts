@@ -245,6 +245,14 @@ export function loadExtensionPoints(): Promise<ExtensionPoint[]> {
   return pointsCache;
 }
 
+/** Help page links ([source doc id, target doc id], once each) and the pages the help's table of contents and index lead to. */
+export interface HelpLinks { links: [string, string][]; toc: string[]; index: string[] }
+let helpLinksCache: Promise<HelpLinks> | null = null;
+export function loadHelpLinks(): Promise<HelpLinks> {
+  if (!helpLinksCache) helpLinksCache = fetchText(`${DATA_DIR}/help_links.json`).then(t => { const d = JSON.parse(t); return { links: d.links, toc: d.toc ?? [], index: d.index ?? [] }; });
+  return helpLinksCache;
+}
+
 /** "YYYY-MM" -> [[author, module id, commits]] for one year: who committed to which module. */
 export type AuthorMonths = Record<string, [string, string, number][]>;
 const authorCache = new Map<string, Promise<AuthorMonths>>();

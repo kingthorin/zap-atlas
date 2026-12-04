@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from atlas.gradle_parser import discover_modules
+from atlas.help_nav import discover_help_nav
 from atlas.help_parser import discover_help_topics
 from atlas.schema import (AddOn, Document, Module, Relationship, addon_id,
                           doc_id, module_id, repo_id)
@@ -25,6 +26,7 @@ class Ecosystem:
     docs: list[dict] = field(default_factory=list)
     relationships: list[dict] = field(default_factory=list)
     coverage: dict = field(default_factory=dict)
+    help_nav: dict = field(default_factory=lambda: {"toc": set(), "index": set()})   # doc ids the help's toc.xml and index.xml lead to
 
 
 # Repos whose code an add-on ships a copy of, with the add-on's short id and the file that says so.
@@ -71,7 +73,10 @@ def discover_ecosystem(repo_name: str, repo_path: Path, revision: str | None = N
         if _LOCALE_MODULE.match(slug):
             continue
         base = m.path if m.base is None else m.base
-        for t in discover_help_topics(repo_path / base / "src" / "main" / "javahelp", repo_path):
+        javahelp = repo_path / base / "src" / "main" / "javahelp"
+        for kind, ids in discover_help_nav(repo_name, repo_path, javahelp).items():
+            eco.help_nav[kind] |= ids
+        for t in discover_help_topics(javahelp, repo_path):
             did = doc_id(repo_name, t.path)
             eco.docs.append(asdict(Document(id=did, repository=repo_name, module=mid, path=t.path,
                                             title=t.title, headings=t.headings,

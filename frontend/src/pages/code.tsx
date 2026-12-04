@@ -7,9 +7,10 @@ import {
 import { routeForEntity } from "../lib/routes";
 import { Loading, ErrorBox } from "../components/ui";
 import ExtensionPoints from "./extension-points";
+import HelpLinks from "./help-links";
 
-type Tab = "symbols" | "rels" | "links" | "deps" | "points";
-const TABS: [Tab, string][] = [["links", "Module links"], ["symbols", "Symbols"], ["rels", "Relationships"], ["deps", "Add-on dependencies"], ["points", "Extension points"]];
+type Tab = "symbols" | "rels" | "links" | "deps" | "points" | "help";
+const TABS: [Tab, string][] = [["links", "Module links"], ["symbols", "Symbols"], ["rels", "Relationships"], ["deps", "Add-on dependencies"], ["points", "Extension points"], ["help", "Help links"]];
 const TYPE_KINDS = new Set(["class", "interface", "enum", "record", "annotation_type"]);
 const EVIDENCE = ["resolved", "inferred", "syntactic"];
 const PAGE = 100;
@@ -305,7 +306,7 @@ export default function Code() {
     for (const [k, v] of Object.entries(next)) v ? p.set(k, v) : p.delete(k);
     setParams(p, { replace: true });
   };
-  const pickModule = (r: string, path: string) => set({ repo: r, mod: path, dir: "", tab: tab === "links" || tab === "deps" || tab === "points" ? tab : "symbols", type: "" });
+  const pickModule = (r: string, path: string) => set({ repo: r, mod: path, dir: "", tab: tab === "links" || tab === "deps" || tab === "points" || tab === "help" ? tab : "symbols", type: "" });
   const pickModuleId = (id: string) => { const [, r, ...rest] = id.split(":"); pickModule(r, rest.join(":")); };
   const tree = useMemo(() => (symbols && mod ? buildTree(mod, symbols) : null), [symbols, mod]);
 
@@ -346,7 +347,7 @@ export default function Code() {
                       <button className={`w-full text-left truncate py-0.5 ${on ? "font-semibold text-indigo-700" : "text-slate-700 hover:underline"}`}
                         title={m.path} aria-current={on ? "true" : undefined} onClick={() => pickModule(m.repository, m.path)}>{m.path}</button>
                       {on && tree && <ul className="ml-1 border-l border-slate-200 text-xs">
-                        <DirRow node={tree} dir={dir} pick={d => set({ dir: d === mod ? "" : d, tab: tab === "links" || tab === "deps" || tab === "points" ? "symbols" : tab })} depth={0} />
+                        <DirRow node={tree} dir={dir} pick={d => set({ dir: d === mod ? "" : d, tab: tab === "links" || tab === "deps" || tab === "points" || tab === "help" ? "symbols" : tab })} depth={0} />
                       </ul>}
                       {on && !tree && <div className="ml-3 text-xs text-slate-400 italic">loading…</div>}
                     </li>
@@ -370,6 +371,7 @@ export default function Code() {
           </div>
           {tab === "links" && <LinksTab graph={graph} selected={selected} pick={pickModuleId} />}
           {tab === "deps" && <DepsTab />}
+          {tab === "help" && <HelpLinks selected={selected} />}
           {tab === "points" && <ExtensionPoints selected={selected} type={params.get("type") ?? ""} setType={id => set({ type: id })} />}
           {(tab === "symbols" || tab === "rels") && (
             !selected ? <p className="text-sm italic text-slate-500">Select a module in the tree.</p>

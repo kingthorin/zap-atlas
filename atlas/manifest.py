@@ -29,6 +29,7 @@ from atlas.activity import write_activity
 from atlas.credits import CORE_TEAM, core_team
 from atlas.aliases import ALIASES, load_aliases
 from atlas.extension_points import write_extension_points
+from atlas.help_links import write_help_links
 from atlas.release_windows import write_core_windows
 from atlas.timeline import write_timeline
 from atlas.java_parser import JavaParser
@@ -131,6 +132,7 @@ class AtlasGenerator:
         self.milestone_coverage: dict[str, dict] = {}
         self.java_types: dict = {}       # qualified type name -> info, across all repos
         self.call_sites: list = []
+        self.help_nav: dict[str, set[str]] = {"toc": set(), "index": set()}
         self.core_team: dict | None = None   # from the help credits page history
         self.fingerprint = ""
         self._repo_types: dict = {}
@@ -229,6 +231,7 @@ class AtlasGenerator:
             (output_dir / CORE_TEAM).write_text(jsonfmt.dumps(self.core_team, ensure_ascii=False), encoding="utf-8")
             names.append(CORE_TEAM)
         names.append(write_extension_points(output_dir, self.rows[CHUNK_MODULES], self.rows[CHUNK_SYMBOLS], self.rows[CHUNK_RELS]))
+        names.append(write_help_links(output_dir, self.rows[CHUNK_RELS], self.help_nav))
         aliases = load_aliases(self.config.aliases_file)
         if aliases["people"]:
             (output_dir / ALIASES).write_text(jsonfmt.dumps(aliases, ensure_ascii=False), encoding="utf-8")
@@ -294,6 +297,8 @@ class AtlasGenerator:
         self.rows[CHUNK_MODULES] += eco.modules
         self.rows[CHUNK_ADDONS] += eco.addons
         self.rows[CHUNK_DOCS] += eco.docs
+        for kind, ids in eco.help_nav.items():
+            self.help_nav[kind] |= ids
         self.rows[CHUNK_RELS] += eco.relationships
         self.ecosystem_coverage[repo.name] = eco.coverage
         self.rows[CHUNK_LANGS] += count_languages(repo.name, repo_path, [m["path"] for m in eco.modules])

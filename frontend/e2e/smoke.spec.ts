@@ -814,6 +814,15 @@ test("extension points: pick a core type and see the add-ons that extend it, gro
   await expect(page.getByRole("link", { name: "Automation Framework" }).first()).toBeVisible();   // an add-on that has an extension class
 });
 
+test("help links: hubs, dead ends and unlinked pages, narrowed by module", async ({ page }) => {
+  await page.goto("source?tab=help");
+  await expect(page.getByRole("heading", { name: "Hubs: most linked to" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Dead ends \(\d+\)$/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Orphans \(\d+\)$/ })).toBeVisible();
+  await page.goto("source?repo=zap-extensions&mod=addOns/automation&tab=help");
+  await expect(page.getByText(/pages and \d+ links for /)).toBeVisible();
+});
+
 test("graph: sweep adheres to the focused subgraph", async ({ page }) => {
   await page.goto("graph");
   await page.waitForSelector("canvas");
