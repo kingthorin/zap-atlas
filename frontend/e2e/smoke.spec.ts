@@ -772,6 +772,23 @@ test("module graph: focus mode locks a centre node, switches hops, and hides hub
   await expect(focusGroup.getByRole("button", { name: "Lock focus" })).toBeVisible();
 });
 
+test("module graph: focus mode shows dependents and dependencies through all levels", async ({ page }) => {
+  await page.goto("graph");
+  await page.waitForSelector("canvas");
+  await page.getByLabel("Select a module").selectOption({ label: "automation" });
+  const focusGroup = page.getByRole("group", { name: "Focus mode" });
+  await focusGroup.getByRole("button", { name: "Lock focus" }).click();
+  const inView = focusGroup.getByText(/^\d+ in view$/);
+  const n = async () => Number((await inView.textContent())!.match(/^(\d+)/)![1]);
+  await focusGroup.getByRole("button", { name: "Dependents (all levels)" }).click();
+  await expect(focusGroup.getByRole("button", { name: "1 hop" })).toHaveCount(0);
+  expect(await n()).toBeGreaterThanOrEqual(1);
+  await focusGroup.getByRole("button", { name: "Dependencies (all levels)" }).click();
+  expect(await n()).toBeGreaterThanOrEqual(1);
+  await focusGroup.getByRole("button", { name: "Dependencies (all levels)" }).click();
+  await expect(focusGroup.getByRole("button", { name: "1 hop" })).toBeVisible();
+});
+
 test("graph: sweep adheres to the focused subgraph", async ({ page }) => {
   await page.goto("graph");
   await page.waitForSelector("canvas");

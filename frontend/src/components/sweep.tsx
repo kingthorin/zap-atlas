@@ -89,6 +89,7 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
   const [engaged, setEngaged] = useState(false);               // the viewer has used the sweep: only then does the names column take space
   const [speed, setSpeed] = useState(1);
   const [bots, setBots] = useState(false);
+  const [hideContributors, setHideContributors] = useState(false);   // draw no dots, pulses or names column: the month slider and text summary stay
   const [recording, setRecording] = useState(false);
   const [note, setNote] = useState("");
   const recorder = useRef<{ stop: (why?: string, discard?: boolean) => void } | null>(null);
@@ -140,7 +141,7 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
     ro.observe(row); setRowW(row.clientWidth);
     return () => ro.disconnect();
   }, [row]);
-  const outside = engaged && !!side && rowW >= SIDE_MIN_ROW;
+  const outside = engaged && !hideContributors && !!side && rowW >= SIDE_MIN_ROW;
   useEffect(() => { if (!engaged) return; const id = requestAnimationFrame(() => { fit(); setView(v => v + 1); }); return () => cancelAnimationFrame(id); }, [outside, engaged, fit]);
   useEffect(() => {
     let raf = 0;
@@ -184,7 +185,7 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
     }
     return out;
   }, [data, month, bots, pin, pinMode, focusModules, colorOf]);
-  const touched = useMemo(() => actors.map(a => ({ ...a, mods: a.mods.filter(m => nodePosition(m.id)) })).filter(a => a.mods.length), [actors, nodePosition]);
+  const touched = useMemo(() => (hideContributors ? [] : actors.map(a => ({ ...a, mods: a.mods.filter(m => nodePosition(m.id)) })).filter(a => a.mods.length)), [actors, nodePosition, hideContributors]);
 
   useEffect(() => {
     const cv = canvas.current, ctx = cv?.getContext("2d");
@@ -408,6 +409,11 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
             <span className="inline-block w-2.5 h-2.5 rounded-full bg-red-600" aria-hidden="true" />Export WebM
           </button>
         )}
+        <button type="button" aria-pressed={hideContributors} onClick={() => setHideContributors(h => !h)}
+          title="Hide the contributor dots, pulses and names column; the month and summary text stay"
+          className={`px-2.5 py-1 rounded border text-sm ${hideContributors ? "bg-indigo-600 text-white border-indigo-700" : "bg-white text-slate-700 border-slate-300 hover:border-indigo-400"}`}>
+          {hideContributors ? "Show contributors" : "Hide contributors"}
+        </button>
         <label className="flex items-center gap-1"><input type="checkbox" checked={bots} onChange={e => setBots(e.target.checked)} />Include bots</label>
         <span className="flex items-center gap-1">
           <select aria-label="How to use the name text" value={pinMode} onChange={e => setPinMode(e.target.value as "always" | "only")}

@@ -50,6 +50,7 @@ function drawLabel(ctx: CanvasRenderingContext2D, data: any, settings: any) {
 
 type SizeBy = "edges" | "commits" | "lines" | "dependents";
 type View = "all" | "deps";
+type Reach = "near" | "dependents" | "dependencies";
 type ColourBy = "repo" | "recency" | "language";
 const LANG_COLOR: Record<string, string> = {
   Java: "#4a7fb5", JavaScript: "#c9a400", HTML: "#e0603a", XML: "#8b5cf6", Properties: "#7e92a4", Markdown: "#475569",
@@ -329,6 +330,7 @@ export default function GraphPage() {
   const [focusNode, setFocusNode] = useState("");              // pinned centre node for focus mode
   const [focusHops, setFocusHops] = useState<1 | 2>(1);
   const [focusHideUtilities, setFocusHideUtilities] = useState(true);
+  const [reach, setReach] = useState<Reach>("near");             // "near": hops; otherwise follow DEPENDS_ON through every level (blast radius)
   const box = useRef<HTMLDivElement>(null);
   const [host, setHost] = useState<HTMLDivElement | null>(null);   // wraps the canvas; the sweep overlay is drawn in it
   const [side, setSide] = useState<HTMLDivElement | null>(null);   // beside it: the sweep's contributor names go here when there is room
@@ -462,6 +464,24 @@ export default function GraphPage() {
     const isHub = (n: string) => graph.degree(n) >= (typeParent.has(n) ? 25 : 35);
     const dist = new Map<string, number>([[focusNode, 0]]);
     const queue = [focusNode];
+    if (reach !== "near" && data && focusNode.startsWith("module:")) {
+      // Blast radius: DEPENDS_ON edges run from the dependent to its dependency; follow them one way through all levels.
+      const next = new Map<string, string[]>();
+      for (const [s, t, type] of data.edges) {
+        if (type !== "DEPENDS_ON") continue;
+        const [from, to] = reach === "dependents" ? [data.nodes[t], data.nodes[s]] : [data.nodes[s], data.nodes[t]];
+        (next.get(from) ?? next.set(from, []).get(from)!).push(to);
+      }
+      for (let i = 0; i < queue.length; i++) {
+        const u = queue[i];
+        for (const v of next.get(u) ?? []) {
+          if (dist.has(v) || !graph.hasNode(v) || isFaded(v)) continue;
+          dist.set(v, dist.get(u)! + 1);
+          queue.push(v);
+        }
+      }
+      return dist;
+    }
     for (let i = 0; i < queue.length; i++) {
       const u = queue[i], d = dist.get(u)!;
       if (d >= focusHops) continue;
@@ -474,7 +494,7 @@ export default function GraphPage() {
     }
     return dist;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graph, focusNode, focusHops, focusHideUtilities, hiddenRepos, lang, year, activity, fileActivity, langs, typeParent, kinds]);
+  }, [graph, data, reach, focusNode, focusHops, focusHideUtilities, hiddenRepos, lang, year, activity, fileActivity, langs, typeParent, kinds]);
   const focusRef = useRef<{ node: string; set: Map<string, number> | null }>({ node: "", set: null });
   focusRef.current = { node: focusNode, set: focusSet };
   const focusModules = useMemo(() => {
@@ -683,14 +703,31 @@ export default function GraphPage() {
               {focusNode ? (sel && sel !== focusNode ? `Focus: ${labelOf(sel)}` : `Focused: ${labelOf(focusNode)}`) : "Lock focus"}
             </button>
             {focusNode && (<>
+              {focusNode.startsWith("module:") && (<>
+                <button aria-pressed={reach === "dependents"} className={chip(reach === "dependents")}
+                  title="Everything that depends on this module, through all levels"
+                  onClick={() => setReach(r => (r === "dependents" ? "near" : "dependents"))}>Dependents (all levels)</button>
+                <button aria-pressed={reach === "dependencies"} className={chip(reach === "dependencies")}
+                  title="Everything this module depends on, through all levels"
+                  onClick={() => setReach(r => (r === "dependencies" ? "near" : "dependencies"))}>Dependencies (all levels)</button>
+              </>)}
+              {(reach === "near" || !focusNode.startsWith("module:")) && (<>
               <button aria-pressed={focusHops === 1} className={chip(focusHops === 1)} onClick={() => setFocusHops(1)}>1 hop</button>
               <button aria-pressed={focusHops === 2} className={chip(focusHops === 2)} onClick={() => setFocusHops(2)}>2 hops</button>
               <button aria-pressed={focusHideUtilities} className={chip(focusHideUtilities)}
                 title="Hide high-degree hub nodes and syntactic-only edges"
                 onClick={() => setFocusHideUtilities(h => !h)}>Hide hubs &amp; syntactic</button>
+              </>)}
               <button className={chip(true)} onClick={() => setFocusNode("")}>Unlock</button>
               {focusSet && <span className="text-xs text-slate-500">{focusSet.size} in view</span>}
             </>)}
+          </div>
+        )}
+        {(sel || focusNode) && (
+          <div className="flex flex-wrap items-center gap-x-3 text-xs text-slate-600" role="group" aria-label="Line colours">
+            <span className="flex items-center gap-1"><span className="inline-block w-5 h-0.5" style={{ background: "#00549e" }} aria-hidden="true" />Links of the {focusNode && (!sel || sel === focusNode) ? "focused" : "selected"} node</span>
+            {focusNode && <span className="flex items-center gap-1"><span className="inline-block w-5 h-0.5" style={{ background: "#9fb3c8" }} aria-hidden="true" />{reach === "near" ? "Links between its neighbours" : "Indirect links (further levels)"}</span>}
+            {view === "deps" && <span>Arrows point from an add-on to what it depends on</span>}
           </div>
         )}
       </div>
