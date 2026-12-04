@@ -493,9 +493,9 @@ test("graph: the sweep shows who committed in a month, and plays and pauses", as
   await month.evaluate((el: HTMLInputElement, v) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, String(v));
     el.dispatchEvent(new Event("input", { bubbles: true }));
-  }, (2024 - minYear) * 12 + 5);                                                              // 2024-06
-  await expect(page.getByText(/^2024-06: .+ \(\d+\)/)).toBeVisible();                         // an author with module commit counts
-  const summary = page.locator("p[aria-live]", { hasText: /^2024-06: / });
+  }, (2024 - minYear) * 12 + 8);                                                              // 2024-09: 12 people once aliases are merged, so some are pooled as Other
+  await expect(page.getByText(/^2024-09: .+ \(\d+\)/)).toBeVisible();                         // an author with module commit counts
+  const summary = page.locator("p[aria-live]", { hasText: /^2024-09: / });
   await expect(summary).not.toContainText("zapbot:");                                         // bots are left out by default
   await page.getByRole("checkbox", { name: "Include bots" }).check();
   await expect(summary).toContainText("zapbot:");
@@ -505,18 +505,18 @@ test("graph: the sweep shows who committed in a month, and plays and pauses", as
   await expect(summary).toContainText("plus anyone matching the text above");
   await page.getByLabel("How to use the name text").selectOption("only");
   await expect(summary).toContainText("thc202:");
-  await expect(summary).not.toContainText("kingthorin:");                                      // only the matching person
+  await expect(summary).not.toContainText("kingthorin (Rick M):");                                      // only the matching person
   await expect(summary).not.toContainText(/\d+ others? \(/);                                  // and nobody pooled as Other
   await expect(summary).toContainText("but only people matching the text above are shown");
   await page.getByRole("textbox", { name: "Name or username" }).fill("thc202, kingthorin, nobody-by-this-name");   // several names, separated by commas
   await expect(summary).toContainText("thc202:");
-  await expect(summary).toContainText("kingthorin:");
+  await expect(summary).toContainText("kingthorin (Rick M):");
   await expect(summary).not.toContainText("Simon Bennetts:");
   await page.getByLabel("How to use the name text").selectOption("always");
   await page.getByRole("textbox", { name: "Name or username" }).fill("");
   await page.getByRole("button", { name: "Play" }).click();
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
-  await expect(month).toHaveAttribute("aria-valuetext", /^2024-(0[7-9]|1)/, { timeout: 8000 });   // it advanced on its own
+  await expect(month).toHaveAttribute("aria-valuetext", /^2024-1/, { timeout: 8000 });   // it advanced on its own
   await page.getByRole("button", { name: "Pause" }).click();
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
   await page.setViewportSize({ width: 1800, height: 1000 });                                  // with full width there is room: the names move beside the graph
