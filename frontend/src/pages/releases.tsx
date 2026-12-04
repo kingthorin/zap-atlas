@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { scaleUtc } from "d3-scale";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { CoreWindows, Milestone, Repo, githubTag, loadCoreWindows, loadMilestones, loadRepos, shaOf } from "../lib/data";
+import { CoreWindows, Milestone, Repo, githubTag, historyLink, loadCoreWindows, loadMilestones, loadRepos, shaOf } from "../lib/data";
 import { Loading, ErrorBox } from "../components/ui";
 
 const KINDS: { id: string; label: string }[] = [
@@ -121,10 +121,15 @@ function CoreCard({ m, prev, win, repo, hasNotes, selected }: { m: Milestone; pr
         {days === null ? "The first release in the dataset" : <>{days.toLocaleString()} {days === 1 ? "day" : "days"} after {prev!.version}</>}
         {win && <> · {win.n.toLocaleString()} {win.n === 1 ? "commit" : "commits"} in this window</>}
       </p>
-      {win && win.top.length > 0 && <p className="mt-1 text-sm text-slate-600">Top contributors: {win.top.map(([n, c]) => `${n} (${c})`).join(", ")}</p>}
+      {win && win.top.length > 0 && (
+        <p className="mt-1 text-sm text-slate-600">Top contributors: {win.top.map(([n, c], i) => (
+          <span key={n}>{i > 0 && ", "}<Link className="hover:underline text-indigo-600" to={historyLink(m.repository, prev?.date ?? m.date, m.date, n)} title={`${n}'s commits in History`}>{n}</Link> ({c})</span>
+        ))}</p>
+      )}
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm">
         {hasNotes && m.release_notes ? <Link className="text-indigo-600 hover:underline" to={`/doc/${encodeURIComponent(m.release_notes)}`}>release notes</Link>
           : <span className="text-slate-500">No release notes in the core help</span>}
+        <Link className="text-indigo-600 hover:underline" to={historyLink(m.repository, prev?.date ?? m.date, m.date)}>commits in History</Link>
         {sha && <Link className="text-indigo-600 hover:underline" to={`/commit/${m.repository}/${sha}?y=${m.date.slice(0, 4)}`}>commit {sha.slice(0, 8)}</Link>}
         {repo && <a className="text-indigo-600 hover:underline" href={githubTag(repo, m.tag)}>source at {m.tag}</a>}
       </div>
@@ -293,6 +298,7 @@ export function ReleasePage() {
         <dt className="text-slate-500">Repository</dt><dd>{m.repository}</dd>
         <dt className="text-slate-500">Tag</dt><dd className="font-mono text-xs break-all">{m.tag}</dd>
         {m.addon && (<><dt className="text-slate-500">Add-on</dt><dd><Link className="text-indigo-600 hover:underline" to={`/addon/${encodeURIComponent(m.addon)}`}>{m.addon.replace("addon:", "")}</Link></dd></>)}
+        <dt className="text-slate-500">History</dt><dd><Link className="text-indigo-600 hover:underline" to={historyLink(m.repository, same[i - 1]?.date ?? m.date, m.date)}>{same[i - 1] ? `Commits from ${day(same[i - 1].date).slice(0, 7)} to ${day(m.date).slice(0, 7)}` : `Commits around ${day(m.date).slice(0, 7)}`}</Link></dd>
         <dt className="text-slate-500">Links</dt><dd>{releaseLinks(m, data.repos.find(r => r.name === m.repository))}</dd>
       </dl>
       <div className="flex flex-col gap-1 text-sm">{nav(same[i - 1], "Previous")}{nav(same[i + 1], "Next")}</div>

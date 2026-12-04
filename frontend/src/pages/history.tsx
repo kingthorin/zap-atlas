@@ -23,7 +23,6 @@ export default function History() {
   const newest = years(repo)[0] ?? "";
   const from = params.get("from") || (newest ? `${newest}-01` : "");
   const to = params.get("to") || (newest ? `${newest}-12` : "");
-  const authors = params.getAll("author");
   const setRange = (f: string, t: string, r = repo) => {
     const next = new URLSearchParams({ repo: r, from: f, to: t });
     if (r === repo) for (const a of authors) next.append("author", a);
@@ -35,6 +34,7 @@ export default function History() {
     setParams(next);
   };
   const [names, setNames] = useState<Map<string, string>>(new Map());
+  const authors = params.getAll("author").map(a => names.get(a) ?? a);   // a git name in the URL stands for the person it belongs to
   useEffect(() => {
     loadContributorAliases().then(a => setNames(new Map(a.people.flatMap(p => p.names.map(n => [n, p.display] as [string, string]))))).catch(() => {});
   }, []);

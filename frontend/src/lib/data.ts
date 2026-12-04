@@ -306,3 +306,10 @@ export function loadCoreTeam(): Promise<CoreTeam> {
   if (!coreTeamCache) coreTeamCache = fetchText(`${DATA_DIR}/core_team.json`).then(t => JSON.parse(t));
   return coreTeamCache;
 }
+
+/** The History page for a repository between two dates (whole months), optionally narrowed to one author (a display or git name). */
+export function historyLink(repo: string, from: string, to: string, author?: string): string {
+  const q = new URLSearchParams({ repo, from: from.slice(0, 7), to: to.slice(0, 7) });
+  if (author) q.append("author", author);
+  return `/history?${q}`;
+}

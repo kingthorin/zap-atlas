@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { CodeDocs, LanguageRow, ModuleActivity, Timeline, loadCodeDocs, loadModuleActivity, loadRepos, loadModules, loadLanguages, loadTimeline } from "../lib/data";
+import { CodeDocs, LanguageRow, ModuleActivity, Timeline, loadCodeDocs, loadModuleActivity, loadRepos, loadModules, loadLanguages, loadTimeline, loadMilestones, historyLink } from "../lib/data";
 import { Sparkline, recentMonths } from "../components/activity";
 import { Loading, ErrorBox } from "../components/ui";
 
@@ -43,6 +43,7 @@ export default function Repositories() {
   const [tl, setTl] = useState<Timeline | null>(null);
   const [activity, setActivity] = useState<Record<string, ModuleActivity>>({});
   const [drift, setDrift] = useState<CodeDocs>({});
+  const [releaseKinds, setReleaseKinds] = useState<Map<string, string>>(new Map());
 
   useEffect(() => {
     Promise.all([loadRepos(), loadModules(), loadLanguages()])
@@ -51,6 +52,11 @@ export default function Repositories() {
     loadTimeline().then(setTl).catch(() => {});
     loadModuleActivity().then(setActivity).catch(() => {});
     loadCodeDocs().then(setDrift).catch(() => {});
+    loadMilestones().then(ms => {
+      const n = new Map<string, Map<string, number>>();
+      for (const m of ms) { const k = n.get(m.repository) ?? n.set(m.repository, new Map()).get(m.repository)!; k.set(m.kind, (k.get(m.kind) ?? 0) + 1); }
+      setReleaseKinds(new Map([...n].map(([r, k]) => [r, [...k].sort((a, b) => b[1] - a[1])[0][0]])));
+    }).catch(() => {});
   }, []);
 
   if (error) return <ErrorBox message={error} />;
@@ -90,6 +96,11 @@ export default function Repositories() {
                   <div className="text-xs text-slate-500">{recent.toLocaleString()} commits in 5 years{lastActive ? `, last active ${lastActive}` : ""}</div>
                 </div>
               )}
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm mb-3">
+                <Link className="text-indigo-600 hover:underline" to={historyLink(repo.name, (lastActive ?? "0000-00").slice(0, 4) + "-01", (lastActive ?? "0000-00").slice(0, 4) + "-12")}>History</Link>
+                <Link className="text-indigo-600 hover:underline" to={`/timeline?hide=${repos.filter(r => r.name !== repo.name).map(r => r.name).join(",")}`}>Timeline</Link>
+                {releaseKinds.has(repo.name) && <Link className="text-indigo-600 hover:underline" to={`/releases?${releaseKinds.get(repo.name) === "core-release" ? "" : `kind=${releaseKinds.get(repo.name)}&`}repo=${repo.name}`}>Releases</Link>}
+              </div>
               {busiest.length > 0 && (
                 <div className="text-xs text-slate-600 mb-3">Busiest: {busiest.map(({ m, c }, i) => (
                   <span key={m.id}>{i > 0 && ", "}<Link className="text-indigo-600 hover:underline" to={`/module/${repo.name}/${m.path}`}>{m.name}</Link> ({c.toLocaleString()})</span>

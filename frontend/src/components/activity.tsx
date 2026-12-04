@@ -195,8 +195,8 @@ export function EraBars({ repo, months, releases, addonReleases, from, to, onRan
       )}
       <div className="flex text-[11px]">
         {years.map(y => (
-          <button key={y} type="button" onClick={() => onRange(`${y}-01`, `${y}-12`)} aria-label={`Show ${y}`}
-            className={`flex-1 min-w-0 truncate px-0 py-0.5 hover:underline ${+y >= +ym(a).slice(0, 4) && +y <= +ym(b).slice(0, 4) ? "font-bold text-slate-900" : "text-slate-500"}`}>{total > 110 ? y.slice(2) : y}</button>
+          <button key={y} type="button" onClick={() => onRange(`${y}-01`, `${y}-12`)} title={`Show ${y}`}
+            className={`flex-1 min-w-0 truncate px-0 py-0.5 text-[9px] sm:text-[11px] hover:underline ${+y >= +ym(a).slice(0, 4) && +y <= +ym(b).slice(0, 4) ? "font-bold text-slate-900" : "text-slate-500"}`}>{y}</button>
         ))}
       </div>
       <p className="text-[11px] text-slate-500">Bars are commits per month. Drag the shaded range to move it, or its edges to resize it (arrow keys work on the edges). Amber lines are core releases; amber blocks count add-on releases and open the Releases page.</p>

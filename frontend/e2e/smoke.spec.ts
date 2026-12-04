@@ -75,11 +75,31 @@ test("repository cards show a commit sparkline", async ({ page }) => {
 test("history has a year heatmap that filters to a day, and release bars", async ({ page }) => {
   await page.goto("history");
   await expect(page.getByRole("group", { name: /Commits per month from \d{4} to \d{4}/ })).toBeVisible();
-  const day = page.getByRole("group", { name: /Commits per day in/ }).getByRole("button").first();
+  const day = page.getByRole("group", { name: /Commits per day from/ }).getByRole("button").first();
   await day.click();
   await expect(page.getByText(/Showing \d+ commits on \d{4}-\d{2}-\d{2}/)).toBeVisible();
   await page.getByRole("button", { name: "Show the whole range" }).click();
   await expect(page.getByText(/Showing \d+ commits on/)).toHaveCount(0);
+});
+
+test("releases, repositories and commits link into History", async ({ page }) => {
+  await page.goto("releases");
+  await page.getByRole("link", { name: "commits in History" }).first().click();
+  await expect(page).toHaveURL(/\/history\?repo=zaproxy&from=\d{4}-\d{2}&to=\d{4}-\d{2}/);
+  await page.goto("releases");
+  await page.locator("a[title$=\"commits in History\"]").first().click();
+  await expect(page.getByRole("button", { name: /^Remove author / })).toBeVisible();
+  await page.goto("repositories");
+  await page.getByRole("link", { name: "History", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/history\?repo=/);
+  await page.goto("repositories");
+  await page.getByRole("link", { name: "Timeline", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/timeline\?hide=.+/);
+  await page.goto("history");
+  await page.locator("a[href*='/commit/']").first().click();
+  await page.getByRole("link", { name: "their commits that year" }).click();
+  await expect(page).toHaveURL(/\/history\?repo=.*&author=/);
+  await noError(page);
 });
 
 test("history author filter limits the commit list", async ({ page }) => {

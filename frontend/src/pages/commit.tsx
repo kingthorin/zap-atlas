@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import LineageLink from "../components/lineage-link";
-import { Commit, FileChange, Repo, findCommit, loadFileChanges, loadRepos, shaOf } from "../lib/data";
+import { Commit, FileChange, Repo, findCommit, historyLink, loadFileChanges, loadRepos, shaOf } from "../lib/data";
 import { Loading, ErrorBox, CopyForGitHub } from "../components/ui";
 
 export default function CommitPage() {
@@ -45,7 +45,7 @@ export default function CommitPage() {
         <dt className="text-slate-500">Repository</dt><dd>{repo}</dd>
         <dt className="text-slate-500">SHA</dt>
         <dd className="font-mono text-xs break-all">{c.sha}{base && <> · <a className="text-indigo-600 hover:underline" href={`${base}/commit/${c.sha}`}>view on GitHub</a></>}</dd>
-        <dt className="text-slate-500">Author</dt><dd>{c.author_name}</dd>
+        <dt className="text-slate-500">Author</dt><dd>{c.author_name} <Link className="text-xs text-indigo-600 hover:underline" to={historyLink(c.repository, c.committer_date.slice(0, 4) + "-01", c.committer_date.slice(0, 4) + "-12", c.author_name)}>their commits that year</Link></dd>
         <dt className="text-slate-500">Date</dt><dd>{new Date(c.author_date).toUTCString()}</dd>
         <dt className="text-slate-500">Parents</dt>
         <dd className="font-mono text-xs break-all">
