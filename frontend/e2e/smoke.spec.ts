@@ -90,10 +90,10 @@ test("releases, repositories and commits link into History", async ({ page }) =>
   await page.locator("a[title$=\"commits in History\"]").first().click();
   await expect(page.getByRole("button", { name: /^Remove author / })).toBeVisible();
   await page.goto("repositories");
-  await page.getByRole("link", { name: "History", exact: true }).first().click();
+  await page.locator("a[href*='history?repo=']").first().click();   // the card link, not the header link
   await expect(page).toHaveURL(/\/history\?repo=/);
   await page.goto("repositories");
-  await page.getByRole("link", { name: "Timeline", exact: true }).first().click();
+  await page.locator("a[href*='timeline?hide=']").first().click();
   await expect(page).toHaveURL(/\/timeline\?hide=.+/);
   await page.goto("history");
   await page.locator("a[href*='/commit/']").first().click();
