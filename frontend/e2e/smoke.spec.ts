@@ -836,6 +836,23 @@ test("file lineage: an earlier name finds the current file and its partners", as
   await expect(page.getByRole("region", { name: "Matching files" })).toBeVisible();
 });
 
+test("graph: selection and expansion are in the URL, so Back and Forward step through them", async ({ page }) => {
+  await page.goto("graph");
+  await page.waitForSelector("canvas");
+  await page.getByLabel("Select a module").selectOption({ label: "automation" });
+  await expect(page).toHaveURL(/sel=module/);
+  await page.getByRole("button", { name: /^Expand into types/ }).first().click();
+  await expect(page).toHaveURL(/exp=module/);
+  await expect(page.getByRole("button", { name: /^Collapse types/ })).toBeVisible();
+  await page.goBack();                                                   // before the expansion
+  await expect(page).not.toHaveURL(/exp=/);
+  await expect(page.getByRole("button", { name: /^Expand into types/ }).first()).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole("button", { name: /^Collapse types/ })).toBeVisible();
+  await page.reload();                                                   // a link restores it
+  await expect(page.getByRole("button", { name: /^Collapse types/ })).toBeVisible();
+});
+
 test("graph: sweep adheres to the focused subgraph", async ({ page }) => {
   await page.goto("graph");
   await page.waitForSelector("canvas");

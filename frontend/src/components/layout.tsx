@@ -84,11 +84,20 @@ function useTheme(): [Theme, () => void] {
   return [theme, cycle];
 }
 
+// Icons as in the other OWASP project sites: the icon is the current choice (sun: light, moon: dark, monitor: follows the system).
+const THEME_ICON: Record<Theme, string> = {
+  light: "M12 18a6 6 0 0 1 0-12 6 6 0 0 1 0 12zm0-2a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM11 1h2v3h-2V1zm0 19h2v3h-2v-3zM1 11h3v2H1v-2zm19 0h3v2h-3v-2zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4-2.1-2.1zm12.1 12.1 1.4-1.4 2.1 2.1-1.4 1.4-2.1-2.1zM5.6 19.8l-1.4-1.4 2.1-2.1 1.4 1.4-2.1 2.1zM17.7 7.7l-1.4-1.4 2.1-2.1 1.4 1.4-2.1 2.1z",
+  dark: "M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z",
+  system: "M2 4h20v12H2V4zm2 2v8h16V6H4zm4 10v2h8v-2H8z",
+};
+const THEME_NEXT: Record<Theme, Theme> = { system: "light", light: "dark", dark: "system" };
+
 function ThemeButton() {
   const [theme, cycle] = useTheme();
+  const label = `Theme: ${THEME_LABEL[theme]}. Click to switch to ${THEME_LABEL[THEME_NEXT[theme]].toLowerCase()}.`;
   return (
-    <button onClick={cycle} className="site-nav-link" aria-label={`Theme: ${THEME_LABEL[theme]} (click to change)`} title="Change theme">
-      Theme: {THEME_LABEL[theme]}
+    <button onClick={cycle} className="site-nav-link inline-flex items-center justify-center" aria-label={label} title={`Theme: ${THEME_LABEL[theme]}. Click to change.`}>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d={THEME_ICON[theme]} /></svg>
     </button>
   );
 }

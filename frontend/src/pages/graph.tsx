@@ -308,8 +308,17 @@ function TreePanel({ modules, expanded, modes, detail, sel, faded, onSelect, onT
 export default function GraphPage() {
   const [data, setData] = useState<ModuleGraph | null>(null);
   const [error, setError] = useState("");
-  const [types, setTypes] = useState<Set<string>>(new Set(useSearchParams()[0].get("view") === "deps" ? ["DEPENDS_ON"] : TYPES));
-  const [sel, setSel] = useState("");
+  const [params, setParams] = useSearchParams();
+  const [types, setTypes] = useState<Set<string>>(new Set(params.get("view") === "deps" ? ["DEPENDS_ON"] : TYPES));
+  // The selected node, the pinned focus node and the expanded modules are in the URL (?sel=, ?focus=, ?exp=), so Back and Forward step through them
+  // and a link restores the view. A new choice is a history entry; clearing a node that no longer exists replaces the entry.
+  const update = (next: Record<string, string>, replace = false) => setParams(prev => {
+    const q = new URLSearchParams(prev);
+    for (const [k, v] of Object.entries(next)) v ? q.set(k, v) : q.delete(k);
+    return q;
+  }, { replace });
+  const sel = params.get("sel") ?? "";
+  const setSel = (v: string, replace = false) => update({ sel: v }, replace);
   const [expanded, setExpanded] = useState<string[]>([]);
   const [modes, setModes] = useState<Record<string, Mode>>({});
   const [langRows, setLangRows] = useState<LanguageRow[]>([]);
@@ -321,7 +330,6 @@ export default function GraphPage() {
   const [indexes, setIndexes] = useState<Record<string, ShardIndex>>({});
   const [loading, setLoading] = useState("");
   const [evidence, setEvidence] = useState<Set<string>>(new Set(EVIDENCE));
-  const [params, setParams] = useSearchParams();
   const [view, setView] = useState<View>(params.get("view") === "deps" ? "deps" : "all");
   const [sizeBy, setSizeBy] = useState<SizeBy>(params.get("view") === "deps" ? "dependents" : "edges");
   const [colourBy, setColourBy] = useState<ColourBy>("repo");
@@ -333,7 +341,8 @@ export default function GraphPage() {
   const [winBots, setWinBots] = useState(false);
   const [winCommits, setWinCommits] = useState<Map<string, number> | null>(null);   // module -> commits in the window; null: no window or not loaded
   const [activity, setActivity] = useState<Record<string, ModuleActivity>>({});
-  const [focusNode, setFocusNode] = useState("");              // pinned centre node for focus mode
+  const focusNode = params.get("focus") ?? "";                 // pinned centre node for focus mode
+  const setFocusNode = (v: string | ((f: string) => string), replace = false) => update({ focus: typeof v === "function" ? v(focusNode) : v }, replace);
   const [focusHops, setFocusHops] = useState<1 | 2>(1);
   const [focusHideUtilities, setFocusHideUtilities] = useState(true);
   const [reach, setReach] = useState<Reach>("near");             // "near": hops; otherwise follow DEPENDS_ON through every level (blast radius)
@@ -606,8 +615,14 @@ export default function GraphPage() {
   }, [graph]);
 
   useEffect(() => { sigma.current?.refresh(); }, [sel, focusSet, sizeBy, colourBy, year, winCommits, activity, fileActivity, lang, hiddenRepos, langs]);
-  useEffect(() => { if (sel && graph && !graph.hasNode(sel)) setSel(""); }, [graph, sel]);
-  useEffect(() => { if (focusNode && graph && !graph.hasNode(focusNode)) setFocusNode(""); }, [graph, focusNode]);
+  // Expanded modules: "id" for types, "id~files" for files, separated by "|". The URL is the state; this brings the view in line with it.
+  const expParam = params.get("exp") ?? "";
+  const wanted = useMemo(() => expParam ? expParam.split("|").map(e => { const [id, m] = e.split("~"); return [id, (m === "files" ? "files" : "types") as Mode] as const; }) : [], [expParam]);
+  const pending = !!data && wanted.some(([id, m]) => data.nodes.includes(id) && (!expanded.includes(id) || modes[id] !== m)) || loading !== "";
+  const setExp = (list: readonly (readonly [string, Mode])[]) => update({ exp: list.map(([id, m]) => (m === "files" ? `${id}~files` : id)).join("|") });
+  // Stale ids are dropped only once nothing is still being restored, and replace the entry instead of adding one.
+  useEffect(() => { if (!pending && sel && graph && !graph.hasNode(sel)) setSel("", true); }, [graph, sel, pending]);
+  useEffect(() => { if (!pending && focusNode && graph && !graph.hasNode(focusNode)) setFocusNode("", true); }, [graph, focusNode, pending]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== "f") return;
@@ -654,7 +669,15 @@ export default function GraphPage() {
       done();
     } catch (e: any) { setError(e.message); } finally { setLoading(""); }
   };
-  const collapse = (id: string) => setExpanded(e => e.filter(m => m !== id));
+  const collapse = (id: string) => setExp(wanted.filter(([w]) => w !== id));
+  const goExpand = (id: string, mode: Mode) => setExp([...wanted.filter(([w]) => w !== id), [id, mode]]);
+  useEffect(() => {                                              // bring the view in line with ?exp= (a link, Back or Forward)
+    if (!data || loading) return;
+    setExpanded(e => (e.every(id => wanted.some(([w]) => w === id)) ? e : e.filter(id => wanted.some(([w]) => w === id))));
+    const next = wanted.find(([id, m]) => data.nodes.includes(id) && (!expanded.includes(id) || modes[id] !== m));
+    if (next) expand(next[0], next[1]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, wanted, loading, expanded, modes]);
 
   const zoom = (f: number) => {
     const cam = sigma.current?.getCamera();
@@ -717,7 +740,7 @@ export default function GraphPage() {
         <button className={chip(false)} onClick={() => zoom(1.5)} aria-label="Zoom in">+</button>
         <button className={chip(false)} onClick={() => zoom(1 / 1.5)} aria-label="Zoom out">−</button>
         <button className={chip(false)} onClick={resetView}>Reset view</button>
-        {expanded.length > 0 && <button className={chip(false)} onClick={() => setExpanded([])}>Collapse all</button>}
+        {expanded.length > 0 && <button className={chip(false)} onClick={() => setExp([])}>Collapse all</button>}
         {(sel || focusNode) && (
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Focus mode">
             <button aria-pressed={!!focusNode && focusNode === sel} className={chip(!!focusNode)}
@@ -814,7 +837,7 @@ export default function GraphPage() {
         <div className="lg:col-span-2 xl:col-span-1">
           <TreePanel modules={modules} expanded={expanded} modes={modes} detail={detail} sel={sel} loading={loading}
             faded={id => styleRef.current.hiddenRepos.has(repoOf(id)) || (!!lang && id.startsWith("module:") && (langs.share.get(id)?.get(lang) ?? 0) < LANG_SHARE) || (!!focusSet && !focusSet.has(id))}
-            onSelect={setSel} onToggle={id => (expanded.includes(id) ? collapse(id) : expand(id, "files"))} />
+            onSelect={setSel} onToggle={id => (expanded.includes(id) ? collapse(id) : goExpand(id, "files"))} />
         </div>
         <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
           <div className="flex">
@@ -858,8 +881,8 @@ export default function GraphPage() {
                   <div>showing {modes[sel] === "files" ? `${detail.get(sel)!.files.length} of ${detail.get(sel)!.totalFiles} files` : `${detail.get(sel)!.types.length} of ${detail.get(sel)!.total} types`} (the most connected)</div>)}
                 <div className="flex flex-wrap gap-1">
                   {expanded.includes(sel) && <button className={chip(false)} onClick={() => collapse(sel)}>{modes[sel] === "files" ? "Collapse files" : "Collapse types"}</button>}
-                  {(!expanded.includes(sel) || modes[sel] === "files") && <button className={chip(false)} disabled={!!loading} onClick={() => expand(sel, "types")}>{loading === sel ? "Loading…" : "Expand into types"}</button>}
-                  {(!expanded.includes(sel) || modes[sel] !== "files") && <button className={chip(false)} disabled={!!loading} onClick={() => expand(sel, "files")}>{loading === sel ? "Loading…" : "Expand into files"}</button>}
+                  {(!expanded.includes(sel) || modes[sel] === "files") && <button className={chip(false)} disabled={!!loading} onClick={() => goExpand(sel, "types")}>{loading === sel ? "Loading…" : "Expand into types"}</button>}
+                  {(!expanded.includes(sel) || modes[sel] !== "files") && <button className={chip(false)} disabled={!!loading} onClick={() => goExpand(sel, "files")}>{loading === sel ? "Loading…" : "Expand into files"}</button>}
                 </div>
               </div>
             )}
