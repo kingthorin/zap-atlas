@@ -56,6 +56,7 @@ class AtlasConfig:
     sources_dir: Path = Path("sources")
     output_dir: Path = Path("data")
     stories_dir: Path = Path("stories")
+    aliases_file: Path = Path("contributors/aliases.json")   # curated: names that are one person, and how to show them
 
     # Vertical-slice MVP focus (subset for the first real-data slice).
     # None = process everything once scaled.

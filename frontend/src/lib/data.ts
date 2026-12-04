@@ -229,6 +229,14 @@ export function loadModuleActivity(): Promise<Record<string, ModuleActivity>> {
   return activityCache;
 }
 
+/** Curated: names that are one person, and how that person is shown (contributors/aliases.json). Empty when the dataset has none. */
+export interface ContributorAliases { people: { display: string; names: string[] }[] }
+let aliasCache: Promise<ContributorAliases> | null = null;
+export function loadContributorAliases(): Promise<ContributorAliases> {
+  if (!aliasCache) aliasCache = fetchText(`${DATA_DIR}/contributor_aliases.json`).then(t => JSON.parse(t)).catch(() => ({ people: [] }));
+  return aliasCache;
+}
+
 /** "YYYY-MM" -> [[author, module id, commits]] for one year: who committed to which module. */
 export type AuthorMonths = Record<string, [string, string, number][]>;
 const authorCache = new Map<string, Promise<AuthorMonths>>();

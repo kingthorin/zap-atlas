@@ -8,8 +8,8 @@ import {
   FileActivity, LanguageRow, ModuleActivity, ModuleGraph, Relationship, ShardIndex, loadFileActivity, loadLanguages, loadModuleActivity, loadModuleGraph, loadModuleIncoming, loadModuleRelationships, loadModuleSymbols, loadShardIndex,
 } from "../lib/data";
 import { Loading, ErrorBox } from "../components/ui";
-import { filePathOf } from "../lib/data";
-import Sweep from "../components/sweep";
+import { filePathOf, loadAuthorModules } from "../lib/data";
+import Sweep, { isBot } from "../components/sweep";
 
 const REPO_COLOR: Record<string, string> = { zaproxy: "#4389ff", "zap-extensions": "#e08e00", "zap-core-help": "#2f9e6f", "zap-hud": "#8e5bd0", zest: "#d94f70", "browser-extension": "#14a3b8" };
 const EVIDENCE = ["resolved", "documented", "inferred", "syntactic"];
@@ -321,11 +321,17 @@ export default function GraphPage() {
   const [indexes, setIndexes] = useState<Record<string, ShardIndex>>({});
   const [loading, setLoading] = useState("");
   const [evidence, setEvidence] = useState<Set<string>>(new Set(EVIDENCE));
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const [view, setView] = useState<View>(params.get("view") === "deps" ? "deps" : "all");
   const [sizeBy, setSizeBy] = useState<SizeBy>(params.get("view") === "deps" ? "dependents" : "edges");
   const [colourBy, setColourBy] = useState<ColourBy>("repo");
   const [year, setYear] = useState<number | null>(null);       // null: every year
+  // A window of months from the link (?from=YYYY-MM&to=YYYY-MM), e.g. from the Timeline: modules with no commits in it are faded.
+  const monthParam = (k: string) => (/^\d{4}-\d{2}$/.test(params.get(k) ?? "") ? params.get(k)! : "");
+  const fromParam = monthParam("from"), toParam = monthParam("to");
+  const win = useMemo(() => (fromParam && toParam ? { from: fromParam, to: toParam } : null), [fromParam, toParam]);   // the URL is the state, so Back restores a cleared window
+  const [winBots, setWinBots] = useState(false);
+  const [winCommits, setWinCommits] = useState<Map<string, number> | null>(null);   // module -> commits in the window; null: no window or not loaded
   const [activity, setActivity] = useState<Record<string, ModuleActivity>>({});
   const [focusNode, setFocusNode] = useState("");              // pinned centre node for focus mode
   const [focusHops, setFocusHops] = useState<1 | 2>(1);
@@ -403,6 +409,22 @@ export default function GraphPage() {
   }, [langRows]);
 
   useEffect(() => {
+    if (!win) { setWinCommits(null); return; }
+    let live = true;
+    const y0 = +win.from.slice(0, 4), y1 = +win.to.slice(0, 4);
+    Promise.all(Array.from({ length: Math.max(0, y1 - y0 + 1) }, (_, i) => loadAuthorModules(y0 + i))).then(parts => {
+      if (!live) return;
+      const by = new Map<string, number>();
+      for (const part of parts) for (const [m, rows] of Object.entries(part)) {
+        if (m < win.from || m > win.to) continue;
+        for (const [who, mod, n] of rows) if (winBots || !isBot(who)) by.set(mod, (by.get(mod) ?? 0) + n);
+      }
+      setWinCommits(by);
+    });
+    return () => { live = false; };
+  }, [win, winBots]);
+
+  useEffect(() => {
     loadModuleGraph().then(setData).catch(e => setError(e.message));
     loadModuleActivity().then(setActivity).catch(() => {});
     loadLanguages().then(setLangRows).catch(() => {});
@@ -416,7 +438,7 @@ export default function GraphPage() {
       : { pairs: [] as Pair[], childParent: new Map<string, string>(), kinds: new Map<string, Kind>() }),
     [data, types, effectiveEvidence, expanded, modes, detail, indexes]);
   const styleRef = useRef<any>({});
-  styleRef.current = { dependents, sizeBy, colourBy, year, activity, years, maxOf, typeParent, kinds, fileActivity, maxFile, lang, langs, hiddenRepos };
+  styleRef.current = { dependents, sizeBy, colourBy, year, winCommits, activity, years, maxOf, typeParent, kinds, fileActivity, maxFile, lang, langs, hiddenRepos };
   const graph = useMemo(
     () => (data ? buildGraph(data.nodes, pairs, typeParent, kinds, positions.current, positions.current.size === 0, view === "deps") : null),
     [data, pairs, typeParent, kinds, view]);
@@ -435,6 +457,7 @@ export default function GraphPage() {
     const st = styleRef.current, owner = st.typeParent.get(n) ?? n;
     if (st.hiddenRepos.has(repoOf(owner))) return true;
     if (st.lang && owner.startsWith("module:") && (st.langs.share.get(owner)?.get(st.lang) ?? 0) < LANG_SHARE) return true;
+    if (st.winCommits && owner.startsWith("module:") && !st.winCommits.has(owner)) return true;
     const act = actOf(n);
     return st.year != null && !!act && (yearOf(act.first) > st.year || yearOf(act.last) < st.year);
   };
@@ -494,7 +517,7 @@ export default function GraphPage() {
     }
     return dist;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graph, data, reach, focusNode, focusHops, focusHideUtilities, hiddenRepos, lang, year, activity, fileActivity, langs, typeParent, kinds]);
+  }, [graph, data, reach, focusNode, focusHops, focusHideUtilities, hiddenRepos, lang, year, winCommits, activity, fileActivity, langs, typeParent, kinds]);
   const focusRef = useRef<{ node: string; set: Map<string, number> | null }>({ node: "", set: null });
   focusRef.current = { node: focusNode, set: focusSet };
   const focusModules = useMemo(() => {
@@ -517,7 +540,7 @@ export default function GraphPage() {
     if (!Number.isFinite(x0)) return null;
     return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, rx: Math.max(20, (x1 - x0) / 2), ry: Math.max(20, (y1 - y0) / 2) };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusSet, hiddenRepos, lang, year]);
+  }, [focusSet, hiddenRepos, lang, year, winCommits]);
   /** Resize to the container, then zoom out just enough to leave a margin round the nodes for the sweep's contributors. */
   const fitSweep = useCallback(() => {
     const s = sigma.current;
@@ -536,7 +559,7 @@ export default function GraphPage() {
     const a = g.getNodeAttributes(id);
     return s.graphToViewport({ x: a.x, y: a.y });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusSet, hiddenRepos, lang, year]);
+  }, [focusSet, hiddenRepos, lang, year, winCommits]);
 
   useEffect(() => {
     if (!graph || !box.current) return;
@@ -582,7 +605,7 @@ export default function GraphPage() {
     return () => { camera.current = s.getCamera().getState(); watch.disconnect(); theme.disconnect(); s.kill(); sigma.current = null; };
   }, [graph]);
 
-  useEffect(() => { sigma.current?.refresh(); }, [sel, focusSet, sizeBy, colourBy, year, activity, fileActivity, lang, hiddenRepos, langs]);
+  useEffect(() => { sigma.current?.refresh(); }, [sel, focusSet, sizeBy, colourBy, year, winCommits, activity, fileActivity, lang, hiddenRepos, langs]);
   useEffect(() => { if (sel && graph && !graph.hasNode(sel)) setSel(""); }, [graph, sel]);
   useEffect(() => { if (focusNode && graph && !graph.hasNode(focusNode)) setFocusNode(""); }, [graph, focusNode]);
   useEffect(() => {
@@ -761,6 +784,14 @@ export default function GraphPage() {
             className="border border-slate-300 rounded px-2 py-1 bg-white w-44" />
           <datalist id="graph-find">{[...findMap.keys()].map(k => <option key={k} value={k} />)}</datalist>
         </label>
+        {win && (
+          <div className="flex flex-wrap items-center gap-2 text-xs" role="group" aria-label="Month window">
+            <span className="font-semibold">Window {win.from} to {win.to}</span>
+            <span className="text-slate-600">{winCommits ? `${winCommits.size} modules with commits` : "Loading…"}; the rest are faded</span>
+            <label className="flex items-center gap-1"><input type="checkbox" checked={winBots} onChange={e => setWinBots(e.target.checked)} />Include bots</label>
+            <button className={chip(false)} onClick={() => setParams(p => { const q = new URLSearchParams(p); q.delete("from"); q.delete("to"); return q; })}>Clear window</button>
+          </div>
+        )}
         {years && (
           <label className="flex items-center gap-2">Year
             <input type="range" min={years.min} max={years.max + 1} value={year ?? years.max + 1}
@@ -798,7 +829,7 @@ export default function GraphPage() {
               <span key={r}><span className="inline-block w-2.5 h-2.5 rounded-full mr-1 align-middle" style={{ background: c }} />{r}</span>)}
             <span>{graph.order - typeParent.size} modules{counts.length > 0 && <> + {counts.map(([l, n]) => `${n} ${l}`).join(", ")}</>} · {graph.size} linked pairs</span>
           </div>
-          {years && <Sweep host={host} side={side} fit={fitSweep} onView={onView} snapshot={sweepSnapshot} bounds={nodeBounds} minYear={years.min} maxYear={years.max} label={short} nodePosition={sweepPosition} colorOf={sweepColor} focusModules={focusModules} />}
+          {years && <Sweep host={host} side={side} fit={fitSweep} onView={onView} snapshot={sweepSnapshot} bounds={nodeBounds} minYear={years.min} maxYear={years.max} label={short} nodePosition={sweepPosition} colorOf={sweepColor} focusModules={focusModules} window={win} />}
         </div>
         <aside aria-live="polite" className="rounded-xl border border-slate-200 bg-white p-3 text-sm lg:max-h-[calc(60vh+2.5rem)] overflow-y-auto">
           {!sel ? <p className="text-slate-500 italic">Select a module in the graph or the list to see what it is linked to. Expand a module to see its most connected types, or its files and directories.</p> : (<>

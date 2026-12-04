@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AuthorMonths, loadAuthorModules } from "../lib/data";
+import { AuthorMonths, loadAuthorModules, loadContributorAliases } from "../lib/data";
 
 const TOP_AUTHORS = 8;          // people shown per month, by commits; everyone else is pooled as "Other"
 const MAX_PINNED = 20;          // the most people shown because the viewer asked for them (a long list would be unreadable)
@@ -61,9 +61,22 @@ function assignColors(people: Actor[], palette: string[]) {
 }
 
 /** Accounts that commit automatically: zapbot (all its display names), dependabot and GitHub Actions. */
-const isBot = (name: string) => /^zapbot\b|\[bot\]$|^github-actions/i.test(name);
+export const isBot = (name: string) => /^zapbot\b|\[bot\]$|^github-actions/i.test(name);
 
-interface Actor { name: string; total: number; mods: { id: string; n: number }[]; color: string; people?: number; pinned?: boolean }
+const NAME_MAP_KEY = "atlas.sweep.nameMap";
+/** One rule per line: `kingthorin, Rick M, Rick Mitchell = kingthorin (Rick M)`. Names on the left (any case) become one person, shown as the right side, or as the first name when there is no `=`. */
+function parseNameMap(text: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const line of text.split("\n")) {
+    const [lhs, rhs] = line.split("=", 2);
+    const names = lhs.split(",").map(n => n.trim()).filter(Boolean);
+    if (!names.length) continue;
+    const shown = (rhs ?? "").trim() || names[0];
+    for (const n of names) out.set(n.toLowerCase(), shown);
+  }
+  return out;
+}
+interface Actor { alts?: string[]; name: string; total: number; mods: { id: string; n: number }[]; color: string; people?: number; pinned?: boolean }
 export interface SweepProps {
   host: HTMLElement | null;                                       // the element that holds the graph canvas; the overlay goes into it
   side: HTMLElement | null;                                       // beside the graph: the names go here when there is room
@@ -75,11 +88,12 @@ export interface SweepProps {
   colorOf: (id: string) => string;
   label: (id: string) => string;
   focusModules?: Set<string> | null;                              // when focus mode is active, only include commits to these modules
+  window?: { from: string; to: string } | null;                  // "YYYY-MM" bounds: play only within these months
   minYear: number; maxYear: number;
 }
 
 /** Plays through the months: the people who committed in a month swoop in, send pulses to the modules they touched, and leave. */
-export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodePosition, colorOf, label, focusModules, minYear, maxYear }: SweepProps) {
+export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodePosition, colorOf, label, focusModules, window: win, minYear, maxYear }: SweepProps) {
   const now = new Date();
   const defaultLast = Math.min((maxYear - minYear) * 12 + 11, (now.getUTCFullYear() - minYear) * 12 + now.getUTCMonth());
   const [first, setFirst] = useState(0);                       // the first month that has any contribution
@@ -94,6 +108,11 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
   const [note, setNote] = useState("");
   const recorder = useRef<{ stop: (why?: string, discard?: boolean) => void } | null>(null);
   const [saved, setSaved] = useState<{ name: string; url: string; size: number; seconds: number; why: string } | null>(null);   // the last clip, kept until dismissed
+  const [nameMapText, setNameMapText] = useState(() => { try { return localStorage.getItem(NAME_MAP_KEY) ?? ""; } catch { return ""; } });
+  const [curated, setCurated] = useState<Map<string, string>>(new Map());    // from the dataset; the box below adds to it and wins on a clash
+  useEffect(() => { loadContributorAliases().then(a => setCurated(new Map(a.people.flatMap(p => p.names.map(n => [n.toLowerCase(), p.display] as const))))); }, []);
+  const nameMap = useMemo(() => new Map([...curated, ...parseNameMap(nameMapText)]), [curated, nameMapText]);
+  useEffect(() => { try { localStorage.setItem(NAME_MAP_KEY, nameMapText); } catch { /* storage unavailable: the mapping lasts for this visit */ } }, [nameMapText]);
   const [pin, setPin] = useState("");
   const [pinMode, setPinMode] = useState<"always" | "only">("always");   // add the matching people to the top 8, or show only them
   const [data, setData] = useState<AuthorMonths>({});
@@ -125,13 +144,14 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
       }
       if (!live || !minM) return;
       const toIdx = (m: string) => (+m.slice(0, 4) - minYear) * 12 + (+m.slice(5, 7) - 1);
-      const lo = toIdx(minM), hi = focusModules ? Math.min(defaultLast, toIdx(maxM)) : defaultLast;
+      let lo = toIdx(minM), hi = focusModules ? Math.min(defaultLast, toIdx(maxM)) : defaultLast;
+      if (win) { lo = Math.max(lo, toIdx(win.from)); hi = Math.min(hi, toIdx(win.to)); if (lo > hi) { lo = toIdx(win.from); hi = Math.max(lo, toIdx(win.to)); } }   // play only inside the window
       setFirst(lo);
       setLast(hi);
       setIdx(c => Math.min(hi, Math.max(lo, c)));
     })();
     return () => { live = false; };
-  }, [minYear, maxYear, defaultLast, focusModules]);
+  }, [minYear, maxYear, defaultLast, focusModules, win?.from, win?.to]);
 
   // The names go beside the graph when the card is wide enough, otherwise they are drawn on it.
   const row = host?.parentElement ?? null;
@@ -152,11 +172,15 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
   /** The month's people: the most active ones, anyone the viewer asked for, and everyone else pooled as "Other". */
   const actors = useMemo(() => {
     const by = new Map<string, Actor>();
-    for (const [name, id, n] of data[month] ?? []) {
-      if (!bots && isBot(name)) continue;
+    for (const [raw, id, n] of data[month] ?? []) {
+      const name = nameMap.get(raw.toLowerCase()) ?? raw;           // several names for one person are merged under the name chosen for them
+      if (!bots && (isBot(raw) || isBot(name))) continue;
       if (focusModules && !focusModules.has(id)) continue;
-      const a = by.get(name) ?? by.set(name, { name, total: 0, mods: [], color: "" }).get(name)!;
-      a.total += n; a.mods.push({ id, n });
+      const a = by.get(name) ?? by.set(name, { name, total: 0, mods: [], color: "", alts: [] }).get(name)!;
+      if (!a.alts!.includes(raw)) a.alts!.push(raw);
+      const have = a.mods.find(m => m.id === id);
+      if (have) have.n += n; else a.mods.push({ id, n });
+      a.total += n;
     }
     const sorted = [...by.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
     // Build a palette that avoids clashing with the module node colours contributors fire pulses at.
@@ -165,7 +189,7 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
     const palette = avoidColors(nodeColors);
     // The text is a comma separated list: a person matches if their name contains any of the parts (ignoring case).
     const terms = pin.split(",").map(t => t.trim().toLowerCase()).filter(Boolean), q = terms.length > 0;
-    const matches = (a: Actor) => terms.some(t => a.name.toLowerCase().includes(t));
+    const matches = (a: Actor) => terms.some(t => a.name.toLowerCase().includes(t) || (a.alts ?? []).some(x => x.toLowerCase().includes(t)));
     if (q && pinMode === "only") {                                   // only the people who match, nobody pooled as Other
       const found: Actor[] = sorted.filter(matches).slice(0, MAX_PINNED).map(a => ({ ...a, pinned: true }));
       assignColors(found, palette);
@@ -184,7 +208,7 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
         mods: [...mods].map(([id, n]) => ({ id, n })).sort((a, b) => b.n - a.n).slice(0, 12) });
     }
     return out;
-  }, [data, month, bots, pin, pinMode, focusModules, colorOf]);
+  }, [data, month, bots, pin, pinMode, focusModules, colorOf, nameMap]);
   const touched = useMemo(() => (hideContributors ? [] : actors.map(a => ({ ...a, mods: a.mods.filter(m => nodePosition(m.id)) })).filter(a => a.mods.length)), [actors, nodePosition, hideContributors]);
 
   useEffect(() => {
@@ -425,6 +449,14 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
             className="border border-slate-300 rounded px-1.5 py-0.5 bg-white w-48" />
         </span>
       </div>
+      <details>
+        <summary className="cursor-pointer">Name mapping{nameMap.size ? ` (${nameMap.size} names)` : ""}</summary>
+        <label className="block mt-1">One rule per line: the names on the left (any case) are treated as one person and shown as the name on the right, or as the first name when there is no <code>=</code>. Added to the shared list in <code>contributors/aliases.json</code>, and saved in this browser only.
+          <textarea aria-label="Name mapping" value={nameMapText} onChange={e => setNameMapText(e.target.value)} rows={3} spellCheck={false}
+            placeholder="kingthorin, Rick M, Rick Mitchell = kingthorin (Rick M)"
+            className="mt-1 block w-full max-w-xl border border-slate-300 rounded px-1.5 py-1 bg-white font-mono" />
+        </label>
+      </details>
       {!recording && note && <p role="status">{note}</p>}
       {saved && !recording && (
         <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-green-600/50 bg-green-50 px-3 py-1.5 text-slate-800">

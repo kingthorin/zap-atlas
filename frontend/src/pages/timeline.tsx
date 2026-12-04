@@ -346,6 +346,8 @@ export default function TimelinePage() {
         <span className="text-slate-500">
           {d0.toISOString().slice(0, 10)} to {d1.toISOString().slice(0, 10)} · {weekly ? "weekly" : "monthly"} bars{focus && weekly ? " (the focused module, directory or language is monthly only)" : ""}
         </span>
+        <Link className="text-indigo-600 hover:underline" to={`/graph?from=${d0.toISOString().slice(0, 7)}&to=${d1.toISOString().slice(0, 7)}`}
+          title="Open the Graph with the modules that had commits in this range highlighted">Open this range in the Graph</Link>
       </div>
       <div ref={wrap} className="relative rounded-xl border border-slate-200 bg-white p-2" tabIndex={0} role="group" onKeyDown={onKey}
         aria-label="Timeline chart. Arrow keys pan, plus and minus zoom, zero resets.">

@@ -789,6 +789,18 @@ test("module graph: focus mode shows dependents and dependencies through all lev
   await expect(focusGroup.getByRole("button", { name: "1 hop" })).toBeVisible();
 });
 
+test("timeline range opens the graph with a month window", async ({ page }) => {
+  await page.goto("timeline");
+  await page.getByRole("link", { name: "Open this range in the Graph" }).waitFor();
+  await page.goto("graph?from=2024-01&to=2024-03");
+  await page.waitForSelector("canvas");
+  const win = page.getByRole("group", { name: "Month window" });
+  await expect(win).toContainText("Window 2024-01 to 2024-03");
+  await expect(win).toContainText(/\d+ modules with commits/);
+  await win.getByRole("button", { name: "Clear window" }).click();
+  await expect(win).toHaveCount(0);
+});
+
 test("graph: sweep adheres to the focused subgraph", async ({ page }) => {
   await page.goto("graph");
   await page.waitForSelector("canvas");

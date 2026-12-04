@@ -27,6 +27,7 @@ from atlas.sharding import write_module_shards
 from atlas import fingerprint
 from atlas.activity import write_activity
 from atlas.credits import CORE_TEAM, core_team
+from atlas.aliases import ALIASES, load_aliases
 from atlas.release_windows import write_core_windows
 from atlas.timeline import write_timeline
 from atlas.java_parser import JavaParser
@@ -226,6 +227,10 @@ class AtlasGenerator:
         if self.core_team:
             (output_dir / CORE_TEAM).write_text(jsonfmt.dumps(self.core_team, ensure_ascii=False), encoding="utf-8")
             names.append(CORE_TEAM)
+        aliases = load_aliases(self.config.aliases_file)
+        if aliases["people"]:
+            (output_dir / ALIASES).write_text(jsonfmt.dumps(aliases, ensure_ascii=False), encoding="utf-8")
+            names.append(ALIASES)
         names += write_activity(output_dir, self.rows[CHUNK_MODULES], self.rows[CHUNK_COMMITS], self.rows[CHUNK_FILES], self.rows[CHUNK_SYMBOLS], self.rows[CHUNK_DOCS])
         return names
 

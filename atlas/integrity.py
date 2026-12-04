@@ -182,6 +182,23 @@ def check_core_team(dataset: Path) -> list[str]:
     return errors
 
 
+def check_aliases(dataset: Path) -> list[str]:
+    """contributor_aliases.json is names only (no email addresses), and no name is claimed by two people."""
+    path = dataset / "contributor_aliases.json"
+    if not path.is_file():
+        return []
+    from atlas.git_history import EMAIL_RE
+    errors, seen = [], {}
+    for i, person in enumerate(json.loads(path.read_text(encoding="utf-8")).get("people", [])):
+        for name in [person.get("display", "")] + person.get("names", []):
+            if EMAIL_RE.search(name):
+                errors.append(f"contributor alias {name!r} looks like an email address")
+        for name in person.get("names", []):
+            if seen.setdefault(name.lower(), i) != i:
+                errors.append(f"contributor alias {name!r} is listed for more than one person")
+    return errors
+
+
 def check_integrity(dataset: Path, manifest: dict, all_rows: dict[str, list[dict]]) -> list[str]:
     return (check_manifest_files(dataset, manifest) + check_schema(manifest, all_rows) + check_revisions(manifest, all_rows)
-            + check_paths(all_rows) + check_shards(dataset) + check_stories(all_rows) + check_core_team(dataset))
+            + check_paths(all_rows) + check_shards(dataset) + check_stories(all_rows) + check_core_team(dataset) + check_aliases(dataset))

@@ -43,6 +43,7 @@ def inputs(config: AtlasConfig, shas: dict[str, str]) -> dict:
         "schema": SCHEMA_VERSION,
         "code": code_hash(),
         "stories": _hash_files(config.stories_dir, "*.json"),
+        "aliases": _hash_files(config.aliases_file.parent, config.aliases_file.name),
         "java_max": os.environ.get("ATLAS_JAVA_MAX", ""),
         "focus": sorted(config.focus_modules or []),
     }
