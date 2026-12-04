@@ -49,9 +49,9 @@ export const NAV = [
   { to: "/graph", label: "Graph", icon: GraphIcon },
   { to: "/releases", label: "Releases", icon: TagIcon },
   { to: "/stories", label: "Stories", icon: BookIcon },
-  { to: "/repositories", label: "Repositories", icon: CylinderIcon },
   { to: "/history", label: "History", icon: HistoryIcon },
   { to: "/source", label: "Source", icon: FilesIcon },
+  { to: "/repositories", label: "Repositories", icon: CylinderIcon },
   { to: "/search", label: "Search", icon: SearchIcon },
 ];
 

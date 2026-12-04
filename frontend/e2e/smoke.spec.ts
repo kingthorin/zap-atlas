@@ -36,7 +36,7 @@ test("overview: the π hat tip opens and closes its card", async ({ page }) => {
   await expect(tip).toBeFocused();
 });
 
-test("overview: tiles, activity chart, latest panel and featured stories", async ({ page }) => {
+test("overview: tiles, activity chart, latest panel and latest stories", async ({ page }) => {
   await page.goto("");
   const explore = page.getByRole("region", { name: "Explore" });
   await expect(explore.getByRole("link")).toHaveCount(6);
@@ -46,7 +46,7 @@ test("overview: tiles, activity chart, latest panel and featured stories", async
   await expect(latest.getByRole("link", { name: /^ZAP \d/ })).toBeVisible();
   await expect(latest.getByText("Newest commit")).toBeVisible();                 // loads after the rest
   await expect(latest.locator("a[href*='/commit/']")).toBeVisible();
-  const featured = page.getByRole("region", { name: "Featured stories" });
+  const featured = page.getByRole("region", { name: "Latest stories" });
   const n = await featured.locator("li").count();
   expect(n).toBeGreaterThanOrEqual(3);
   expect(n).toBeLessThanOrEqual(4);

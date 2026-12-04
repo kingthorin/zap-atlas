@@ -97,8 +97,8 @@ function Explore({ extra, addons }: { repos: number; addons: number; extra: Extr
     ["/graph", "Graph", `${nf(extra.modules)} modules and how they call each other; sweep through time.`],
     ["/releases", "Releases", `${core} ZAP releases and ${nf(extra.ms.length - core)} others, with commits and contributors per release.`],
     ["/stories", "Stories", `${extra.stories.length} evidence-backed stories (${reviewed} reviewed).`],
+    ["/history", "History", `All ${nf(commits)} commits by year or range, with a calendar, release markers and an author filter.`],
     ["/source", "Source", `Browse ${nf(extra.modules)} modules, types and their relationships; ${nf(addons)} add-ons.`],
-    ["/search", "Search", "Everything at once; press Ctrl or Cmd + K anywhere. Start with a: to search only add-ons, or c: for commits."],
   ];
   return (
     <section aria-labelledby="explore-h" className="space-y-2">
@@ -203,17 +203,15 @@ function HatTip() {
 
 const STORY_GROUP: Record<string, string> = { projects: "Student project", features: "Feature", history: "History" };
 
-/** Up to four reviewed stories, one per group first. */
+/** The four newest reviewed stories. */
 function Featured({ stories }: { stories: Story[] }) {
   const reviewed = stories.filter(s => s.status === "reviewed").sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
-  const picks: Story[] = [];
-  for (const g of ["history", "features", "projects"]) { const s = reviewed.find(r => r.group === g); if (s) picks.push(s); }
-  reviewed.forEach(s => { if (picks.length < 4 && !picks.includes(s)) picks.push(s); });
+  const picks = reviewed.slice(0, 4);
   if (!picks.length) return null;
   return (
-    <section aria-labelledby="featured-h" className="space-y-2">
+    <section aria-labelledby="latest-stories-h" className="space-y-2">
       <div className="flex items-baseline justify-between gap-4">
-        <h2 id="featured-h" className="text-xl font-semibold">Featured stories</h2>
+        <h2 id="latest-stories-h" className="text-xl font-semibold">Latest stories</h2>
         <Link to="/stories" className="text-sm text-indigo-600 hover:underline">Browse all {stories.length}</Link>
       </div>
       <ul className="grid grid-cols-1 md:grid-cols-2 gap-3">

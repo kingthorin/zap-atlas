@@ -27,6 +27,7 @@ Source code is never copied: pages link to GitHub at the exact pinned commit.
 - **Ecosystem:** Gradle modules, add-ons (status, author, dependencies) and
   English help pages, with links between pages and per-page history.
 - **Languages:** files and lines per language, so help HTML is counted as content.
+- **Pages:** Timeline, Graph, Releases, Stories, History, Source (with tabs for symbols, relationships, module links, add-on dependencies, extension points, help links and code and docs drift), Repositories, and Search (a page, and a pop-up on Ctrl or Cmd + K).
 - **Search:** a static MiniSearch index, loaded per group on first use.
 - **Stories:** curated, evidence-backed narratives in [`stories/`](stories/README.md).
   Each cited commit, entity and document is checked against the dataset.
