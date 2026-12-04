@@ -81,8 +81,11 @@ test("history shows commits and a commit page opens", async ({ page }) => {
   await noError(page);
 });
 
-test("source explorer: module links, module tree, symbols and relationships", async ({ page }) => {
+test("source explorer: opens on symbols with starting modules; module links, tree and relationships", async ({ page }) => {
   await page.goto("source");
+  await expect(page.getByRole("tab", { name: "Symbols" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("region", { name: "Start here" }).getByRole("button").first()).toBeVisible();
+  await page.getByRole("tab", { name: "Module links" }).click();
   await expect(page.getByText(/\d+ modules/).first()).toBeVisible();
   await page.getByRole("button", { name: "addOns/accessControl", exact: true }).click();
   await expect(page.getByRole("button", { name: /^addOns\/accessControl/ }).first()).toHaveAttribute("aria-current", "true");
@@ -804,7 +807,7 @@ test("timeline range opens the graph with a month window", async ({ page }) => {
 test("extension points: pick a core type and see the add-ons that extend it, grouped by status", async ({ page }) => {
   await page.goto("source?tab=points");
   await page.getByLabel("Filter").fill("ExtensionAdaptor");
-  await page.getByLabel("Extension point").selectOption("symbol:zaproxy:org.parosproxy.paros.extension.ExtensionAdaptor");
+  await page.getByLabel("Extension point", { exact: true }).selectOption("symbol:zaproxy:org.parosproxy.paros.extension.ExtensionAdaptor");
   await expect(page.getByRole("heading", { name: "ExtensionAdaptor", level: 2 })).toBeVisible();
   await page.goto("source?repo=zap-extensions&mod=addOns/automation&tab=points");               // a module: what it builds on
   await expect(page.getByRole("heading", { name: /^Builds on \(\d+\)$/ })).toBeVisible();
@@ -821,6 +824,16 @@ test("help links: hubs, dead ends and unlinked pages, narrowed by module", async
   await expect(page.getByRole("heading", { name: /^Orphans \(\d+\)$/ })).toBeVisible();
   await page.goto("source?repo=zap-extensions&mod=addOns/automation&tab=help");
   await expect(page.getByText(/pages and \d+ links for /)).toBeVisible();
+});
+
+test("file lineage: an earlier name finds the current file and its partners", async ({ page }) => {
+  await page.goto("lineage?repo=zap-extensions&path=" + encodeURIComponent("addOns/ascanrulesBeta/src/main/java/org/zaproxy/zap/extension/ascanrulesBeta/CloudMetadataScanRule.java"));
+  await expect(page.getByText("Found as an earlier name of this file.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Names \(\d+\)$/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Changes with \(\d+\)$/ })).toBeVisible();
+  await page.goto("lineage?repo=zap-extensions");
+  await page.getByLabel("Path").fill("CloudMetadataScanRule");
+  await expect(page.getByRole("region", { name: "Matching files" })).toBeVisible();
 });
 
 test("graph: sweep adheres to the focused subgraph", async ({ page }) => {

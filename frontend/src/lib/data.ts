@@ -245,6 +245,14 @@ export function loadExtensionPoints(): Promise<ExtensionPoint[]> {
   return pointsCache;
 }
 
+/** One file's lineage: earlier names (newest first), activity, and the files that often change with it. */
+export interface Lineage { commits: number; first: string; last: string; names?: [string, string, string][]; deleted?: string; with?: [string, number][] }
+const lineageCache = new Map<string, Promise<Record<string, Lineage>>>();
+export function loadLineage(repo: string): Promise<Record<string, Lineage>> {
+  if (!lineageCache.has(repo)) lineageCache.set(repo, fetchText(`${DATA_DIR}/lineage/${repo}.json`).then(t => JSON.parse(t)));
+  return lineageCache.get(repo)!;
+}
+
 /** Help page links ([source doc id, target doc id], once each) and the pages the help's table of contents and index lead to. */
 export interface HelpLinks { links: [string, string][]; toc: string[]; index: string[] }
 let helpLinksCache: Promise<HelpLinks> | null = null;

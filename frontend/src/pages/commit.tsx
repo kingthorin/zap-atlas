@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import LineageLink from "../components/lineage-link";
 import { Commit, FileChange, Repo, findCommit, loadFileChanges, loadRepos, shaOf } from "../lib/data";
 import { Loading, ErrorBox, CopyForGitHub } from "../components/ui";
 
@@ -68,6 +69,7 @@ export default function CommitPage() {
                   <td className="py-1 break-all">
                     {base && f.change_type !== "D" ? <a className="text-indigo-600 hover:underline" href={`${base}/blob/${c.sha}/${f.path}`}>{f.path}</a> : f.path}
                     {f.old_path && <span className="text-slate-400"> ← {f.old_path}</span>}
+                    {f.change_type !== "D" && <> <LineageLink repo={repo} path={f.path} /></>}
                   </td>
                   <td className="py-1 pl-3 whitespace-nowrap font-mono text-xs"><span className="text-green-600">+{f.additions}</span> <span className="text-red-600">-{f.deletions}</span></td>
                 </tr>

@@ -193,7 +193,7 @@ export default function Releases() {
     setShown(100);
     setPicked(cardId(m));
   };
-  const set = (k: string, v: string) => { const n = new URLSearchParams(params); v ? n.set(k, v) : n.delete(k); setParams(n, { replace: true }); };
+  const set = (k: string, v: string) => { const n = new URLSearchParams(params); v ? n.set(k, v) : n.delete(k); setParams(n, { replace: k === "q" }); };   // typing replaces; other choices are history entries
 
   return (
     <div className="space-y-4">

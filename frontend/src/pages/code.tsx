@@ -2,15 +2,16 @@ import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   AddOn, Module, ModuleGraph, Relationship, Symbol, filePathOf, isDeprecated, loadAddons, loadModuleGraph,
-  loadModuleRelationships, loadModuleSymbols, loadModules,
+  loadModuleActivity, loadModuleRelationships, loadModuleSymbols, loadModules,
 } from "../lib/data";
 import { routeForEntity } from "../lib/routes";
 import { Loading, ErrorBox } from "../components/ui";
 import ExtensionPoints from "./extension-points";
 import HelpLinks from "./help-links";
+import LineageLink from "../components/lineage-link";
 
 type Tab = "symbols" | "rels" | "links" | "deps" | "points" | "help";
-const TABS: [Tab, string][] = [["links", "Module links"], ["symbols", "Symbols"], ["rels", "Relationships"], ["deps", "Add-on dependencies"], ["points", "Extension points"], ["help", "Help links"]];
+const TABS: [Tab, string][] = [["symbols", "Symbols"], ["rels", "Relationships"], ["links", "Module links"], ["deps", "Add-on dependencies"], ["points", "Extension points"], ["help", "Help links"]];
 const TYPE_KINDS = new Set(["class", "interface", "enum", "record", "annotation_type"]);
 const EVIDENCE = ["resolved", "inferred", "syntactic"];
 const PAGE = 100;
@@ -107,7 +108,8 @@ function SymbolsTab({ symbols, dir, base }: { symbols: Symbol[]; dir: string; ba
                   <Link className="text-indigo-600 hover:underline" to={`/symbol/${encodeURIComponent(s.id)}`}>{s.signature}</Link>
                   {isDeprecated(s) && <span className="ml-2 px-1 rounded bg-amber-100 text-amber-800 text-xs">deprecated</span>}
                 </td>
-                <td className="py-0.5 pl-3 font-mono text-[11px] text-slate-500 break-all" title={file}>{first ? file.slice(base.length).replace(/^\/?(src\/)?(main\/java\/)?/, "") : ""}</td>
+                <td className="py-0.5 pl-3 font-mono text-[11px] text-slate-500 break-all" title={file}>{first ? file.slice(base.length).replace(/^\/?(src\/)?(main\/java\/)?/, "") : ""}
+                  {first && <span className="block mt-0.5"><LineageLink repo={s.repository} path={file} /></span>}</td>
                 <td className="py-0.5 pl-3 text-xs text-slate-500 whitespace-nowrap text-right">{s.start_line}-{s.end_line}</td>
               </tr>
             );
@@ -277,11 +279,29 @@ function DepsTab() {
   );
 }
 
+/** What Symbols and Relationships show before a module is chosen: the busiest modules to start from. */
+function Start({ modules, pick }: { modules: Module[]; pick: (repo: string, path: string) => void }) {
+  const [activity, setActivity] = useState<Record<string, { commits: number }> | null>(null);
+  useEffect(() => { loadModuleActivity().then(setActivity).catch(() => setActivity({})); }, []);
+  const top = useMemo(() => !activity ? [] : modules.filter(m => activity[m.id]).sort((a, b) => activity[b.id].commits - activity[a.id].commits).slice(0, 12), [modules, activity]);
+  return (
+    <section aria-label="Start here" className="space-y-2">
+      <p className="text-sm text-slate-600">Select a module in the tree to browse its types, files and relationships, or start with one of the busiest:</p>
+      <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-1 text-sm">
+        {top.map(m => (
+          <li key={m.id}><button className="text-indigo-600 hover:underline text-left" onClick={() => pick(m.repository, m.path)}>{m.path}</button>
+            <span className="text-slate-500"> {m.repository}, {activity![m.id].commits.toLocaleString()} commits</span></li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /* ---------- page ---------- */
 export default function Code() {
   const [params, setParams] = useSearchParams();
   const repo = params.get("repo") ?? "", mod = params.get("mod") ?? "", dir = params.get("dir") ?? "";
-  const tab = (params.get("tab") as Tab) || "links";
+  const tab = (params.get("tab") as Tab) || "symbols";
   const [modules, setModules] = useState<Module[] | null>(null);
   const [graph, setGraph] = useState<ModuleGraph | null>(null);
   const [symbols, setSymbols] = useState<Symbol[] | null>(null);
@@ -304,7 +324,7 @@ export default function Code() {
   const set = (next: Record<string, string>) => {
     const p = new URLSearchParams(params);
     for (const [k, v] of Object.entries(next)) v ? p.set(k, v) : p.delete(k);
-    setParams(p, { replace: true });
+    setParams(p);                      // a history entry per tab, module, directory and type, so Back and Forward work
   };
   const pickModule = (r: string, path: string) => set({ repo: r, mod: path, dir: "", tab: tab === "links" || tab === "deps" || tab === "points" || tab === "help" ? tab : "symbols", type: "" });
   const pickModuleId = (id: string) => { const [, r, ...rest] = id.split(":"); pickModule(r, rest.join(":")); };
@@ -327,7 +347,7 @@ export default function Code() {
       <div>
         <h1 className="text-2xl font-bold">Source and architecture</h1>
         <p className="text-sm text-slate-600">
-          Pick a module to browse its directories, symbols and relationships; with nothing selected, see how modules and add-ons depend on each other.
+          Pick a module to browse its types, files and relationships; the other tabs show how modules and add-ons depend on each other.
           Edges are <b>resolved</b> (follow from the source), <b>inferred</b> (several candidates) or <b>syntactic</b> (read from the code, not resolved).
         </p>
       </div>
@@ -335,7 +355,7 @@ export default function Code() {
         <nav aria-label="Modules and directories" className="rounded-xl border border-slate-200 bg-white p-2 text-sm lg:sticky lg:top-20 lg:max-h-[calc(100vh-7rem)] overflow-y-auto">
           <input type="search" placeholder="Filter modules…" aria-label="Filter module tree" value={filter} onChange={e => setFilter(e.target.value)}
             className="w-full mb-2 rounded border border-slate-200 bg-white px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
-          {selected && <button className="mb-2 text-xs text-indigo-600 hover:underline" onClick={() => set({ repo: "", mod: "", dir: "", tab: "links" })}>Clear selection</button>}
+          {selected && <button className="mb-2 text-xs text-indigo-600 hover:underline" onClick={() => set({ repo: "", mod: "", dir: "", tab: tab === "symbols" || tab === "rels" ? "symbols" : tab })}>Clear selection</button>}
           {[...byRepo.entries()].map(([r, mods]) => (
             <details key={r} open={!!filter || r === repo || byRepo.size === 1 || mods.length <= 5}>
               <summary className="cursor-pointer font-semibold py-0.5">{r} <span className="font-normal text-slate-400">({mods.length})</span></summary>
@@ -359,7 +379,7 @@ export default function Code() {
         </nav>
         <section aria-label="Details" className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex gap-1" role="tablist">
+            <div className="flex flex-wrap gap-1" role="tablist">
               {TABS.map(([t, l]) => <button key={t} role="tab" aria-selected={tab === t} className={chip(tab === t)} onClick={() => set({ tab: t })}>{l}</button>)}
             </div>
             {selected && (
@@ -374,7 +394,7 @@ export default function Code() {
           {tab === "help" && <HelpLinks selected={selected} />}
           {tab === "points" && <ExtensionPoints selected={selected} type={params.get("type") ?? ""} setType={id => set({ type: id })} />}
           {(tab === "symbols" || tab === "rels") && (
-            !selected ? <p className="text-sm italic text-slate-500">Select a module in the tree.</p>
+            !selected ? <Start modules={modules} pick={pickModule} />
             : tab === "symbols" ? (symbols ? <SymbolsTab symbols={symbols} dir={dir || mod} base={mod} /> : <Loading />)
             : (rels ? <RelationshipsTab rels={rels} dir={dir || mod} /> : <Loading />)
           )}

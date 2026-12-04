@@ -45,6 +45,9 @@
 .dark button.bg-white:hover:not(.border-indigo-300) { background-color: #34465f; }
 .dark .hover\:border-indigo-400:hover { border-color: #8fbdf5; }
 .dark button.border-indigo-300 { border-color: #8fbdf5; background-color: #2b3a52; }
+.dark .bg-indigo-50 { background-color: rgb(67 137 255 / 0.15); }
+.dark .border-indigo-200 { border-color: #4a6fa5; }
+.dark .hover\:bg-indigo-100:hover { background-color: rgb(67 137 255 / 0.3); }
 .dark .bg-indigo-600 { background-color: #1d63c8; border-color: #8fbdf5; }
 .dark input[type="checkbox"], .dark input[type="range"] { accent-color: #60a5fa; }
 .dark input::placeholder { color: #94a3b8; }

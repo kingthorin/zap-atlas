@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import LineageLink from "../components/lineage-link";
 import { Relationship, Repo, Symbol, filePathOf, githubBlob, isDeprecated, loadRepos, loadShardIndex, loadSymbolShard } from "../lib/data";
 import { Loading, ErrorBox, CopyForGitHub } from "../components/ui";
 
@@ -60,7 +61,8 @@ export default function SymbolPage() {
         <dt className="text-slate-500">Source</dt>
         <dd className="break-all">{data.repo
           ? <a className="text-indigo-600 hover:underline" href={githubBlob(data.repo, path, sym.start_line, sym.end_line)}>{path}:{sym.start_line}-{sym.end_line}</a>
-          : `${path}:${sym.start_line}-${sym.end_line}`}</dd>
+          : `${path}:${sym.start_line}-${sym.end_line}`}
+          {" "}<LineageLink repo={repoName} path={path} /></dd>
       </dl>
       <section><h2 className="text-lg font-semibold mb-1">Outgoing ({out.length})</h2>
         <ul className="text-sm divide-y divide-slate-100">{out.slice(0, 200).map(r => row(r, r.target))}</ul></section>

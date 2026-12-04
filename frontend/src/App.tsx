@@ -8,6 +8,7 @@ import { Loading } from "./components/ui";
 const GraphPage = lazy(() => import("./pages/graph"));
 import Timeline from "./pages/timeline";
 import Code from "./pages/code";
+import LineagePage from "./pages/lineage";
 import Search from "./pages/search";
 import Stories, { StoryDetail } from "./pages/stories";
 import CommitPage from "./pages/commit";
@@ -29,6 +30,7 @@ export default function App() {
           <Route path="/timeline" element={<Timeline />} />
           <Route path="/graph" element={<Suspense fallback={<Loading />}><GraphPage /></Suspense>} />
           <Route path="/source" element={<Code />} />
+          <Route path="/lineage" element={<LineagePage />} />
           <Route path="/search" element={<Search />} />
           <Route path="/stories" element={<Stories />} />
           <Route path="/stories/:slug" element={<StoryDetail />} />
