@@ -9,4 +9,5 @@ export interface GraphViewDef { id: string; label: string; component: LazyExotic
 
 export const GRAPH_VIEWS: GraphViewDef[] = [
   { id: "code", label: "Code graph", component: lazy(() => import("./code-graph")) },
+  { id: "db", label: "Database", component: lazy(() => import("./db-schema")) },
 ];

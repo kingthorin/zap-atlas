@@ -313,3 +313,14 @@ export function historyLink(repo: string, from: string, to: string, author?: str
   if (author) q.append("author", author);
   return `/history?${q}`;
 }
+
+/** The database tables a repository defines (db_schema.json): columns with types and keys, the files that define them, and the edges between them. */
+export interface DbColumn { name: string; type: string; pk: boolean; nullable: boolean; identity: boolean; default: string | null }
+export interface DbTable { id: string; name: string; files: string[]; owner: string | null; columns: DbColumn[] }
+export interface DbEdge { from: string; to: string; kind: "declared" | "inferred"; columns: [string, string][] }
+export interface DbSchema { id: string; repository: string; title: string; tables: DbTable[]; edges: DbEdge[] }
+let dbSchemaCache: Promise<DbSchema[]> | null = null;
+export function loadDbSchemas(): Promise<DbSchema[]> {
+  if (!dbSchemaCache) dbSchemaCache = fetchText(`${DATA_DIR}/db_schema.json`).then(t => JSON.parse(t).schemas as DbSchema[]);
+  return dbSchemaCache;
+}

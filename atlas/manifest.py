@@ -30,6 +30,7 @@ from atlas.credits import CORE_TEAM, core_team
 from atlas.aliases import ALIASES, load_aliases
 from atlas.extension_points import write_extension_points
 from atlas.code_docs import write_code_docs
+from atlas.dbschema import write_db_schema
 from atlas.help_links import write_help_links
 from atlas.lineage import write_lineage
 from atlas.release_windows import write_core_windows
@@ -88,6 +89,7 @@ class RepoDelta:
     milestones: dict | None
     java: dict | None
     core_team: dict | None
+    extras: dict | None = None
 
 
 GENERATED_DIRS = ("commits", "files", "symbols", "relationships", "incoming", "shards", "author_modules")
@@ -135,6 +137,8 @@ class AtlasGenerator:
         self.java_types: dict = {}       # qualified type name -> info, across all repos
         self.call_sites: list = []
         self.help_nav: dict[str, set[str]] = {"toc": set(), "index": set()}
+        self.db_schemas: list[dict] = []
+        self._repo_extras: dict = {}
         self.core_team: dict | None = None   # from the help credits page history
         self.fingerprint = ""
         self._repo_types: dict = {}
@@ -234,6 +238,7 @@ class AtlasGenerator:
             names.append(CORE_TEAM)
         names.append(write_extension_points(output_dir, self.rows[CHUNK_MODULES], self.rows[CHUNK_SYMBOLS], self.rows[CHUNK_RELS]))
         names.append(write_help_links(output_dir, self.rows[CHUNK_RELS], self.help_nav))
+        names.append(write_db_schema(output_dir, self.db_schemas))
         aliases = load_aliases(self.config.aliases_file)
         if aliases["people"]:
             (output_dir / ALIASES).write_text(jsonfmt.dumps(aliases, ensure_ascii=False), encoding="utf-8")
@@ -279,7 +284,7 @@ class AtlasGenerator:
             rows={k: self.rows[k][before["rows"].get(k, 0):] for k in self.rows if len(self.rows[k]) > before["rows"].get(k, 0)},
             call_sites=self.call_sites[before["calls"]:], types=self._repo_types,
             ecosystem=self.ecosystem_coverage.get(name), milestones=self.milestone_coverage.get(name), java=self.java_coverage.get(name),
-            core_team=self.core_team if self.core_team is not before["team"] else None)
+            core_team=self.core_team if self.core_team is not before["team"] else None, extras=self._repo_extras)
 
     def _apply_delta(self, d: "RepoDelta") -> None:
         for k, rows in d.rows.items():
@@ -290,6 +295,10 @@ class AtlasGenerator:
         self.ecosystem_coverage[repo], self.milestone_coverage[repo], self.java_coverage[repo] = d.ecosystem, d.milestones, d.java
         if d.core_team:
             self.core_team = d.core_team
+        for kind, ids in ((d.extras or {}).get("help_nav") or {}).items():
+            self.help_nav[kind] |= ids
+        if (d.extras or {}).get("db_schema"):
+            self.db_schemas.append(d.extras["db_schema"])
 
     def _process_repo(self, repo, repo_path: Path) -> None:
         repo_obj = Repository(id=repo_id(repo.name), name=repo.name, url=repo.url,
@@ -303,6 +312,9 @@ class AtlasGenerator:
         self.rows[CHUNK_DOCS] += eco.docs
         for kind, ids in eco.help_nav.items():
             self.help_nav[kind] |= ids
+        if eco.db_schema:
+            self.db_schemas.append(eco.db_schema)
+        self._repo_extras = {"help_nav": eco.help_nav, "db_schema": eco.db_schema}     # what a cache entry replays
         self.rows[CHUNK_RELS] += eco.relationships
         self.ecosystem_coverage[repo.name] = eco.coverage
         self.rows[CHUNK_LANGS] += count_languages(repo.name, repo_path, [m["path"] for m in eco.modules])

@@ -102,6 +102,21 @@ test("releases, repositories and commits link into History", async ({ page }) =>
   await noError(page);
 });
 
+test("graph: the Database view draws the core tables and a table shows its columns and links", async ({ page }) => {
+  await page.goto("graph");
+  await page.getByRole("tab", { name: "Database" }).click();
+  await expect(page).toHaveURL(/tab=db/);
+  await expect(page.getByRole("heading", { name: /ZAP core database/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Table ALERT,/ }).click();
+  await expect(page).toHaveURL(/table=ALERT/);
+  const detail = page.getByRole("region", { name: "Table ALERT" });
+  await expect(detail.getByRole("cell", { name: "SOURCEHISTORYID" })).toBeVisible();
+  await expect(detail.getByText(/Refers to/).first()).toBeVisible();
+  await page.getByRole("tab", { name: "Code graph" }).click();
+  await expect(page).not.toHaveURL(/tab=/);
+  await noError(page);
+});
+
 test("history author filter limits the commit list", async ({ page }) => {
   await page.goto("history?repo=zap-extensions&from=2024-01&to=2024-12&author=thc202");
   await expect(page.getByRole("button", { name: "Remove author thc202" })).toBeVisible();
