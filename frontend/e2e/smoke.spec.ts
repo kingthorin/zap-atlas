@@ -725,7 +725,7 @@ test("module graph expands a module into its types and collapses it again", asyn
   await page.getByRole("button", { name: "Expand into types" }).click();
   await expect(summary).toContainText("+ 40 types");
   await expect(page.getByText("showing 40 of")).toBeVisible();
-  await page.getByRole("button", { name: "Collapse types" }).click();
+  await page.getByRole("button", { name: "Expand into types" }).click();                 // an expanded mode is a toggle: clicking it again collapses
   await expect(summary).toHaveText(plain);
 });
 
@@ -759,7 +759,7 @@ test("module graph expands a module into directories and files, and a file opens
   await expect(summary).toContainText("+ 40 types");
   await expect(summary).not.toContainText("files");
   await page.getByRole("button", { name: "Expand into files", exact: true }).click();
-  await page.getByRole("button", { name: "Collapse files" }).click();
+  await page.getByRole("button", { name: "Expand into files", exact: true }).click();
   await expect(summary).not.toContainText("+ ");
 });
 
@@ -930,14 +930,14 @@ test("graph: selection and expansion are in the URL, so Back and Forward step th
   await expect(page).toHaveURL(/sel=module/);
   await page.getByRole("button", { name: /^Expand into types/ }).first().click();
   await expect(page).toHaveURL(/exp=module/);
-  await expect(page.getByRole("button", { name: /^Collapse types/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Expand into types" })).toHaveAttribute("aria-pressed", "true");
   await page.goBack();                                                   // before the expansion
   await expect(page).not.toHaveURL(/exp=/);
   await expect(page.getByRole("button", { name: /^Expand into types/ }).first()).toBeVisible();
   await page.goForward();
-  await expect(page.getByRole("button", { name: /^Collapse types/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Expand into types" })).toHaveAttribute("aria-pressed", "true");
   await page.reload();                                                   // a link restores it
-  await expect(page.getByRole("button", { name: /^Collapse types/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Expand into types" })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("graph: sweep adheres to the focused subgraph", async ({ page }) => {

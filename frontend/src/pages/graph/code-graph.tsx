@@ -6,10 +6,10 @@ import Sigma from "sigma";
 import { EdgeArrowProgram } from "sigma/rendering";
 import {
   FileActivity, LanguageRow, ModuleActivity, ModuleGraph, Relationship, ShardIndex, loadFileActivity, loadLanguages, loadModuleActivity, loadModuleGraph, loadModuleIncoming, loadModuleRelationships, loadModuleSymbols, loadShardIndex,
-} from "../lib/data";
-import { Loading, ErrorBox } from "../components/ui";
-import { filePathOf, loadAuthorModules } from "../lib/data";
-import Sweep, { isBot } from "../components/sweep";
+} from "../../lib/data";
+import { Loading, ErrorBox } from "../../components/ui";
+import { filePathOf, loadAuthorModules } from "../../lib/data";
+import Sweep, { isBot } from "../../components/sweep";
 
 const REPO_COLOR: Record<string, string> = { zaproxy: "#4389ff", "zap-extensions": "#e08e00", "zap-core-help": "#2f9e6f", "zap-hud": "#8e5bd0", zest: "#d94f70", "browser-extension": "#14a3b8" };
 const EVIDENCE = ["resolved", "documented", "inferred", "syntactic"];
@@ -206,10 +206,10 @@ function mixColor(hex: string, target: [number, number, number], t: number): str
   const mix = (a: number, b2: number) => Math.round(a + (b2 - a) * t).toString(16).padStart(2, "0");
   return "#" + mix(r, target[0]) + mix(g, target[1]) + mix(b, target[2]);
 }
-// Type child nodes: repo colour mixed 40% toward a cool purple to signal "zoomed-in code entity"
-const typeColor = (base: string) => mixColor(base, [120, 100, 220], 0.4);
-// File child nodes: repo colour mixed 40% toward a warm teal
-const fileColor = (base: string) => mixColor(base, [20, 180, 160], 0.4);
+// Expanded nodes differ from the module they branch from in lightness, which holds for every repo colour (a hue shift did not:
+// the HUD's purple and the teal and purple targets sat too close to some repo colours). Types are a pale tint, files a darker shade.
+const typeColor = (base: string) => mixColor(base, [255, 255, 255], 0.55);
+const fileColor = (base: string) => mixColor(base, [0, 0, 0], 0.35);
 // Directory nodes: neutral slate
 const DIR_COLOR = "#94a3b8";
 
@@ -305,7 +305,7 @@ function TreePanel({ modules, expanded, modes, detail, sel, faded, onSelect, onT
   );
 }
 
-export default function GraphPage() {
+export default function CodeGraphView() {
   const [data, setData] = useState<ModuleGraph | null>(null);
   const [error, setError] = useState("");
   const [params, setParams] = useSearchParams();
@@ -483,10 +483,11 @@ export default function GraphPage() {
     if (byActivity && kind === "file") out = { ...out, size: 2.5 + 7 * Math.sqrt(act[by] / st.maxFile[by]) };
     if (st.colourBy === "language" && (!kind || kind === "file")) {
       const dom = st.langs.dominant.get(st.typeParent.get(n) ?? n);
-      out = { ...out, color: (dom && LANG_COLOR[dom] || LANG_OTHER) + (kind ? "dd" : "") };
+      const c = dom && LANG_COLOR[dom] || LANG_OTHER;
+      out = { ...out, color: kind ? fileColor(c) : c };
     }
     if (st.colourBy === "recency" && st.years && (!kind || kind === "file"))
-      out = { ...out, color: ramp((yearOf(act.last) - st.years.min) / Math.max(1, st.years.max - st.years.min)) + (kind ? "dd" : "") };
+      out = { ...out, color: (c => kind ? fileColor(c) : c)(ramp((yearOf(act.last) - st.years.min) / Math.max(1, st.years.max - st.years.min))) };
     if (isFaded(n)) out = { ...out, color: isDark() ? "#2a3548" : "#e6ecf2", label: "", zIndex: -1 };
     return out;
   };
@@ -880,9 +881,10 @@ export default function GraphPage() {
                 {expanded.includes(sel) && (
                   <div>showing {modes[sel] === "files" ? `${detail.get(sel)!.files.length} of ${detail.get(sel)!.totalFiles} files` : `${detail.get(sel)!.types.length} of ${detail.get(sel)!.total} types`} (the most connected)</div>)}
                 <div className="flex flex-wrap gap-1">
-                  {expanded.includes(sel) && <button className={chip(false)} onClick={() => collapse(sel)}>{modes[sel] === "files" ? "Collapse files" : "Collapse types"}</button>}
-                  {(!expanded.includes(sel) || modes[sel] === "files") && <button className={chip(false)} disabled={!!loading} onClick={() => goExpand(sel, "types")}>{loading === sel ? "Loading…" : "Expand into types"}</button>}
-                  {(!expanded.includes(sel) || modes[sel] !== "files") && <button className={chip(false)} disabled={!!loading} onClick={() => goExpand(sel, "files")}>{loading === sel ? "Loading…" : "Expand into files"}</button>}
+                  {(["types", "files"] as const).map(m => {
+                    const on = expanded.includes(sel) && (modes[sel] === "files") === (m === "files");   // the mode the module is expanded into
+                    return <button key={m} className={chip(on)} aria-pressed={on} disabled={!!loading} onClick={() => on ? collapse(sel) : goExpand(sel, m)}>{loading === sel && !on ? "Loading…" : `Expand into ${m}`}</button>;
+                  })}
                 </div>
               </div>
             )}

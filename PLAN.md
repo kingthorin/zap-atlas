@@ -127,6 +127,55 @@ Links into History: release cards (the window's commits, and each top contributo
 
 - **Filter by add-on** (zap-extensions): commits carry no module, so add a generator step that writes a small commit-to-module index (like `module_activity.json`), then add an add-on dropdown to History that filters the table, the calendar and the bars. A commit touching several add-ons counts under each. Measure the file size first.
 
+### Ideas from CodeFlow (not started)
+
+From a look at [CodeFlow](https://github.com/braedonsaunders/codeflow) (MIT, a browser tool that maps one repository's file dependencies on the fly). It does a different job from our Graph, so these are ideas to borrow, not code to reuse.
+
+- **Health score per add-on:** one grade from dead code, circular dependencies and coupling, on the add-on page. The data exists.
+- **Dead-code and circular-dependency lists:** find cycles in the module graph and unreferenced types from resolved edges (a Source tab).
+- **PR impact:** paste a ZAP pull request URL and show the modules and add-ons it touches, through the existing path-to-module mapping.
+- **File ownership:** who changes a file most, from authors and lineage, on the Lineage and symbol pages.
+- **README card:** a self-updating SVG per add-on for outside use. Not core to the site.
+
+### File-level views (not started)
+
+Atlas has modules and symbols but no file as an object you can open. CodeFlow's drill-down into files and their relationships suggested three steps, smallest first. Source is never copied, so a "file card" shows types and members with signatures, relationships and a GitHub link pinned to the analysed commit, not code.
+
+1. **File page** (`/file?repo=&path=`): the file's types and members, the files it depends on and the files that depend on it (import and call edges grouped by the file each symbol sits in), with links to Lineage and GitHub. Roughly the size of the Lineage page, and the base for the others.
+2. **Files as a Graph level:** expand a module into files, then a file into its types; selecting a file highlights its in and out neighbours. Measure the file-edge count first.
+3. **Neighbour cards:** the selected file in the centre with its connected files around it as signature cards grouped by directory (CodeFlow's Code view). Build after step 1.
+
+No new generated data should be needed: file edges come from grouping existing symbol edges by file.
+
+### Integrated graph views (not started)
+
+The Graph is a place you go to, not a surface the rest of the site reaches into. These make it a hub.
+
+1. **Detail drawer in the Graph:** select a node and a side panel shows what its add-on, module or file page would (releases, recent commits, help pages, drift, lineage), with links out, so you rarely have to leave the graph.
+2. **Graph to and from everything, with context:** "Show in graph" on module and add-on pages opens the Graph with that node selected. From a History or Timeline range, "Show what changed" opens the Graph with the modules touched in that window highlighted (the Spike to graph idea above).
+3. **Shared selection:** one current subject (add-on, module or time window) that the Graph, Timeline, History and Source all honour, so changing the date on one moves the others. This is the History time scrubber applied across pages.
+4. **Graph-driven filters on lists:** pick several nodes in the Graph and open Releases, History or Code and docs filtered to them.
+
+### Other view types (not started)
+
+- **Matrix (dependency structure matrix):** modules against modules with shaded cells. It scales to hundreds of modules better than node-link and shows cycles and layering clearly; it pairs with the circular-dependency idea. The suggested first new view type.
+- **Treemap or sunburst:** modules sized by lines or commits and coloured by status or drift (the Graph's optional sunburst).
+- **Chord or arc diagram:** add-on to add-on dependencies, or repository to repository coupling, as a compact overview.
+- **Layered ("onion") view:** core, libraries, then add-ons by dependency depth, the architecture as maintainers describe it.
+- **Streamgraph or stacked areas:** the core to add-on migration idea, and languages over time.
+- **Sankey:** where a release's commits went (contributors to modules), or how code moved between modules in renames.
+- **Small multiples:** the same graph or heatmap at several dates side by side, as an alternative to sweeping a slider.
+
+### Graph as a container, and a Database view (in progress)
+
+The Graph page becomes a container with swappable views (`pages/graph/`: `index.tsx` is the switcher, `views.ts` the registry, `code-graph.tsx` the existing Sigma graph, unchanged). The switcher is hidden while only one view is registered; the container's URL key is `tab=` and the first view is the default. Each view owns its renderer, controls and URL keys; the code graph keeps `sel`, `focus`, `exp`, `from`, `to` and `view`. Views load lazily, so new renderers do not add to the first download.
+
+Order of work:
+1. **Extract** the existing graph into a view with no visible change (done; the Graph e2e tests are the safety net, and only CI runs them).
+2. **Database view**, as the first non-Sigma view (an SVG entity-relationship diagram). Phase 1 core (`zapdb.script`, the `ParosTable*` classes, `mysql.schema`, about a dozen tables); phase 2 zap-extensions (a mix of Flyway `db/migration/*.sql` in params and scripts, and Java DDL in websocket, sse, soap and openapi); phase 3 core and add-on tables together, only if the cross-edges are worth showing. Tables as nodes with columns and keys; edges labelled declared or inferred (many core links are only column-name matches such as `HISTORYID`); each table linked to the Java class that owns it and its record classes. A new generator pass parses the DDL; Java string DDL is harder than SQL files. A note that it is derived from source, not a live database. Later: schema as of a release.
+3. **Detail drawer** (see Integrated graph views) once two views exist to share it.
+4. Open: how a selection maps between views (a DB table to its owning Java class in the code graph).
+
 ### Considered and ruled out
 
 - **Graph pathfinding** (shortest or typed path between two nodes). The maintainer doubted it fits ZAP, and the data agrees: `zap (core)` is linked to almost every module, so most shortest paths are just "A, core, B" and say nothing. The add-on dependency graph is small enough to read directly; "blast radius" above covers the useful part.
