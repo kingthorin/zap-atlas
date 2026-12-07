@@ -164,7 +164,7 @@ export default function DbSchemaView() {
           <label className="text-sm">Schema{" "}
             <select aria-label="Schema" className="border border-slate-300 rounded px-2 py-1 bg-white" value={all ? ALL : base!.id} onChange={e => choose(e.target.value)}>
               {schemas.map(s => <option key={s.id} value={s.id}>{`${s.title} (${s.tables.length})`}</option>)}
-              <option value={ALL}>All, core and add-ons ({schemas.reduce((n, s) => n + s.tables.length, 0)})</option>
+              <option value={ALL}>All (core and add-ons) ({schemas.reduce((n, s) => n + s.tables.length, 0)})</option>
             </select>
           </label>
           {addon && <Link className="text-sm text-indigo-600 hover:underline" to={`/addon/${encodeURIComponent(addon.id)}`}>{addon.name} add-on page</Link>}

@@ -98,7 +98,7 @@ function Explore({ extra, addons }: { repos: number; addons: number; extra: Extr
     ["/releases", "Releases", `${core} ZAP releases and ${nf(extra.ms.length - core)} others, with commits and contributors per release.`],
     ["/stories", "Stories", `${extra.stories.length} evidence-backed stories (${reviewed} reviewed).`],
     ["/history", "History", `All ${nf(commits)} commits by year or range, with a calendar, release markers, and an author filter.`],
-    ["/source", "Source", `Browse ${nf(extra.modules)} modules, types and their relationships; ${nf(addons)} add-ons.`],
+    ["/source", "Source", `Browse ${nf(extra.modules)} modules, types, and their relationships; ${nf(addons)} add-ons.`],
   ];
   return (
     <section aria-labelledby="explore-h" className="space-y-2">

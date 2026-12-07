@@ -54,7 +54,7 @@
       ]
     },
     {
-      "title": "Alpha, beta and release add-ons",
+      "title": "Alpha, beta, and release add-ons",
       "entities": [
         "repo:zap-extensions",
         "addon:pscanrulesAlpha"
