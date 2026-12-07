@@ -197,11 +197,11 @@ export default function DbSchemaView() {
                 onClick={() => pick(keyOf(t), t.external ? schemaOf(t) : undefined)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(keyOf(t), t.external ? schemaOf(t) : undefined); } }} style={{ cursor: "pointer", outline: "none" }} opacity={dim ? 0.4 : 1}>
                 <rect className={`db-box ${on ? "db-on" : ""} ${t.external ? "db-ext" : ""}`} width={w} height={height(t)} rx={5} />
                 <rect className="db-head" width={w} height={HEAD} rx={5} />
-                <text x={8} y={15} fontSize={12} fontWeight={700} className="db-head-text">{t.name}{t.external ? "  (core)" : ""}</text>
+                <text aria-hidden="true" x={8} y={15} fontSize={12} fontWeight={700} className="db-head-text">{t.name}{t.external ? "  (core)" : ""}</text>
                 {t.columns.map((c, i) => (
                   <g key={c.name} transform={`translate(0,${HEAD + i * ROW})`}>
-                    <text x={8} y={11} fontSize={10} className="db-text" fontWeight={c.pk ? 700 : 400}>{c.name}</text>
-                    <text x={w - 8} y={11} fontSize={9} textAnchor="end" className="db-muted">{tag(t, c) ? `${tag(t, c)}  ` : ""}{c.type.replace(/\(.*\)/, "")}</text>
+                    <text aria-hidden="true" x={8} y={11} fontSize={10} className="db-text" fontWeight={c.pk ? 700 : 400}>{c.name}</text>
+                    <text aria-hidden="true" x={w - 8} y={11} fontSize={9} textAnchor="end" className="db-muted">{tag(t, c) ? `${tag(t, c)}  ` : ""}{c.type.replace(/\(.*\)/, "")}</text>
                   </g>
                 ))}
               </g>
@@ -213,12 +213,12 @@ export default function DbSchemaView() {
       {selected && (
         <section aria-label={`Table ${selected.name}`} className="rounded-xl border border-slate-200 bg-white p-4 space-y-2 text-sm">
           <h2 className="text-lg font-semibold">{selected.name}</h2>
-          <table className="w-full text-xs">
+          <div className="overflow-x-auto"><table className="w-full text-xs">
             <thead><tr className="text-left text-slate-500 border-b border-slate-200"><th className="pb-1">Column</th><th className="pb-1">Type</th><th className="pb-1">Key</th><th className="pb-1">Null</th><th className="pb-1">Default</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {selected.columns.map(c => (<tr key={c.name}><td className="py-0.5 font-mono">{c.name}</td><td>{c.type}</td><td>{tag(selected, c)}</td><td>{c.nullable ? "yes" : "no"}</td><td className="font-mono">{c.default ?? ""}</td></tr>))}
             </tbody>
-          </table>
+          </table></div>
           {related.length > 0 && (
             <ul className="space-y-0.5">
               {related.map((e, i) => (

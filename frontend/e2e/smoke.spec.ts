@@ -117,7 +117,7 @@ test("graph: the Database view draws the core tables and a table shows its colum
   await page.getByRole("button", { name: /^Core table HISTORY/ }).click();           // opens that table in the core schema
   await expect(page).toHaveURL(/table=HISTORY/);
   await expect(page.getByRole("heading", { name: /ZAP core database/ })).toBeVisible();
-  await page.getByLabel("Schema").selectOption({ label: /^All, core and add-ons/ });   // every schema at once, keyed by table id
+  await page.getByLabel("Schema").selectOption("all");   // every schema at once, keyed by table id
   await expect(page.getByRole("heading", { name: /All databases/ })).toBeVisible();
   await expect(page).toHaveURL(/tab=db/);
   await page.getByRole("button", { name: /^Table WEBSOCKET_CHANNEL,/ }).click();
@@ -790,7 +790,7 @@ test("module graph expands a module into directories and files, and a file opens
 
 test("module graph: tree, find, language and repository filters", async ({ page }) => {
   await page.goto("graph");
-  const tree = page.getByRole("navigation", { name: "Modules, files and types" });
+  const tree = page.getByRole("navigation", { name: "Modules, files, and types" });
   const automation = tree.getByRole("button", { name: "automation", exact: true });
   await tree.locator("summary", { hasText: "zap-extensions" }).click();           // large repositories start folded
   await expect(automation).toBeVisible();
