@@ -23,22 +23,43 @@ def test_columns_keys_and_defaults():
 
 def test_java_string_pieces_are_joined():
     assert len(_join_literals(JAVA)) == 2
-    s = build_schema("zaproxy", {"x/Core.script": SCRIPT, "x/db/paros/ParosTableStructure.java": JAVA}, "ZAP core")
+    s = build_schema("zaproxy", "zaproxy", {"x/Core.script": SCRIPT, "x/db/paros/ParosTableStructure.java": JAVA}, "ZAP core")
     names = {t["name"]: t for t in s["tables"]}
     assert "STRUCTURE" in names and [c["name"] for c in names["STRUCTURE"]["columns"]] == ["STRUCTUREID", "SESSIONID", "HISTORYID", "NAME"]
     assert names["STRUCTURE"]["owner"] == "x/db/paros/ParosTableStructure.java"
 
 
 def test_inferred_and_declared_edges():
-    s = build_schema("zaproxy", {"a.script": SCRIPT}, "t")
+    s = build_schema("zaproxy", "zaproxy", {"a.script": SCRIPT}, "t")
     edges = {(e["from"].split(":")[-1], e["to"].split(":")[-1]): e for e in s["edges"]}
     assert edges[("HISTORY", "SESSION")]["kind"] == "inferred"
     assert edges[("ALERT", "HISTORY")]["columns"] == [["SOURCEHISTORYID", "HISTORYID"]]      # a suffix of the key's name
     sql = "CREATE TABLE A (ID INT PRIMARY KEY); CREATE TABLE B (ID INT PRIMARY KEY, AID INT, FOREIGN KEY (AID) REFERENCES A (ID))"
-    e = build_schema("r", {"m.sql": sql}, "t")["edges"]
+    e = build_schema("r", "r", {"m.sql": sql}, "t")["edges"]
     assert [(x["kind"], x["columns"]) for x in e] == [("declared", [["AID", "ID"]])]
 
 
 def test_a_table_in_two_files_keeps_both():
-    s = build_schema("r", {"a.script": SCRIPT, "b.sql": "CREATE TABLE SESSION (SESSIONID BIGINT PRIMARY KEY)"}, "t")
+    s = build_schema("r", "r", {"a.script": SCRIPT, "b.sql": "CREATE TABLE SESSION (SESSIONID BIGINT PRIMARY KEY)"}, "t")
     assert next(t for t in s["tables"] if t["name"] == "SESSION")["files"] == ["a.script", "b.sql"]
+
+
+def test_alter_add_column_and_migration_order():
+    files = {"V10__more.sql": 'ALTER TABLE "T" ADD COLUMN "B" INTEGER DEFAULT 0 NOT NULL;',
+             "V2__more.sql": 'ALTER TABLE "T" ADD COLUMN "A" VARCHAR(5) NULL;',
+             "V1__create.sql": 'CREATE TABLE "T" ("ID" INT PRIMARY KEY)'}
+    s = build_schema("r", "r", files, "t")
+    assert [c["name"] for c in s["tables"][0]["columns"]] == ["ID", "A", "B"]       # V2 before V10
+    assert s["tables"][0]["columns"][2]["nullable"] is False
+
+
+def test_addon_tables_link_to_core_tables():
+    from atlas.dbschema import link_schemas
+    core = build_schema("zaproxy", "zaproxy", {"c.script": SCRIPT}, "ZAP core")
+    addon = build_schema("zap-extensions:x", "zap-extensions", {"x.sql": "CREATE TABLE X_MSG (ID INT PRIMARY KEY, HISTORYID INT, KEY2 INT, "
+                         "SID INT, FOREIGN KEY (SID) REFERENCES SESSION (SESSIONID))"}, "x")
+    link_schemas([core, addon])
+    kinds = {e["to"].split(":")[-1]: (e["kind"], e["columns"]) for e in addon["edges"]}
+    assert kinds["HISTORY"] == ("inferred", [["HISTORYID", "HISTORYID"]])
+    assert kinds["SESSION"] == ("declared", [["SID", "SESSIONID"]])
+    assert addon["edges"][0]["to"].startswith("table:zaproxy:")                      # points at the core table, which is not copied

@@ -112,6 +112,11 @@ test("graph: the Database view draws the core tables and a table shows its colum
   const detail = page.getByRole("region", { name: "Table ALERT" });
   await expect(detail.getByRole("cell", { name: "SOURCEHISTORYID" })).toBeVisible();
   await expect(detail.getByText(/Refers to/).first()).toBeVisible();
+  await page.getByLabel("Schema").selectOption({ label: "websocket (3)" });          // an add-on's tables, with a stub for the core table it points at
+  await expect(page.getByRole("heading", { name: /add-on database/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Core table HISTORY/ }).click();           // opens that table in the core schema
+  await expect(page).toHaveURL(/table=HISTORY/);
+  await expect(page.getByRole("heading", { name: /ZAP core database/ })).toBeVisible();
   await page.getByRole("tab", { name: "Code graph" }).click();
   await expect(page).not.toHaveURL(/tab=/);
   await noError(page);

@@ -297,8 +297,7 @@ class AtlasGenerator:
             self.core_team = d.core_team
         for kind, ids in ((d.extras or {}).get("help_nav") or {}).items():
             self.help_nav[kind] |= ids
-        if (d.extras or {}).get("db_schema"):
-            self.db_schemas.append(d.extras["db_schema"])
+        self.db_schemas += (d.extras or {}).get("db_schemas") or []
 
     def _process_repo(self, repo, repo_path: Path) -> None:
         repo_obj = Repository(id=repo_id(repo.name), name=repo.name, url=repo.url,
@@ -312,9 +311,8 @@ class AtlasGenerator:
         self.rows[CHUNK_DOCS] += eco.docs
         for kind, ids in eco.help_nav.items():
             self.help_nav[kind] |= ids
-        if eco.db_schema:
-            self.db_schemas.append(eco.db_schema)
-        self._repo_extras = {"help_nav": eco.help_nav, "db_schema": eco.db_schema}     # what a cache entry replays
+        self.db_schemas += eco.db_schemas
+        self._repo_extras = {"help_nav": eco.help_nav, "db_schemas": eco.db_schemas}     # what a cache entry replays
         self.rows[CHUNK_RELS] += eco.relationships
         self.ecosystem_coverage[repo.name] = eco.coverage
         self.rows[CHUNK_LANGS] += count_languages(repo.name, repo_path, [m["path"] for m in eco.modules])

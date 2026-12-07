@@ -10,7 +10,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from atlas.dbschema import discover_db_schema
+from atlas.dbschema import discover_db_schemas
 from atlas.gradle_parser import discover_modules
 from atlas.help_nav import discover_help_nav
 from atlas.help_parser import discover_help_topics
@@ -27,7 +27,7 @@ class Ecosystem:
     docs: list[dict] = field(default_factory=list)
     relationships: list[dict] = field(default_factory=list)
     coverage: dict = field(default_factory=dict)
-    db_schema: dict | None = None    # the tables the repository defines (see dbschema.py)
+    db_schemas: list = field(default_factory=list)    # the tables the repository defines (see dbschema.py)
     help_nav: dict = field(default_factory=lambda: {"toc": set(), "index": set()})   # doc ids the help's toc.xml and index.xml lead to
 
 
@@ -37,7 +37,7 @@ BUNDLED_BY = {"browser-extension": ("client", "README.md")}
 
 def discover_ecosystem(repo_name: str, repo_path: Path, revision: str | None = None) -> Ecosystem:
     eco = Ecosystem()
-    eco.db_schema = discover_db_schema(repo_name, repo_path)
+    eco.db_schemas = discover_db_schemas(repo_name, repo_path)
     mods = discover_modules(repo_path)
     if not mods and (repo_path / "package.json").is_file() and (repo_path / "source").is_dir():
         _javascript_module(repo_name, revision, eco)
