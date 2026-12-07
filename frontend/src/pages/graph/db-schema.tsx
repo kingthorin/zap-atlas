@@ -169,7 +169,7 @@ export default function DbSchemaView() {
           </label>
           {addon && <Link className="text-sm text-indigo-600 hover:underline" to={`/addon/${encodeURIComponent(addon.id)}`}>{addon.name} add-on page</Link>}
         </div>
-        <p className="text-sm text-slate-600 max-w-3xl">
+        <p className="text-sm text-slate-600">
           {all ? "Every table, grouped by the add-on that creates it, with core on the left. " : null}The tables {schema.module ? "this add-on creates" : "ZAP creates"}, read from the schema scripts, migrations, and the Java classes that run <code>CREATE TABLE</code>, not from a running database.
           Solid lines are declared foreign keys; dashed lines are inferred from a column named like another table's key (for example <code>SOURCEHISTORYID</code> and <code>HISTORYID</code>), and the core schema declares none.
           {schema.module && " Dotted boxes are core tables the add-on's tables point at."}
@@ -193,8 +193,7 @@ export default function DbSchemaView() {
           {[...lay.placed.values()].map(({ table: t, x, y, w }) => {
             const on = selected?.id === t.id, dim = selected && !on && !related.some(e => e.from === t.id || e.to === t.id);
             return (
-              <g key={t.id} transform={`translate(${x},${y})`} role="button" tabIndex={0} aria-pressed={on} aria-label={t.external ? `Core table ${t.name}, open it` : `Table ${t.name}, ${t.columns.length} columns`}
-                onClick={() => pick(keyOf(t), t.external ? schemaOf(t) : undefined)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(keyOf(t), t.external ? schemaOf(t) : undefined); } }} style={{ cursor: "pointer", outline: "none" }} opacity={dim ? 0.4 : 1}>
+              <g key={t.id} transform={`translate(${x},${y})`} opacity={dim ? 0.4 : 1}>
                 <rect className={`db-box ${on ? "db-on" : ""} ${t.external ? "db-ext" : ""}`} width={w} height={height(t)} rx={5} />
                 <rect className="db-head" width={w} height={HEAD} rx={5} />
                 <text aria-hidden="true" x={8} y={15} fontSize={12} fontWeight={700} className="db-head-text">{t.name}{t.external ? "  (core)" : ""}</text>
@@ -204,6 +203,8 @@ export default function DbSchemaView() {
                     <text aria-hidden="true" x={w - 8} y={11} fontSize={9} textAnchor="end" className="db-muted">{tag(t, c) ? `${tag(t, c)}  ` : ""}{c.type.replace(/\(.*\)/, "")}</text>
                   </g>
                 ))}
+                <rect width={w} height={height(t)} rx={5} fill="transparent" role="button" tabIndex={0} aria-pressed={on} aria-label={t.external ? `Core table ${t.name}, open it` : `Table ${t.name}, ${t.columns.length} columns`}
+                  onClick={() => pick(keyOf(t), t.external ? schemaOf(t) : undefined)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(keyOf(t), t.external ? schemaOf(t) : undefined); } }} style={{ cursor: "pointer", outline: "none" }} />
               </g>
             );
           })}
