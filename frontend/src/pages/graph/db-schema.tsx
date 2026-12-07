@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { AddOn, DbColumn, DbEdge, DbSchema, DbTable, Repo, githubBlob, loadAddons, loadDbSchemas, loadRepos } from "../../lib/data";
 import { Loading, ErrorBox } from "../../components/ui";
 
+const ALL = "all";
 const W = 230, HEAD = 22, ROW = 15, GAP_X = 90, GAP_Y = 22, PAD = 12;
 let ctx: CanvasRenderingContext2D | null | undefined;
 /** Rendered text width in px: measured on a canvas (names are upper case and bold, wider than an average character), estimated if that is unavailable. */
@@ -18,9 +19,11 @@ const tableWidth = (t: DbTable) => Math.ceil(Math.max(W, textWidth(t.name + (t.e
 const height = (t: DbTable) => HEAD + t.columns.length * ROW + 6;
 
 interface Placed { table: DbTable; x: number; y: number; layer: number; w: number }
+interface Cluster { id: string; title: string; x: number; y: number; w: number; h: number }
+interface Layout { placed: Map<string, Placed>; width: number; heightPx: number; clusters: Cluster[] }
 
 /** Tables in columns, left to right: a table sits to the right of the tables it points at; tables with no edges go in the last column. */
-function layout(schema: DbSchema): { placed: Map<string, Placed>; width: number; heightPx: number } {
+function layout(schema: DbSchema): Layout {
   const out = new Map<string, string[]>();
   for (const e of schema.edges) out.set(e.from, [...(out.get(e.from) ?? []), e.to]);
   const linked = new Set(schema.edges.flatMap(e => [e.from, e.to]));
@@ -52,7 +55,32 @@ function layout(schema: DbSchema): { placed: Map<string, Placed>; width: number;
     }
     heightPx = Math.max(heightPx, y);
   }
-  return { placed, width: colX[last] + colW(last) + PAD, heightPx: heightPx + PAD };
+  return { placed, width: colX[last] + colW(last) + PAD, heightPx: heightPx + PAD, clusters: [] };
+}
+
+const TITLE = 20, GAP_C = 40, MAX_ROW = 1900;
+/** Core on the left and each add-on's tables as a labelled cluster, packed in rows to its right, so the few links from add-ons to core cross between clusters. */
+function layoutAll(schemas: DbSchema[]): Layout {
+  const sub = schemas.map(sc => {
+    const ids = new Set(sc.tables.map(t => t.id));
+    return { sc, lay: layout({ ...sc, edges: sc.edges.filter(e => ids.has(e.from) && ids.has(e.to)) }) };
+  });
+  const placed = new Map<string, Placed>(), clusters: Cluster[] = [];
+  const put = (c: (typeof sub)[number], ox: number, oy: number) => {
+    for (const [id, pl] of c.lay.placed) placed.set(id, { ...pl, x: pl.x + ox, y: pl.y + oy + TITLE });
+    clusters.push({ id: c.sc.id, title: c.sc.title, x: ox, y: oy, w: c.lay.width, h: c.lay.heightPx + TITLE });
+  };
+  const [core, ...addons] = sub;
+  put(core, 0, 0);
+  addons.sort((a, b) => b.lay.heightPx - a.lay.heightPx);
+  const x0 = core.lay.width + GAP_C * 2;
+  let x = x0, y = 0, rowH = 0, width = x0;
+  for (const c of addons) {
+    if (x > x0 && x + c.lay.width > MAX_ROW) { x = x0; y += rowH + GAP_C; rowH = 0; }
+    put(c, x, y);
+    x += c.lay.width + GAP_C; rowH = Math.max(rowH, c.lay.heightPx + TITLE); width = Math.max(width, x - GAP_C);
+  }
+  return { placed, width, heightPx: Math.max(core.lay.heightPx + TITLE, y + rowH), clusters };
 }
 
 const rowY = (p: Placed, col: string) => p.y + HEAD + Math.max(0, p.table.columns.findIndex(c => c.name === col)) * ROW + ROW / 2;
@@ -62,8 +90,8 @@ function edgePaths(e: DbEdge, placed: Map<string, Placed>): string[] {
   if (!a || !b) return [];
   return e.columns.map(([fromCol, toCol]) => {
     const y1 = rowY(a, fromCol), y2 = rowY(b, toCol);
-    if (b.layer < a.layer) { const x1 = a.x, x2 = b.x + b.w, dx = Math.max(30, (x1 - x2) / 2); return `M${x1},${y1} C${x1 - dx},${y1} ${x2 + dx},${y2} ${x2},${y2}`; }
-    if (b.layer > a.layer) { const x1 = a.x + a.w, x2 = b.x, dx = Math.max(30, (x2 - x1) / 2); return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`; }
+    if (b.x + b.w <= a.x) { const x1 = a.x, x2 = b.x + b.w, dx = Math.max(30, (x1 - x2) / 2); return `M${x1},${y1} C${x1 - dx},${y1} ${x2 + dx},${y2} ${x2},${y2}`; }
+    if (b.x >= a.x + a.w) { const x1 = a.x + a.w, x2 = b.x, dx = Math.max(30, (x2 - x1) / 2); return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`; }
     const x = a.x + a.w; return `M${x},${y1} C${x + 40},${y1} ${x + 40},${y2} ${x},${y2}`;      // same column: loop out on the right
   });
 }
@@ -79,9 +107,15 @@ export default function DbSchemaView() {
     Promise.all([loadDbSchemas(), loadRepos(), loadAddons()]).then(([s, r, a]) => { setSchemas(s); setRepos(r); setAddons(a); }).catch(e => setError(e.message));
   }, []);
 
-  const base = schemas?.find(s => s.id === params.get("schema")) ?? schemas?.[0];
+  const all = params.get("schema") === ALL;
+  const base = all ? undefined : schemas?.find(s => s.id === params.get("schema")) ?? schemas?.[0];
   // A table another schema owns (an add-on pointing at a core table) is drawn as a stub with only the columns the link uses.
   const schema = useMemo(() => {
+    if (all && schemas) {
+      const seen = new Set<string>();
+      const edges = schemas.flatMap(s => s.edges).filter(e => { const k = `${e.from}>${e.to}`; return !seen.has(k) && seen.add(k); });
+      return { id: ALL, repository: "", title: "All schemas", tables: schemas.flatMap(s => s.tables), edges } as DbSchema;
+    }
     if (!base || !schemas) return undefined;
     const own = new Set(base.tables.map(t => t.id)), stubs = new Map<string, DbTable>();
     for (const e of base.edges) for (const end of [e.from, e.to]) {
@@ -92,13 +126,14 @@ export default function DbSchemaView() {
       stubs.set(end, { ...src, external: true, columns: src.columns.filter(c => used.has(c.name)) });
     }
     return { ...base, tables: [...base.tables, ...stubs.values()] };
-  }, [base, schemas]);
-  const lay = useMemo(() => (schema ? layout(schema) : null), [schema]);
-  const selected = schema?.tables.find(t => t.name === params.get("table") && !t.external) ?? null;
+  }, [base, schemas, all]);
+  const lay = useMemo(() => (schema && schemas ? (all ? layoutAll(schemas) : layout(schema)) : null), [schema, schemas, all]);
+  const keyOf = (t: DbTable) => (all ? t.id : t.name);      // table names repeat across add-ons (ALERT, MESSAGE), so the unified view keys by id
+  const selected = schema?.tables.find(t => keyOf(t) === params.get("table") && !t.external) ?? null;
   const pick = (name: string, schemaId?: string) => setParams(p => {
     const q = new URLSearchParams(p);
-    if (schemaId && schemaId !== base?.id) { q.set("schema", schemaId); q.set("table", name); return q; }
-    name && name !== selected?.name ? q.set("table", name) : q.delete("table");
+    if (schemaId && schemaId !== base?.id && !all) { q.set("schema", schemaId); q.set("table", name); return q; }
+    name && name !== (selected && keyOf(selected)) ? q.set("table", name) : q.delete("table");
     return q;
   });
   const choose = (id: string) => setParams(() => {
@@ -109,10 +144,11 @@ export default function DbSchemaView() {
 
   if (error) return <ErrorBox message={error} />;
   if (!schemas || !schema || !lay) return schemas ? <p className="text-sm text-slate-600">No database tables were found.</p> : <Loading />;
-  const repo = repos.find(r => r.name === schema.repository);
-  const addon = schema.module ? addons.find(a => a.module === schema.module) : undefined;
+  const ownerSchema = (t: DbTable | null) => (t ? schemas.find(x => x.tables.some(y => y.id === t.id)) : undefined);
+  const repo = repos.find(r => r.name === (all ? ownerSchema(selected)?.repository : schema.repository));
+  const addon = !all && schema.module ? addons.find(a => a.module === schema.module) : undefined;
   const schemaOf = (t: DbTable) => schemas!.find(x => x.tables.some(y => y.id === t.id))?.id;
-  const heading = schema.module ? `${addon?.name ?? schema.title} add-on database` : `${schema.title} database`;
+  const heading = all ? "All databases: core and add-ons" : schema.module ? `${addon?.name ?? schema.title} add-on database` : `${schema.title} database`;
   const touches = (e: DbEdge) => !!selected && (e.from === selected.id || e.to === selected.id);
   const nameOf = (id: string) => schema.tables.find(t => t.id === id)?.name ?? id;
   const related = selected ? schema.edges.filter(touches) : [];
@@ -126,14 +162,15 @@ export default function DbSchemaView() {
         <div className="flex flex-wrap items-baseline gap-3">
           <h1 className="text-2xl font-bold">{heading}</h1>
           <label className="text-sm">Schema{" "}
-            <select aria-label="Schema" className="border border-slate-300 rounded px-2 py-1 bg-white" value={base!.id} onChange={e => choose(e.target.value)}>
-              {schemas.map(s => <option key={s.id} value={s.id}>{s.module ? `${s.title} (${s.tables.length})` : `${s.title} (${s.tables.length})`}</option>)}
+            <select aria-label="Schema" className="border border-slate-300 rounded px-2 py-1 bg-white" value={all ? ALL : base!.id} onChange={e => choose(e.target.value)}>
+              {schemas.map(s => <option key={s.id} value={s.id}>{`${s.title} (${s.tables.length})`}</option>)}
+              <option value={ALL}>All, core and add-ons ({schemas.reduce((n, s) => n + s.tables.length, 0)})</option>
             </select>
           </label>
           {addon && <Link className="text-sm text-indigo-600 hover:underline" to={`/addon/${encodeURIComponent(addon.id)}`}>{addon.name} add-on page</Link>}
         </div>
         <p className="text-sm text-slate-600 max-w-3xl">
-          The tables {schema.module ? "this add-on creates" : "ZAP creates"}, read from the schema scripts, migrations and the Java classes that run <code>CREATE TABLE</code>, not from a running database.
+          {all ? "Every table, grouped by the add-on that creates it, with core on the left. " : null}The tables {schema.module ? "this add-on creates" : "ZAP creates"}, read from the schema scripts, migrations and the Java classes that run <code>CREATE TABLE</code>, not from a running database.
           Solid lines are declared foreign keys; dashed lines are inferred from a column named like another table's key (for example <code>SOURCEHISTORYID</code> and <code>HISTORYID</code>), and the core schema declares none.
           {schema.module && " Dotted boxes are core tables the add-on's tables point at."}
           Select a table to see its columns, files and links.
@@ -141,6 +178,12 @@ export default function DbSchemaView() {
       </div>
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-2">
         <svg role="group" aria-label={`${schema.tables.length} tables and ${schema.edges.length} relationships`} viewBox={`0 0 ${lay.width} ${lay.heightPx}`} style={{ minWidth: Math.min(lay.width, 900), maxWidth: lay.width }} className="w-full h-auto select-none">
+          {lay.clusters.map(c => (
+            <g key={c.id}>
+              <rect x={c.x} y={c.y} width={c.w} height={c.h} rx={8} className="db-cluster" />
+              <text x={c.x + 8} y={c.y + 14} fontSize={11} fontWeight={700} className="db-muted">{c.title}</text>
+            </g>
+          ))}
           <g fill="none" strokeWidth={1.4}>
             {schema.edges.map((e, i) => edgePaths(e, lay.placed).map((d, j) => (
               <path key={`${i}-${j}`} d={d} className={touches(e) ? "stroke-amber-600" : "stroke-slate-400"} strokeDasharray={e.kind === "inferred" ? "5 4" : undefined}
@@ -151,7 +194,7 @@ export default function DbSchemaView() {
             const on = selected?.id === t.id, dim = selected && !on && !related.some(e => e.from === t.id || e.to === t.id);
             return (
               <g key={t.id} transform={`translate(${x},${y})`} role="button" tabIndex={0} aria-pressed={on} aria-label={t.external ? `Core table ${t.name}, open it` : `Table ${t.name}, ${t.columns.length} columns`}
-                onClick={() => pick(t.name, t.external ? schemaOf(t) : undefined)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(t.name, t.external ? schemaOf(t) : undefined); } }} style={{ cursor: "pointer", outline: "none" }} opacity={dim ? 0.4 : 1}>
+                onClick={() => pick(keyOf(t), t.external ? schemaOf(t) : undefined)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(keyOf(t), t.external ? schemaOf(t) : undefined); } }} style={{ cursor: "pointer", outline: "none" }} opacity={dim ? 0.4 : 1}>
                 <rect className={`db-box ${on ? "db-on" : ""} ${t.external ? "db-ext" : ""}`} width={w} height={height(t)} rx={5} />
                 <rect className="db-head" width={w} height={HEAD} rx={5} />
                 <text x={8} y={15} fontSize={12} fontWeight={700} className="db-head-text">{t.name}{t.external ? "  (core)" : ""}</text>
@@ -179,7 +222,7 @@ export default function DbSchemaView() {
           {related.length > 0 && (
             <ul className="space-y-0.5">
               {related.map((e, i) => (
-                <li key={i}>{e.from === selected.id ? <>Refers to <button className="text-indigo-600 hover:underline" onClick={() => pick(nameOf(e.to), schemaOf(schema.tables.find(t => t.id === e.to)!))}>{nameOf(e.to)}</button></> : <>Referred to by <button className="text-indigo-600 hover:underline" onClick={() => pick(nameOf(e.from), schemaOf(schema.tables.find(t => t.id === e.from)!))}>{nameOf(e.from)}</button></>}
+                <li key={i}>{e.from === selected.id ? <>Refers to <button className="text-indigo-600 hover:underline" onClick={() => pick(all ? e.to : nameOf(e.to), schemaOf(schema.tables.find(t => t.id === e.to)!))}>{nameOf(e.to)}</button></> : <>Referred to by <button className="text-indigo-600 hover:underline" onClick={() => pick(all ? e.from : nameOf(e.from), schemaOf(schema.tables.find(t => t.id === e.from)!))}>{nameOf(e.from)}</button></>}
                   {" "}via {e.columns.map(([a, b]) => a === b ? a : `${a} = ${b}`).join(", ")} <span className="text-slate-500">({e.kind})</span></li>
               ))}
             </ul>

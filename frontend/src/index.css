@@ -92,3 +92,6 @@ html[data-recording] .width-toggle { opacity: .45; pointer-events: none; }
 .dark .db-text { fill: #e2e8f0; }
 .dark .db-muted { fill: #94a3b8; }
 .db-box.db-ext { stroke-dasharray: 3 3; }
+
+.db-cluster { fill: none; stroke: #cbd5e1; stroke-dasharray: 2 4; }
+.dark .db-cluster { stroke: #475569; }
