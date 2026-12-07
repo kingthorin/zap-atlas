@@ -181,7 +181,8 @@ export default function DbSchemaView() {
           {lay.clusters.map(c => (
             <g key={c.id}>
               <rect x={c.x} y={c.y} width={c.w} height={c.h} rx={8} className="db-cluster" />
-              <text x={c.x + 8} y={c.y + 14} fontSize={11} fontWeight={700} className="db-muted">{c.title}</text>
+              <text x={c.x + 8} y={c.y + 14} fontSize={11} fontWeight={700} className="db-muted db-link" role="link" tabIndex={0} aria-label={`${c.title}, show only this database`} onClick={() => choose(c.id)}
+                onKeyDown={e => { if (e.key === "Enter") choose(c.id); }}><title>Show only this database</title>{c.title}</text>
             </g>
           ))}
           <g fill="none" strokeWidth={1.4}>

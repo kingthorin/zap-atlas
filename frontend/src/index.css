@@ -95,3 +95,6 @@ html[data-recording] .width-toggle { opacity: .45; pointer-events: none; }
 
 .db-cluster { fill: none; stroke: #cbd5e1; stroke-dasharray: 2 4; }
 .dark .db-cluster { stroke: #475569; }
+
+.db-link { cursor: pointer; text-decoration: underline; }
+.db-link:hover, .db-link:focus-visible { fill: #d97706; outline: none; }

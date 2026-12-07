@@ -122,6 +122,8 @@ test("graph: the Database view draws the core tables and a table shows its colum
   await expect(page).toHaveURL(/tab=db/);
   await page.getByRole("button", { name: /^Table WEBSOCKET_CHANNEL,/ }).click();
   await expect(page.getByRole("region", { name: "Table WEBSOCKET_CHANNEL" })).toBeVisible();
+  await page.getByRole("link", { name: /authhelper/ }).first().click();              // a cluster title opens that schema alone
+  await expect(page.getByRole("heading", { name: /add-on database/ })).toBeVisible();
   await page.getByRole("tab", { name: "Code graph" }).click();
   await expect(page).not.toHaveURL(/tab=/);
   await noError(page);
