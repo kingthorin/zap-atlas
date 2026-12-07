@@ -170,10 +170,10 @@ export default function DbSchemaView() {
           {addon && <Link className="text-sm text-indigo-600 hover:underline" to={`/addon/${encodeURIComponent(addon.id)}`}>{addon.name} add-on page</Link>}
         </div>
         <p className="text-sm text-slate-600 max-w-3xl">
-          {all ? "Every table, grouped by the add-on that creates it, with core on the left. " : null}The tables {schema.module ? "this add-on creates" : "ZAP creates"}, read from the schema scripts, migrations and the Java classes that run <code>CREATE TABLE</code>, not from a running database.
+          {all ? "Every table, grouped by the add-on that creates it, with core on the left. " : null}The tables {schema.module ? "this add-on creates" : "ZAP creates"}, read from the schema scripts, migrations, and the Java classes that run <code>CREATE TABLE</code>, not from a running database.
           Solid lines are declared foreign keys; dashed lines are inferred from a column named like another table's key (for example <code>SOURCEHISTORYID</code> and <code>HISTORYID</code>), and the core schema declares none.
           {schema.module && " Dotted boxes are core tables the add-on's tables point at."}
-          Select a table to see its columns, files and links.
+          Select a table to see its columns, files, and links.
         </p>
       </div>
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-2">

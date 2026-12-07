@@ -434,7 +434,7 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
           </button>
         )}
         <button type="button" aria-pressed={hideContributors} onClick={() => setHideContributors(h => !h)}
-          title="Hide the contributor dots, pulses and names column; the month and summary text stay"
+          title="Hide the contributor dots, pulses, and names column; the month and summary text stay"
           className={`px-2.5 py-1 rounded border text-sm ${hideContributors ? "bg-indigo-600 text-white border-indigo-700" : "bg-white text-slate-700 border-slate-300 hover:border-indigo-400"}`}>
           {hideContributors ? "Show contributors" : "Hide contributors"}
         </button>

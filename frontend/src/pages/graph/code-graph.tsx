@@ -280,7 +280,7 @@ function TreePanel({ modules, expanded, modes, detail, sel, faded, onSelect, onT
     return <ul>{walk(m, 2)}</ul>;
   };
   return (
-    <nav aria-label="Modules, files and types" className="rounded-xl border border-slate-200 bg-white p-2 text-sm max-h-48 xl:max-h-[calc(60vh+2.5rem)] overflow-y-auto">
+    <nav aria-label="Modules, files, and types" className="rounded-xl border border-slate-200 bg-white p-2 text-sm max-h-48 xl:max-h-[calc(60vh+2.5rem)] overflow-y-auto">
       <input type="search" placeholder="Filter modules…" aria-label="Filter the tree" value={filter} onChange={e => setFilter(e.target.value)}
         className="w-full mb-2 rounded border border-slate-200 bg-white px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
       {[...byRepo.entries()].map(([repo, mods]) => (
@@ -804,7 +804,7 @@ export default function CodeGraphView() {
           ))}
         </div>
         <label>Find{" "}
-          <input list="graph-find" value={find} placeholder="module, type or file" onChange={e => { setFind(e.target.value); const id = findMap.get(e.target.value); if (id) setSel(id); }}
+          <input list="graph-find" value={find} placeholder="module, type, or file" onChange={e => { setFind(e.target.value); const id = findMap.get(e.target.value); if (id) setSel(id); }}
             className="border border-slate-300 rounded px-2 py-1 bg-white w-44" />
           <datalist id="graph-find">{[...findMap.keys()].map(k => <option key={k} value={k} />)}</datalist>
         </label>

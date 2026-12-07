@@ -215,7 +215,7 @@ function LinksTab({ graph, selected, pick }: { graph: ModuleGraph; selected: str
     <div className="space-y-2">
       <p className="text-sm text-slate-600">
         {selected
-          ? <>Modules linked to <b>{label(selected)}</b> by calls, imports, inheritance and API use. “Out” counts edges from this module, “In” edges to it.</>
+          ? <>Modules linked to <b>{label(selected)}</b> by calls, imports, inheritance, and API use. “Out” counts edges from this module, “In” edges to it.</>
           : <>Every module ranked by edges to and from other modules (calls, imports, inheritance, API use, dependencies). Pick a module to see its neighbours.</>}
       </p>
       <div className="flex gap-3 items-center text-sm">
@@ -355,8 +355,8 @@ export default function Code() {
       <div>
         <h1 className="text-2xl font-bold">Source and architecture</h1>
         <p className="text-sm text-slate-600">
-          Pick a module to browse its types, files and relationships; the other tabs show how modules and add-ons depend on each other.
-          Edges are <b>resolved</b> (follow from the source), <b>inferred</b> (several candidates) or <b>syntactic</b> (read from the code, not resolved).
+          Pick a module to browse its types, files, and relationships; the other tabs show how modules and add-ons depend on each other.
+          Edges are <b>resolved</b> (follow from the source), <b>inferred</b> (several candidates), or <b>syntactic</b> (read from the code, not resolved).
         </p>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-[18rem_1fr] gap-4 items-start">

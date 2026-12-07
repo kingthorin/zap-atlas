@@ -93,11 +93,11 @@ function Explore({ extra, addons }: { repos: number; addons: number; extra: Extr
   const commits = Object.values(extra.tl).reduce((a, months) => a + Object.values(months).reduce((b, r) => b + r[0], 0), 0);
   const reviewed = extra.stories.filter(s => s.status === "reviewed").length;
   const tiles: [string, string, string][] = [
-    ["/timeline", "Timeline", `${nf(commits)} commits over time, with releases, stories and the core team.`],
+    ["/timeline", "Timeline", `${nf(commits)} commits over time, with releases, stories, and the core team.`],
     ["/graph", "Graph", `${nf(extra.modules)} modules and how they call each other; sweep through time.`],
     ["/releases", "Releases", `${core} ZAP releases and ${nf(extra.ms.length - core)} others, with commits and contributors per release.`],
     ["/stories", "Stories", `${extra.stories.length} evidence-backed stories (${reviewed} reviewed).`],
-    ["/history", "History", `All ${nf(commits)} commits by year or range, with a calendar, release markers and an author filter.`],
+    ["/history", "History", `All ${nf(commits)} commits by year or range, with a calendar, release markers, and an author filter.`],
     ["/source", "Source", `Browse ${nf(extra.modules)} modules, types and their relationships; ${nf(addons)} add-ons.`],
   ];
   return (

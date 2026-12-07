@@ -79,7 +79,7 @@ export function StoryDetail() {
 const GROUPS: { id: string; label: string; short: string; blurb: string }[] = [
   { id: "projects", label: "Student projects", short: "Student project", blurb: "Student Hall of Fame and other mentored projects, from the term they started." },
   { id: "features", label: "Features and add-ons", short: "Feature", blurb: "How a feature or add-on evolved, from the earliest event the story cites." },
-  { id: "history", label: "Project history and organisation", short: "History", blurb: "The repositories, the build, the branches and the team." },
+  { id: "history", label: "Project history and organisation", short: "History", blurb: "The repositories, the build, the branches, and the team." },
 ];
 
 const chip = (on: boolean) =>
@@ -105,7 +105,7 @@ export default function Stories() {
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">Curated stories</h1>
       <p className="text-slate-600">
-        Evidence-backed narratives that cite commits, add-ons, releases and ZAP project pages. Stories marked
+        Evidence-backed narratives that cite commits, add-ons, releases, and ZAP project pages. Stories marked
         <Badge status="draft" /> have not yet been reviewed by a maintainer. Each card is tagged with its group; use the group buttons to filter.
       </p>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Story group">
