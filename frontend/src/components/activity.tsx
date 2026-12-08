@@ -32,6 +32,8 @@ export function Sparkline({ data, label }: { data: { month: string; commits: num
 
 const level = (n: number, max: number) => (n === 0 ? 0 : Math.min(4, 1 + Math.floor((n / max) * 4 - 1e-9)));
 const SHADE = ["bg-slate-100", "bg-indigo-200", "bg-indigo-300", "bg-indigo-500", "bg-indigo-700"];
+/** The background class for a count out of a maximum: darker is more, as on GitHub; shared by every activity grid. */
+export const shade = (n: number, max: number) => SHADE[level(n, max)];
 
 type Col = { days: (string | null)[]; label: string } | null;   // null is the blank column between years
 

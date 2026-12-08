@@ -3,6 +3,7 @@ import { scaleUtc } from "d3-scale";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { CoreWindows, Milestone, Repo, githubTag, historyLink, loadCoreWindows, loadMilestones, loadRepos, shaOf } from "../lib/data";
 import { Loading, ErrorBox } from "../components/ui";
+import { HeatmapLegend, shade } from "../components/activity";
 
 const KINDS: { id: string; label: string }[] = [
   { id: "core-release", label: "ZAP" },
@@ -33,12 +34,13 @@ function Heatmap({ rows, onPick }: { rows: Milestone[]; onPick: (from: string, t
             {MONTHS.map((_, i) => {
               const key = `${y}-${String(i + 1).padStart(2, "0")}`, n = counts.get(key) ?? 0;
               return n ? <button key={key} aria-label={`${key}: ${n} ${n === 1 ? "release" : "releases"}`} title={`${key}: ${n}`} onClick={() => onPick(`${key}-01`, nextMonth(y, i + 1))}
-                className="h-6 rounded-sm border border-indigo-300 hover:ring-2 hover:ring-indigo-500" style={{ background: `rgb(67 137 255 / ${0.15 + 0.85 * (n / max)})` }} />
-                : <span key={key} className="h-6 rounded-sm bg-slate-100" aria-hidden="true" />;
+                className={`h-6 rounded-sm hover:ring-2 hover:ring-indigo-500 ${shade(n, max)}`} />
+                : <span key={key} className={`h-6 rounded-sm ${shade(0, max)}`} aria-hidden="true" />;
             })}
           </div>
         ))}
       </div>
+      <div className="mt-2"><HeatmapLegend /></div>
     </div>
   );
 }
