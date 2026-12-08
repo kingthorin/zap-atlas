@@ -925,6 +925,23 @@ test("timeline range opens the graph with a month window", async ({ page }) => {
   await expect(win).toHaveCount(0);
 });
 
+test("timeline: clicking a burst of commits opens the graph on its months", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  await page.goto("timeline");
+  await page.getByRole("link", { name: "Open this range in the Graph" }).waitFor();
+  const box = (await page.locator("svg[role=group]").first().boundingBox())!;
+  let at: { x: number; y: number } | null = null;
+  for (let fy = 0.15; fy < 0.6 && !at; fy += 0.03) for (let fx = 0.2; fx < 0.95 && !at; fx += 0.05) {   // sweep the lanes until a bar's tooltip shows
+    const p = { x: box.x + box.width * fx, y: box.y + box.height * fy };
+    await page.mouse.move(p.x, p.y);
+    if (await page.getByText(/click to see these months in the Graph/).isVisible()) at = p;
+  }
+  expect(at).not.toBeNull();
+  await page.mouse.click(at!.x, at!.y);
+  await expect(page).toHaveURL(/\/graph\?from=\d{4}-\d\d&to=\d{4}-\d\d/);
+  await expect(page.getByRole("group", { name: "Month window" })).toContainText(/Window \d{4}-\d\d to \d{4}-\d\d/);
+});
+
 test("extension points: pick a core type and see the add-ons that extend it, grouped by status", async ({ page }) => {
   await page.goto("source?tab=points");
   await page.getByLabel("Filter").fill("ExtensionAdaptor");

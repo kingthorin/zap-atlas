@@ -272,7 +272,7 @@ export default function TimelinePage() {
     if (!hit) return setTip(null);
     const when = label(hit.x0);
     const what = `${hit.v.toLocaleString()} ${unit(metric, hit.v)}`;
-    setTip({ ...at2, text: `${laneName(lane)} · ${when} · ${what}${rel ? ` · ${names(rel)}` : ""}` });
+    setTip({ ...at2, text: `${laneName(lane)} · ${when} · ${what}${rel ? ` · ${names(rel)}` : ""} · click to see these months in the Graph` });
   };
   // A click on a release block opens the Releases page for that repository and period.
   const onClick = (e: React.MouseEvent<SVGRectElement>) => {
@@ -280,7 +280,13 @@ export default function TimelinePage() {
     if (!ctm) return;
     const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
     const lane = Math.floor((pt.y - TOP - STORY_H) / LANE_H);
-    if (lane < 0 || lane >= repos.length || pt.y < TOP + STORY_H + lane * LANE_H + LANE_H - 26 + 5) return;
+    if (lane < 0 || lane >= repos.length) return;
+    const at = x.invert(pt.x).getTime();
+    if (pt.y < TOP + STORY_H + lane * LANE_H + LANE_H - 26 + 5) {                  // a burst of commits: open the Graph on its months
+      const hit = laneData[lane].bars.find(b => b.x0.getTime() <= at && at < b.x1.getTime());
+      if (hit) navigate(`/graph?from=${hit.x0.toISOString().slice(0, 7)}&to=${new Date(hit.x1.getTime() - 1).toISOString().slice(0, 7)}`);
+      return;
+    }
     const rel = releaseBins[lane].get(binStart(new Date(x.invert(pt.x).getTime()), laneData[lane].mode).getTime());
     if (!rel) return;
     const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -298,7 +304,7 @@ export default function TimelinePage() {
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">Timeline</h1>
       <p className="text-slate-600">
-        Activity in each repository, stacked on one time axis. Diamonds are stories (orange: student projects, blue: features, grey: project history), vertical lines are release tags (ZAP, HUD, Zest and Browser Extension), and the small blocks under a lane count its add-on releases. Click a release block to list those releases. Zoom in to see weekly bars; zoom out for monthly totals.
+        Activity in each repository, stacked on one time axis. Diamonds are stories (orange: student projects, blue: features, grey: project history), vertical lines are release tags (ZAP, HUD, Zest and Browser Extension), and the small blocks under a lane count its add-on releases. Click a release block to list those releases, or click a bar to open the Graph with the modules that changed in those months highlighted. Zoom in to see weekly bars; zoom out for monthly totals.
       </p>
       <div className="flex flex-wrap gap-2 items-center text-sm">
         <label>Show{" "}

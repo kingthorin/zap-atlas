@@ -217,7 +217,7 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
     let raf = 0, timer = 0, done = false;
     const advance = () => {
       if (done || !playing) return;
-      if (idx < last) setIdx(i => i + 1); else { progress.current = 0.5; setPlaying(false); }
+      if (idx < last) setIdx(i => i + 1); else { progress.current = 0.5; held.current = true; setPlaying(false); }   // the run is over: playing again (a one-month window has no other month to move to) starts it from the beginning
     };
     // Same month: carry on from where it stopped. A new month starts at the beginning when playing, or as a still frame (everyone hovering) when paused.
     const resume = shownMonth.current === month ? (playing && held.current ? 0 : progress.current) : playing ? 0 : 0.5;
