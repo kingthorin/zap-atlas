@@ -27,7 +27,7 @@ test("overview: the π hat tip opens and closes its card", async ({ page }) => {
   await expect(page.locator("#hat-tip-card")).toHaveCount(0);
   await tip.click();
   await expect(tip).toHaveAttribute("aria-expanded", "true");
-  await expect(page.locator("#hat-tip-card")).toContainText("The Net");
+  await expect(page.locator("#hat-tip-card")).toContainText("the Praetorians");
   await tip.click();
   await expect(page.locator("#hat-tip-card")).toHaveCount(0);
   await tip.click();

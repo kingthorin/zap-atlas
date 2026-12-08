@@ -193,9 +193,7 @@ function HatTip() {
       </button>
       {open && (
         <span ref={card} id="hat-tip-card" className="block mt-2 ml-auto max-w-sm p-3 rounded-lg border border-slate-200 text-left text-slate-600">
-          π is the symbol that opens the Praetorians' hidden data in <em>The Net</em> (1995), where Sandra Bullock's Angela Bennett clicks it and gets pulled in.
-          A hat tip to the film.{" "}
-          <a className="text-indigo-600 hover:underline" href="https://en.wikipedia.org/wiki/The_Net_(1995_film)" rel="noopener noreferrer">The Net (1995 film)</a>
+          <a className="text-indigo-600 hover:underline" href="https://en.wikipedia.org/wiki/The_Net_(1995_film)" rel="noopener noreferrer">the Praetorians</a>
         </span>
       )}
     </span>
