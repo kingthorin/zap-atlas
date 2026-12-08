@@ -4,7 +4,7 @@ import { scaleUtc } from "d3-scale";
 import { select } from "d3-selection";
 import { zoom as d3zoom, zoomIdentity, ZoomBehavior, ZoomTransform } from "d3-zoom";
 import { utcMonday } from "d3-time";
-import { CoreTeam, Milestone, ModuleTimeline, Story, Timeline, loadCommits, loadCoreTeam, loadMilestones, loadModuleTimeline, loadRepos, loadSectionTimeline, loadStories, loadTimeline } from "../lib/data";
+import { CoreTeam, Milestone, ModuleTimeline, Story, Timeline, loadCommits, loadCoreTeam, loadMilestones, loadModuleTimeline, loadRepos, loadSectionTimeline, loadStories, historyLink, loadTimeline } from "../lib/data";
 import { Loading, ErrorBox } from "../components/ui";
 import { idPath } from "../lib/routes";
 
@@ -120,7 +120,7 @@ export default function TimelinePage() {
   }, []);
   const zoomBy = (f: number) => call((s, z) => z.scaleBy(s, f, [(ML + W - MR) / 2, 0]));
   const panBy = (px: number) => call((s, z) => z.translateBy(s, px / t.k, 0));
-  const reset = () => call((s, z) => z.transform(s, zoomIdentity));
+  const reset = () => { setDragLane(""); call((s, z) => z.transform(s, zoomIdentity)); };
   const jumpToYear = (y: number) => {
     if (!base) return;
     const x0 = base(new Date(Date.UTC(y, 0, 1))), x1 = base(new Date(Date.UTC(y + 1, 0, 1)));
@@ -133,8 +133,12 @@ export default function TimelinePage() {
     return ctm ? new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse()).x : 0;
   };
   const clampX = (v: number) => Math.max(ML, Math.min(W - MR, v));
+  const [dragLane, setDragLane] = useState("");                    // the repository whose lane the last range selection started in
   const onSelectStart = (e: React.PointerEvent<SVGRectElement>) => {
     if (e.button || !(selectMode || e.shiftKey)) return;
+    const ctm = e.currentTarget.ownerSVGElement?.getScreenCTM();
+    const y = ctm ? new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse()).y : -1;
+    setDragLane(repos[Math.floor((y - TOP - STORY_H) / LANE_H)] ?? "");      // "" for the margins, the story row and the team lane
     e.currentTarget.setPointerCapture(e.pointerId);
     bandRef.current = { a: clampX(svgX(e)), b: clampX(svgX(e)) };
     setBand(bandRef.current); setTip(null);
@@ -304,7 +308,7 @@ export default function TimelinePage() {
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">Timeline</h1>
       <p className="text-slate-600">
-        Activity in each repository, stacked on one time axis. Diamonds are stories (orange: student projects, blue: features, grey: project history), vertical lines are release tags (ZAP, HUD, Zest and Browser Extension), and the small blocks under a lane count its add-on releases. Click a release block to list those releases, or click a bar to open the Graph with the modules that changed in those months highlighted. Zoom in to see weekly bars; zoom out for monthly totals.
+        Activity in each repository, stacked on one time axis. Diamonds are stories (orange: student projects, blue: features, grey: project history), vertical lines are release tags (ZAP, HUD, Zest, and Browser Extension), and the small blocks under a lane count its add-on releases. Click a release block to list those releases, or click a bar to open the Graph with the modules that changed in those months highlighted. Zoom in to see weekly bars; zoom out for monthly totals.
       </p>
       <div className="flex flex-wrap gap-2 items-center text-sm">
         <label>Show{" "}
@@ -355,9 +359,13 @@ export default function TimelinePage() {
         </span>
         <Link className="text-indigo-600 hover:underline" to={`/graph?from=${d0.toISOString().slice(0, 7)}&to=${d1.toISOString().slice(0, 7)}`}
           title="Open the Graph with the modules that had commits in this range highlighted">Open this range in the Graph</Link>
+        <span className="text-slate-500">Open this range in History:{" "}
+          {[...repos].sort((a, b) => +(b === dragLane) - +(a === dragLane)).map((r, i) => <span key={r}>{i > 0 && ", "}
+            <Link className={`text-indigo-600 hover:underline ${r === dragLane ? "font-semibold" : ""}`} to={historyLink(r, d0.toISOString().slice(0, 7), d1.toISOString().slice(0, 7))}
+              title={r === dragLane ? `List the commits of ${r} in this range (where you made the selection)` : `List the commits of ${r} in this range`}>{r}</Link></span>)}</span>
       </div>
       <div ref={wrap} className="relative rounded-xl border border-slate-200 bg-white p-2" tabIndex={0} role="group" onKeyDown={onKey}
-        aria-label="Timeline chart. Arrow keys pan, plus and minus zoom, zero resets.">
+        aria-label="Timeline chart. Arrow keys pan, plus and minus zoom, and zero resets.">
         <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto select-none" role="group" aria-label="Commits per repository over time with release and story markers; a table follows">
           <defs><clipPath id="plot"><rect x={ML} y={0} width={W - ML - MR} height={H} /></clipPath></defs>
           <g className="text-slate-500" fill="currentColor" fontSize="11">

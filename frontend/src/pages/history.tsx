@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Milestone, Timeline, loadCommits, loadContributorAliases, loadHistoryIndex, loadMilestones, loadTimeline, HistoryIndex, shaOf } from "../lib/data";
+import { Milestone, Timeline, loadCommits, loadContributorAliases, loadHistoryIndex, loadMilestones, loadTimeline, HistoryIndex, historyLink, shaOf } from "../lib/data";
 import { EraBars, Heatmap, HeatmapLegend } from "../components/activity";
 import { Loading, ErrorBox } from "../components/ui";
 import { idPath } from "../lib/routes";
@@ -153,7 +153,8 @@ export default function History() {
                   )) : "root"}
                   {c.parents.length > 1 && <span className="ml-2 px-1.5 rounded bg-indigo-100 text-indigo-700">merge</span>}
                 </td>
-                <td className="pb-2 text-slate-600" title={who(c) !== c.author_name ? `Git name: ${c.author_name}` : undefined}>{who(c)}</td>
+                <td className="pb-2 text-slate-600" title={who(c) !== c.author_name ? `Git name: ${c.author_name}` : undefined}>
+                  <Link className="text-indigo-600 hover:underline" to={historyLink(repo, from, to, c.author_name)}>{who(c)}</Link></td>
                 <td className="pb-2 text-slate-500">{new Date(c.author_date).toLocaleString()}</td>
                 <td className="pb-2 text-slate-700">{c.subject}</td>
               </tr>

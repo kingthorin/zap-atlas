@@ -736,7 +736,7 @@ export default function CodeGraphView() {
         <h1 className="text-2xl font-bold">Module graph</h1>
         <p className="text-sm text-slate-600">
           Modules as nodes, sized by how many edges they have and placed by a force layout, so tightly coupled modules sit together.
-          Lines join modules with calls, imports, inheritance, API use or add-on dependencies between them. "Add-on dependencies" keeps only those edges, as arrows from an add-on to what it depends on, and drops modules with none. Click a module to see its neighbours, and expand it to see its types.
+          Lines join modules with calls, imports, inheritance, API use, or add-on dependencies between them. "Add-on dependencies" keeps only those edges, as arrows from an add-on to what it depends on, and drops modules with none. Click a module to see its neighbours, and expand it to see its types.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -926,7 +926,7 @@ export default function CodeGraphView() {
           </>)}
         </aside>
       </div>
-      <p className="text-xs text-slate-400">Edge counts are resolved, inferred and syntactic edges together. Hover a row for its edge types. Expanded modules show their {TOP_TYPES} most connected types; the rest stay inside the module node. Year fades modules whose first commit is later, or last commit earlier, than the chosen year Activity counts file changes under the module\'s current path only, so history from before a module moved there (most zap-extensions add-ons were reorganised in 2019) is not included, and a module with no commits in between still counts as active.</p>
+      <p className="text-xs text-slate-400">Edge counts are resolved, inferred, and syntactic edges together. Hover a row for its edge types. Expanded modules show their {TOP_TYPES} most connected types; the rest stay inside the module node. Year fades modules whose first commit is later, or last commit earlier, than the chosen year Activity counts file changes under the module\'s current path only, so history from before a module moved there (most zap-extensions add-ons were reorganised in 2019) is not included, and a module with no commits in between still counts as active.</p>
     </div>
   );
 }

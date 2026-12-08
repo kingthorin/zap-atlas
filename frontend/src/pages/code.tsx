@@ -295,7 +295,7 @@ function Start({ modules, pick }: { modules: Module[]; pick: (repo: string, path
   const top = useMemo(() => !activity ? [] : modules.filter(m => activity[m.id]).sort((a, b) => activity[b.id].commits - activity[a.id].commits).slice(0, 12), [modules, activity]);
   return (
     <section aria-label="Start here" className="space-y-2">
-      <p className="text-sm text-slate-600">Select a module in the tree to browse its types, files and relationships, or start with one of the busiest:</p>
+      <p className="text-sm text-slate-600">Select a module in the tree to browse its types, files, and relationships, or start with one of the busiest:</p>
       <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-1 text-sm">
         {top.map(m => (
           <li key={m.id}><button className="text-indigo-600 hover:underline text-left" onClick={() => pick(m.repository, m.path)}>{m.path}</button>

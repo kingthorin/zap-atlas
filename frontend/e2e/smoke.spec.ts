@@ -587,6 +587,26 @@ test("timeline: repositories can be hidden, a dragged range zooms, and the choic
   await expect.poll(async () => { const [x, y] = await span(); return y - x; }).toBeLessThan((a1 - a0) * 0.3);
 });
 
+test("timeline: the History link of the lane a range was selected in comes first", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  await page.goto("timeline");
+  await page.getByRole("button", { name: "Select range" }).click();
+  const box = (await page.locator("svg[role=group] rect[style*='touch-action']").boundingBox())!;
+  const mine = page.locator("a[title*=\"where you made the selection\"]");
+  await expect(mine).toHaveCount(0);                                        // nothing selected yet
+  for (let y = 120; y < box.height && (await mine.count()) === 0; y += 40) {   // drag down the lanes until one starts inside a repository lane
+    await page.mouse.move(box.x + box.width * 0.4, box.y + y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.5, box.y + y, { steps: 3 });
+    await page.mouse.up();
+  }
+  await expect(mine).toHaveCount(1);
+  await expect(mine).toHaveClass(/font-semibold/);
+  await expect(page.getByText(/Open this range in History:/).locator("a").first()).toHaveAttribute("title", /where you made the selection/);
+  await page.getByRole("button", { name: "Reset" }).click();                  // Reset clears the range and the lane
+  await expect(mine).toHaveCount(0);
+});
+
 test("full width is offered on wide screens for data pages only", async ({ page }) => {
   await page.setViewportSize({ width: 1800, height: 900 });
   await page.goto("timeline");
@@ -943,6 +963,24 @@ test("graph: filters, size, colour and view are in the URL and survive a reload"
   await expect(page).not.toHaveURL(/edges=/);                                     // the view's own defaults are not written
   await page.getByRole("button", { name: "All links" }).click();
   await expect(page).not.toHaveURL(/view=/);
+});
+
+test("cross-links: the Timeline range and add-on pages lead to History and Code and docs", async ({ page }) => {
+  await page.goto("timeline");
+  await page.getByRole("link", { name: "zest", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/history\?repo=zest&from=\d{4}-\d\d&to=\d{4}-\d\d/);
+  await page.goto("addon/addon:automation");
+  await page.getByRole("link", { name: "Code against help changes" }).click();
+  await expect(page).toHaveURL(/source\?tab=drift&repo=zap-extensions&mod=addOns\/automation/);
+  await expect(page.getByRole("link", { name: "Automation Framework" }).first()).toBeVisible();
+});
+
+test("history: an author's name filters the list to that author", async ({ page }) => {
+  await page.goto("history?repo=zaproxy&from=2020-01&to=2020-12");
+  const first = page.locator("tbody tr").first().locator("td a").last();
+  await first.waitFor();
+  await first.click();
+  await expect(page).toHaveURL(/author=/);
 });
 
 test("timeline: clicking a burst of commits opens the graph on its months", async ({ page }) => {
