@@ -1,6 +1,6 @@
-"""Commits and top contributors between consecutive ZAP releases, for the Releases page.
+"""Commits and top contributors between consecutive releases of a repository, for the Releases page.
 
-core_release_windows.json maps a core-release milestone id to {"n": commits dated after the previous release's
+core_release_windows.json (the name predates the other repositories) maps the id of a core, HUD, Zest, browser-extension or zap-extensions release to {"n": commits dated after the previous release's
 date up to and including this release's date, "top": [[author name, commits], ...] (at most 3)}. The first release
 covers everything before it. Published author names only, never emails; bots and "(no author)" are left out of "top".
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 from atlas import jsonfmt
 
 CORE_WINDOWS = "core_release_windows.json"
-SKIP = ("(no author)",)
+SKIP = ("(no author)", "[email redacted]")      # not a person: the git author name was an email address
 
 
 def _bot(name: str) -> bool:
@@ -22,19 +22,27 @@ def _bot(name: str) -> bool:
 
 
 def build_core_windows(milestones: list[dict], commits: list[dict]) -> dict[str, dict]:
-    releases = sorted((m for m in milestones if m["kind"] == "core-release"), key=lambda m: m["date"])
-    dated = sorted(((c["committer_date"], c["author_name"]) for c in commits if c["repository"] == "zaproxy"))
+    """Windows for every repository-level release series (core, HUD, Zest, the browser extension, zap-extensions); add-on releases are not windowed."""
+    series: dict[tuple[str, str], list[dict]] = {}
+    for m in milestones:
+        if m["kind"] != "addon-release":
+            series.setdefault((m.get("repository") or "zaproxy", m["kind"]), []).append(m)
+    by_repo: dict[str, list[tuple[str, str]]] = {}
+    for c in commits:
+        by_repo.setdefault(c["repository"], []).append((c["committer_date"], c["author_name"]))
     out: dict[str, dict] = {}
-    i = 0
-    for m in releases:
-        names: Counter = Counter()
-        n = 0
-        while i < len(dated) and dated[i][0] <= m["date"]:
-            n += 1
-            if not _bot(dated[i][1]):
-                names[dated[i][1]] += 1
-            i += 1
-        out[m["id"]] = {"n": n, "top": [[k, v] for k, v in sorted(names.items(), key=lambda kv: (-kv[1], kv[0]))[:3]]}
+    for (repo, _kind), releases in series.items():
+        dated = sorted(by_repo.get(repo, []))
+        i = 0
+        for m in sorted(releases, key=lambda m: m["date"]):
+            names: Counter = Counter()
+            n = 0
+            while i < len(dated) and dated[i][0] <= m["date"]:
+                n += 1
+                if not _bot(dated[i][1]):
+                    names[dated[i][1]] += 1
+                i += 1
+            out[m["id"]] = {"n": n, "top": [[k, v] for k, v in sorted(names.items(), key=lambda kv: (-kv[1], kv[0]))[:3]]}
     return out
 
 
@@ -46,4 +54,4 @@ def write_core_windows(output_dir: Path, milestones: list[dict], commits: list[d
 def rebuild_from_shards(dataset: Path) -> str:
     def rows(pattern: str) -> list[dict]:
         return [json.loads(l) for p in sorted(dataset.glob(pattern)) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
-    return write_core_windows(dataset, rows("milestones.jsonl"), rows("commits/zaproxy/*.jsonl"))
+    return write_core_windows(dataset, rows("milestones.jsonl"), rows("commits/*/*.jsonl"))

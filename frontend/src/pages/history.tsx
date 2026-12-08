@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Milestone, Timeline, loadCommits, loadContributorAliases, loadHistoryIndex, loadMilestones, loadTimeline, HistoryIndex, shaOf } from "../lib/data";
 import { EraBars, Heatmap, HeatmapLegend } from "../components/activity";
 import { Loading, ErrorBox } from "../components/ui";
+import { idPath } from "../lib/routes";
 
 const PAGE = 100;
 
@@ -114,7 +115,7 @@ export default function History() {
         <div className="text-sm flex flex-wrap items-center gap-x-3 gap-y-1" aria-label="Releases this year">
           <span className="text-slate-500">Releases in {label}:</span>
           {markers.map(m => (
-            <Link key={m.id} className="px-2 rounded bg-indigo-100 text-indigo-700 hover:underline" to={`/release/${encodeURIComponent(m.id)}`}>{m.version} · {m.date.slice(5, 10)}</Link>
+            <Link key={m.id} className="px-2 rounded bg-indigo-100 text-indigo-700 hover:underline" to={`/release/${idPath(m.id)}`}>{m.version} · {m.date.slice(5, 10)}</Link>
           ))}
           {addonReleases > 0 && <Link className="text-indigo-600 hover:underline" to="/releases?kind=addon-release">{addonReleases} add-on {addonReleases === 1 ? "release" : "releases"}</Link>}
         </div>
@@ -143,7 +144,7 @@ export default function History() {
                 <td className="pb-2 pr-4 text-[11px] font-mono text-slate-600 truncate max-w-[20%]">
                   <Link className="text-indigo-600 hover:underline" to={`/commit/${repo}/${c.sha}?y=${c.committer_date.slice(0, 4)}`}>{c.sha.slice(0,10)}</Link>
                   {(releaseAt.get(c.id) ?? []).map(m => (
-                    <Link key={m.id} className="ml-2 px-1 rounded bg-indigo-100 text-indigo-700 text-xs" to={`/release/${encodeURIComponent(m.id)}`}>{m.tag}</Link>
+                    <Link key={m.id} className="ml-2 px-1 rounded bg-indigo-100 text-indigo-700 text-xs" to={`/release/${idPath(m.id)}`}>{m.tag}</Link>
                   ))}
                 </td>
                 <td className="pb-2 text-[11px] font-mono text-slate-500">

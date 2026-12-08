@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Doc, HelpLinks as HelpData, loadDocs, loadHelpLinks, loadModules } from "../lib/data";
 import { Loading, ErrorBox } from "../components/ui";
+import { idPath } from "../lib/routes";
 
 const TOP = 15;
-const docLink = (d: Doc) => <Link className="text-indigo-600 hover:underline" to={`/doc/${encodeURIComponent(d.id)}`}>{d.title}</Link>;
+const docLink = (d: Doc) => <Link className="text-indigo-600 hover:underline" to={`/doc/${idPath(d.id)}`}>{d.title}</Link>;
 
 /**
  * The Source page's Help links tab: how help pages link to each other. Hubs (most linked to), dead ends (link to nothing),

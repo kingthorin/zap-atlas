@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import LineageLink from "../components/lineage-link";
 import { Relationship, Repo, Symbol, filePathOf, githubBlob, isDeprecated, loadRepos, loadShardIndex, loadSymbolShard } from "../lib/data";
 import { Loading, ErrorBox, CopyForGitHub } from "../components/ui";
+import { idPath } from "../lib/routes";
 
 export default function SymbolPage() {
   const { id = "" } = useParams();
@@ -27,7 +28,7 @@ export default function SymbolPage() {
   if (!sym) return <ErrorBox message={`Unknown symbol ${id}.`} />;
 
   const node = (x: string) => data.known(x)
-    ? <Link className="text-indigo-600 hover:underline" to={`/symbol/${encodeURIComponent(x)}`}>{x.split(":").slice(2).join(":")}</Link>
+    ? <Link className="text-indigo-600 hover:underline" to={`/symbol/${idPath(x)}`}>{x.split(":").slice(2).join(":")}</Link>
     : <span className="text-slate-500" title="not resolved to a declaration in this dataset">{x.split(":").slice(2).join(":") || x}</span>;
   const out = data.rels.filter(r => r.source === id);
   const inc = data.rels.filter(r => r.target === id);

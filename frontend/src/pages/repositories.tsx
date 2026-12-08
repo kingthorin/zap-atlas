@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { CodeDocs, LanguageRow, ModuleActivity, Timeline, loadCodeDocs, loadModuleActivity, loadRepos, loadModules, loadLanguages, loadTimeline, loadMilestones, historyLink } from "../lib/data";
 import { Sparkline, recentMonths } from "../components/activity";
 import { Loading, ErrorBox } from "../components/ui";
+import { idPath } from "../lib/routes";
 
 const FOLD_ABOVE = 5; // repositories with more modules than this fold the list away
 
@@ -13,7 +14,7 @@ function ModuleList({ repo, mods }: { repo: string; mods: any[] }) {
         <li key={m.id} className="p-2">
           <div className="font-medium truncate">
             <Link className="text-indigo-600 hover:underline" to={`/module/${repo}/${m.path}`}>{m.name}</Link>
-            {m.addon && <Link className="ml-2 text-xs text-slate-500 hover:underline" to={`/addon/${encodeURIComponent(`addon:${m.name}`)}`}>add-on</Link>}
+            {m.addon && <Link className="ml-2 text-xs text-slate-500 hover:underline" to={`/addon/${idPath(`addon:${m.name}`)}`}>add-on</Link>}
           </div>
           <div className="text-xs text-slate-500">{m.path}</div>
         </li>

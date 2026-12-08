@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { NAV } from "../components/layout";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui";
 import { Commit, Milestone, Story, Timeline, loadAddons, loadCommits, loadDocs, loadHistoryIndex, loadManifest, loadMilestones, loadModules, loadRepos, loadStories, loadTimeline, loadCoreWindows, CoreWindows } from "../lib/data";
+import { idPath } from "../lib/routes";
 
 const day = (iso: string) => iso.slice(0, 10);
 const nf = (n: number) => n.toLocaleString();
@@ -157,12 +158,12 @@ function Latest({ extra, newest }: { extra: Extra; newest: Commit | null }) {
       <CardContent className="space-y-3 text-sm">
         {core && <p>
           <span className="block text-slate-500">ZAP release</span>
-          <Link className="text-indigo-600 hover:underline font-semibold" to={`/release/${encodeURIComponent(core.id)}`}>{core.title}</Link> ({day(core.date)})
+          <Link className="text-indigo-600 hover:underline font-semibold" to={`/release/${idPath(core.id)}`}>{core.title}</Link> ({day(core.date)})
           {win && <span className="block text-slate-600">{nf(win.n)} commits in its window; top contributors {win.top.map(t => t[0]).join(", ")}</span>}
         </p>}
         {addon && <p>
           <span className="block text-slate-500">Add-on release</span>
-          <Link className="text-indigo-600 hover:underline font-semibold" to={`/release/${encodeURIComponent(addon.id)}`}>{addon.title}</Link> ({day(addon.date)})
+          <Link className="text-indigo-600 hover:underline font-semibold" to={`/release/${idPath(addon.id)}`}>{addon.title}</Link> ({day(addon.date)})
         </p>}
         {newest && <p>
           <span className="block text-slate-500">Newest commit</span>

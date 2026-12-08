@@ -129,6 +129,43 @@ test("graph: the Database view draws the core tables and a table shows its colum
   await noError(page);
 });
 
+test("releases of the smaller repositories show their commit window and top contributors", async ({ page }) => {
+  await page.goto("releases?kind=hud-release");
+  const row = page.getByRole("row").filter({ hasText: /v0\.19\.0/ }).first();
+  await expect(row.getByRole("link", { name: /\d+ commits?/ })).toHaveAttribute("href", /\/history\?repo=zap-hud/);
+  await expect(row.getByText(/top:/)).toBeVisible();
+  await row.getByRole("link", { name: "ZAP HUD 0.19.0" }).click();
+  await expect(page.getByText("Window", { exact: true })).toBeVisible();
+  await noError(page);
+});
+
+test("releases: a tick on another repository's strip stays on that tab and scrolls to its row", async ({ page }) => {
+  await page.goto("releases?kind=zest-release");
+  await page.getByRole("button", { name: /^Zest .*, \d{4}-/ }).first().click();
+  await expect(page).toHaveURL(/kind=zest-release/);
+  await expect(page.locator("tr[id^='rel-']").first()).toBeVisible();
+  await expect(page).toHaveURL(/rel=/);                                                // the choice is in the URL, so a link shares it
+  await expect(page.getByRole("button", { name: /Back to the timeline/ })).toBeVisible();
+  const shared = page.url();
+  await page.goto("releases");
+  await page.goto(shared);                                                             // opening the shared link selects the same release
+  await expect(page.getByRole("button", { name: /Back to the timeline/ })).toBeVisible();
+  await page.goBack();                                                                 // Back undoes the pick
+  await expect(page).not.toHaveURL(/rel=/);
+  await expect(page.getByRole("button", { name: /Back to the timeline/ })).toHaveCount(0);
+  await noError(page);
+});
+
+test("addresses keep colons and slashes readable, in links and in the address bar", async ({ page }) => {
+  await page.goto("graph?sel=" + encodeURIComponent("module:zap-extensions:addOns/automation"));
+  await expect(page).toHaveURL(/sel=module:zap-extensions:addOns\/automation/);
+  await page.goto("releases?kind=hud-release");
+  await expect(page.getByRole("link", { name: "ZAP HUD 0.19.0" })).toHaveAttribute("href", /\/release\/milestone:zap-hud:v0\.19\.0$/);
+  await page.getByRole("link", { name: "ZAP HUD 0.19.0" }).click();
+  await expect(page).toHaveURL(/\/release\/milestone:zap-hud:v0\.19\.0$/);
+  await noError(page);
+});
+
 test("history author filter limits the commit list", async ({ page }) => {
   await page.goto("history?repo=zap-extensions&from=2024-01&to=2024-12&author=thc202");
   await expect(page.getByRole("button", { name: "Remove author thc202" })).toBeVisible();
@@ -229,7 +266,7 @@ test("Ctrl+K opens a search palette over the page: results, arrow keys, Enter, E
   await page.keyboard.press("Control+k");                              // Ctrl+Enter goes to the full results
   await dialog.getByRole("combobox").fill("t:ExtensionScript");
   await page.keyboard.press("Control+Enter");
-  await expect(page).toHaveURL(/\/search\?q=t%3AExtensionScript/);
+  await expect(page).toHaveURL(/\/search\?q=t(%3A|:)ExtensionScript/);
 });
 
 test("Copy for GitHub puts a Markdown summary on the clipboard", async ({ page, context }) => {

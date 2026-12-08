@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { AddOn, CodeDocs, loadAddons, loadCodeDocs } from "../lib/data";
 import { SortTh, useSort } from "../components/sortable";
 import { Loading, ErrorBox } from "../components/ui";
+import { idPath } from "../lib/routes";
 
 const PERIODS: [string, string, number][] = [["all", "All time", 0], ["12", "Last 12 months", 12], ["24", "Last 24 months", 24], ["60", "Last 5 years", 60]];
 const MIN_CODE = 3;      // fewer code commits than this in the period is not a pattern
@@ -78,7 +79,7 @@ export default function CodeDocsTab({ selected }: { selected: string }) {
           <tbody className="divide-y divide-slate-100">
             {shown.map(r => (
               <tr key={r.addon.id}>
-                <td className="py-0.5"><Link className="text-indigo-600 hover:underline" to={`/addon/${encodeURIComponent(r.addon.id)}`}>{r.addon.name}</Link></td>
+                <td className="py-0.5"><Link className="text-indigo-600 hover:underline" to={`/addon/${idPath(r.addon.id)}`}>{r.addon.name}</Link></td>
                 <td className="py-0.5 text-right pl-3 tabular-nums">{r.code}</td>
                 <td className="py-0.5 text-right pl-3 tabular-nums">{r.help}</td>
                 <td className="py-0.5 text-right pl-3 tabular-nums">{r.both}</td>

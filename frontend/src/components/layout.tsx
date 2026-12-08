@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import Palette from "./palette";
+import { prettyUrl } from "../lib/routes";
 
 const MenuIcon = () => (
   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" /></svg>
@@ -105,6 +106,10 @@ function ThemeButton() {
 export function Nav() {
   const [open, setOpen] = useState(false);
   const location = useLocation();
+  useEffect(() => {                                                // the router escapes `:`, `/` and `,` in query values; show them readable so addresses look alike everywhere
+    const pretty = prettyUrl(window.location.pathname, window.location.search);
+    if (pretty !== window.location.pathname + window.location.search) window.history.replaceState(window.history.state, "", pretty + window.location.hash);
+  }, [location]);
   return (
     <header className="site-header">
       <nav aria-label="Main navigation">

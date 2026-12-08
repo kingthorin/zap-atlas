@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Lineage, Repo, githubBlob, loadLineage, loadRepos } from "../lib/data";
 import { PedigreeIcon } from "../components/lineage-link";
 import { Loading, ErrorBox } from "../components/ui";
+import { qv } from "../lib/routes";
 
 const SHOWN = 40;
 
@@ -57,7 +58,7 @@ export default function LineagePage() {
         <>
           {!row && matches.length > 0 && (
             <section aria-label="Matching files"><h2 className="font-semibold">{matches.length === SHOWN ? `First ${SHOWN} matching files` : `${matches.length} matching files`}</h2>
-              <ul className="text-sm font-mono break-all">{matches.map(p => <li key={p}><Link className="text-indigo-600 hover:underline" to={`/lineage?repo=${repo}&path=${encodeURIComponent(p)}`}>{p}</Link></li>)}</ul></section>
+              <ul className="text-sm font-mono break-all">{matches.map(p => <li key={p}><Link className="text-indigo-600 hover:underline" to={`/lineage?repo=${repo}&path=${qv(p)}`}>{p}</Link></li>)}</ul></section>
           )}
           {!row && path && <p className="text-sm italic text-slate-500">No lineage for {path} in {repo}: it has no rename and no regular partners, or it is a translation or binary.</p>}
           {row && current && (
@@ -76,7 +77,7 @@ export default function LineagePage() {
                 <h3 className="font-semibold">Changes with ({row.with?.length ?? 0})</h3>
                 {!row.with?.length ? <p className="text-sm italic text-slate-500">No file changed with this one in at least 3 small commits.</p> : (
                   <ul className="text-sm font-mono break-all">
-                    {row.with.map(([p, n]) => <li key={p}>{rows[p] ? <Link className="text-indigo-600 hover:underline" to={`/lineage?repo=${repo}&path=${encodeURIComponent(p)}`}>{p}</Link> : p} <span className="text-slate-500 font-sans">{n} commits together</span></li>)}
+                    {row.with.map(([p, n]) => <li key={p}>{rows[p] ? <Link className="text-indigo-600 hover:underline" to={`/lineage?repo=${repo}&path=${qv(p)}`}>{p}</Link> : p} <span className="text-slate-500 font-sans">{n} commits together</span></li>)}
                   </ul>
                 )}
               </div>

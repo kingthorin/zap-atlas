@@ -6,6 +6,7 @@ import { zoom as d3zoom, zoomIdentity, ZoomBehavior, ZoomTransform } from "d3-zo
 import { utcMonday } from "d3-time";
 import { CoreTeam, Milestone, ModuleTimeline, Story, Timeline, loadCommits, loadCoreTeam, loadMilestones, loadModuleTimeline, loadRepos, loadSectionTimeline, loadStories, loadTimeline } from "../lib/data";
 import { Loading, ErrorBox } from "../components/ui";
+import { idPath } from "../lib/routes";
 
 const TEAM_ROW = 12, TEAM_HEAD = 24;      // the core team lane: one row per concurrent member
 const GROUP_COLOR: Record<string, [string, string]> = { projects: ["#e08e00", "#7a4f00"], features: ["#4389ff", "#00457f"], history: ["#94a3b8", "#475569"] };
@@ -399,7 +400,7 @@ export default function TimelinePage() {
             {repos.map((repo, i) => releases.filter(m => m.repository === repo).map(m => {
               const top = TOP + STORY_H + i * LANE_H, mx = x(new Date(m.date));
               return (
-                <Link key={m.id} to={`/release/${encodeURIComponent(m.id)}`} style={{ cursor: dragging ? "grabbing" : CURSOR, pointerEvents: selectMode ? "none" : undefined }}>
+                <Link key={m.id} to={`/release/${idPath(m.id)}`} style={{ cursor: dragging ? "grabbing" : CURSOR, pointerEvents: selectMode ? "none" : undefined }}>
                   <title>{`${m.title} · ${m.date.slice(0, 10)}`}</title>
                   <line x1={mx} x2={mx} y1={top + 2} y2={top + LANE_H - 22} stroke="#00549e" strokeWidth={1.2} strokeOpacity={0.7} />
                   <line x1={mx} x2={mx} y1={top + 2} y2={top + LANE_H - 22} stroke="transparent" strokeWidth={8} />

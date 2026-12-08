@@ -11,6 +11,7 @@ import HelpLinks from "./help-links";
 import CodeDocsTab from "./code-docs";
 import LineageLink from "../components/lineage-link";
 import { SortTh, useSort } from "../components/sortable";
+import { idPath } from "../lib/routes";
 
 type Tab = "symbols" | "rels" | "links" | "deps" | "points" | "help" | "drift";
 const TABS: [Tab, string][] = [["symbols", "Symbols"], ["rels", "Relationships"], ["links", "Module links"], ["deps", "Add-on dependencies"], ["points", "Extension points"], ["help", "Help links"], ["drift", "Code and docs"]];
@@ -111,7 +112,7 @@ function SymbolsTab({ symbols, dir, base }: { symbols: Symbol[]; dir: string; ba
               <tr key={s.id} className={`hover:bg-slate-50 ${first ? "border-t border-slate-100" : ""}`}>
                 <td className="py-0.5 pr-3 text-xs text-slate-400 whitespace-nowrap">{s.kind}</td>
                 <td className="py-0.5 break-all">
-                  <Link className="text-indigo-600 hover:underline" to={`/symbol/${encodeURIComponent(s.id)}`}>{s.signature}</Link>
+                  <Link className="text-indigo-600 hover:underline" to={`/symbol/${idPath(s.id)}`}>{s.signature}</Link>
                   {isDeprecated(s) && <span className="ml-2 px-1 rounded bg-amber-100 text-amber-800 text-xs">deprecated</span>}
                 </td>
                 <td className="py-0.5 pl-3 font-mono text-[11px] text-slate-500 break-all" title={file}>{first ? file.slice(base.length).replace(/^\/?(src\/)?(main\/java\/)?/, "") : ""}
@@ -261,7 +262,7 @@ function DepsTab() {
   if (error) return <ErrorBox message={error} />;
   if (!addons) return <Loading />;
   const name = (id: string, known: Set<string>) => known.has(id)
-    ? <Link key={id} className="text-indigo-600 hover:underline mr-2" to={`/addon/${encodeURIComponent(id)}`}>{id.replace("addon:", "")}</Link>
+    ? <Link key={id} className="text-indigo-600 hover:underline mr-2" to={`/addon/${idPath(id)}`}>{id.replace("addon:", "")}</Link>
     : <span key={id} className="text-slate-400 mr-2" title="not in this dataset">{id.replace("addon:", "")}</span>;
   return (
     <div className="space-y-2">

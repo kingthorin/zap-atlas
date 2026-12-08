@@ -1,5 +1,6 @@
 import MiniSearch from "minisearch";
 import { SearchGroup, SearchRecord, loadSearchGroup } from "./data";
+import { idPath } from "./routes";
 
 export const KIND_LABEL: Record<string, string> = {
   repository: "repo", module: "module", addon: "add-on", doc: "doc", story: "story", commit: "commit", release: "release",
@@ -11,12 +12,12 @@ export function routeFor(r: SearchRecord): string | null {
   switch (r.k) {
     case "repository": return "/repositories";
     case "module": return `/module/${a}/${b}`;
-    case "addon": return `/addon/${encodeURIComponent(r.i)}`;
-    case "release": return `/release/${encodeURIComponent(r.i)}`;
+    case "addon": return `/addon/${idPath(r.i)}`;
+    case "release": return `/release/${idPath(r.i)}`;
     case "story": return `/stories/${r.i.split(":").pop()}`;
-    case "doc": return `/doc/${encodeURIComponent(r.i)}`;
+    case "doc": return `/doc/${idPath(r.i)}`;
     case "commit": return `/commit/${a}/${b}${r.y ? `?y=${r.y}` : ""}`;
-    default: return `/symbol/${encodeURIComponent(r.i)}`; // class, interface, enum, ...
+    default: return `/symbol/${idPath(r.i)}`; // class, interface, enum, ...
   }
 }
 

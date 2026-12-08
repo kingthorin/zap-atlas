@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AddOn, ExtensionPoint, loadAddons, loadExtensionPoints, loadModules } from "../lib/data";
 import { Loading, ErrorBox } from "../components/ui";
+import { idPath } from "../lib/routes";
 
 const STATUS_ORDER = ["release", "beta", "alpha", "none", "other"] as const;
 const STATUS_LABEL: Record<string, string> = {
@@ -96,7 +97,7 @@ export default function ExtensionPoints({ selected, type, setType }: { selected:
       {chosen && (
         <section aria-label={`Who builds on ${chosen.name}`} className="space-y-3">
           <div>
-            <h2 className="text-xl font-semibold"><Link className="text-indigo-600 hover:underline" to={`/symbol/${encodeURIComponent(chosen.id)}`}>{chosen.name}</Link></h2>
+            <h2 className="text-xl font-semibold"><Link className="text-indigo-600 hover:underline" to={`/symbol/${idPath(chosen.id)}`}>{chosen.name}</Link></h2>
             <p className="text-sm text-slate-600">{chosen.qualified_name} ({chosen.kind}, in <Link className="text-indigo-600 hover:underline" to={`/module/${chosen.module.split(":")[1]}/${chosen.module.split(":").slice(2).join(":")}`}>{data.moduleNames.get(chosen.module) ?? chosen.module}</Link>).
               {" "}{chosen.users.length} types in {[...groups.values()].reduce((n, l) => n + l.length, 0)} modules extend or implement it.</p>
           </div>
@@ -107,11 +108,11 @@ export default function ExtensionPoints({ selected, type, setType }: { selected:
                 {groups.get(s)!.map(g => (
                   <li key={g.key} className="px-3 py-1.5">
                     <Link className="font-medium text-indigo-600 hover:underline"
-                      to={g.addon ? `/addon/${encodeURIComponent(g.addon.id)}` : `/module/${g.module.split(":")[1]}/${g.module.split(":").slice(2).join(":")}`}>{g.label}</Link>
+                      to={g.addon ? `/addon/${idPath(g.addon.id)}` : `/module/${g.module.split(":")[1]}/${g.module.split(":").slice(2).join(":")}`}>{g.label}</Link>
                     <span className="text-slate-500"> ({g.users.length})</span>
                     <span className="block text-slate-700">
                       {g.users.map(([sym, type], i) => (
-                        <span key={sym}>{i > 0 && ", "}<Link className="hover:underline" to={`/symbol/${encodeURIComponent(sym)}`}>{shortName(sym)}</Link>
+                        <span key={sym}>{i > 0 && ", "}<Link className="hover:underline" to={`/symbol/${idPath(sym)}`}>{shortName(sym)}</Link>
                           <span className="text-slate-500 text-xs"> {type === "IMPLEMENTS" ? "implements" : "extends"}</span></span>
                       ))}
                     </span>

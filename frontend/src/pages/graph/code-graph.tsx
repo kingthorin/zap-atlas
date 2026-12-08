@@ -10,6 +10,7 @@ import {
 import { Loading, ErrorBox } from "../../components/ui";
 import { filePathOf, loadAuthorModules } from "../../lib/data";
 import Sweep, { isBot } from "../../components/sweep";
+import { idPath, qv } from "../../lib/routes";
 
 const REPO_COLOR: Record<string, string> = { zaproxy: "#4389ff", "zap-extensions": "#e08e00", "zap-core-help": "#2f9e6f", "zap-hud": "#8e5bd0", zest: "#d94f70", "browser-extension": "#14a3b8" };
 const EVIDENCE = ["resolved", "documented", "inferred", "syntactic"];
@@ -702,7 +703,7 @@ export default function CodeGraphView() {
   const counts = [["types", "type"], ["files", "file"], ["directories", "dir"]]
     .map(([label, k]) => [label, [...kinds.values()].filter(v => v === k).length] as const).filter(([, n]) => n > 0);
   const childOf = (n: string) => typeParent.get(n) ?? "";
-  const sourceLink = (m: string, dir: string) => `/source?repo=${repoOf(m)}&mod=${encodeURIComponent(pathOf(m))}${dir ? `&dir=${encodeURIComponent(dir)}` : ""}&tab=symbols`;
+  const sourceLink = (m: string, dir: string) => `/source?repo=${repoOf(m)}&mod=${qv(pathOf(m))}${dir ? `&dir=${qv(dir)}` : ""}&tab=symbols`;
   const modules = [...data.nodes].sort((a, b) => short(a).localeCompare(short(b)));
   const repoNames = [...new Set(data.nodes.map(repoOf))];
   const findMap = new Map<string, string>();
@@ -868,7 +869,7 @@ export default function CodeGraphView() {
               <div className="text-xs text-slate-500 mb-2 space-y-1">
                 <div>{kindLabel} in <button className="text-indigo-600 hover:underline" onClick={() => setSel(childOf(sel))}>{short(childOf(sel))}</button> ·{" "}
                   {kind === "type"
-                    ? <Link className="text-indigo-600 hover:underline" to={`/symbol/${encodeURIComponent(sel)}`}>open symbol</Link>
+                    ? <Link className="text-indigo-600 hover:underline" to={`/symbol/${idPath(sel)}`}>open symbol</Link>
                     : <Link className="text-indigo-600 hover:underline" to={sourceLink(childOf(sel), pathOf(sel))}>open in Source</Link>}</div>
                 {kind !== "dir" && (() => { const a = actOf(sel); return a ? <div>{a.commits.toLocaleString()} commits · {a.lines.toLocaleString()} lines changed · first {a.first}, last {a.last}</div> : null; })()}
                 {kind !== "type" && <div className="break-all font-mono">{pathOf(sel)}</div>}

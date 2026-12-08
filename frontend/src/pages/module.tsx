@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Repo, Symbol, filePathOf, githubBlob, isDeprecated, loadModuleSymbols, loadRepos } from "../lib/data";
 import { Loading, ErrorBox } from "../components/ui";
+import { idPath } from "../lib/routes";
 
 const INDENT: Record<string, string> = { method: "pl-6", constructor: "pl-6", field: "pl-6" };
 
@@ -15,7 +16,7 @@ function FileNode({ path, symbols, repo }: { path: string; symbols: Symbol[]; re
           {[...symbols].sort((a, b) => a.start_line - b.start_line).map(s => (
             <li key={s.id} className={INDENT[s.kind] ?? ""}>
               <span className="text-xs text-slate-400 mr-2">{s.kind}</span>
-              <Link className="text-indigo-600 hover:underline" to={`/symbol/${encodeURIComponent(s.id)}`}>{s.signature}</Link>
+              <Link className="text-indigo-600 hover:underline" to={`/symbol/${idPath(s.id)}`}>{s.signature}</Link>
               {isDeprecated(s) && <span className="ml-2 px-1 rounded bg-amber-100 text-amber-800 text-xs">deprecated</span>}
               {repo && <a className="ml-2 text-xs text-slate-400 hover:underline" href={githubBlob(repo, path, s.start_line, s.end_line)}>L{s.start_line}</a>}
             </li>

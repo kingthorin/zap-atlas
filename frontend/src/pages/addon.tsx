@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { AddOn, Doc, Milestone, Repo, loadAddons, loadDocs, loadMilestones, loadModules, loadRepos } from "../lib/data";
 import { Loading, ErrorBox, CopyForGitHub } from "../components/ui";
 import { githubBlob } from "../lib/data";
+import { idPath } from "../lib/routes";
 
 const safeUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : undefined);
 
@@ -29,7 +30,7 @@ export default function AddOnPage() {
   const releases = data.releases.filter(r => r.addon === addon.id).sort((a, b) => b.date.localeCompare(a.date));
   const url = safeUrl(addon.url);
   const addonLink = (a: string) => known.has(a)
-    ? <Link className="text-indigo-600 hover:underline" to={`/addon/${encodeURIComponent(a)}`}>{a.replace("addon:", "")}</Link>
+    ? <Link className="text-indigo-600 hover:underline" to={`/addon/${idPath(a)}`}>{a.replace("addon:", "")}</Link>
     : <span className="text-slate-500" title="not in this dataset">{a.replace("addon:", "")}</span>;
 
   return (
@@ -66,7 +67,7 @@ export default function AddOnPage() {
         {releases.length === 0 ? <p className="text-sm text-slate-400 italic">No release tags found.</p> : (
           <ul className="text-sm flex flex-wrap gap-x-4">
             {releases.slice(0, 40).map(r => (
-              <li key={r.id}><Link className="text-indigo-600 hover:underline" to={`/release/${encodeURIComponent(r.id)}`}>{r.version}</Link>
+              <li key={r.id}><Link className="text-indigo-600 hover:underline" to={`/release/${idPath(r.id)}`}>{r.version}</Link>
                 <span className="text-xs text-slate-400"> {r.date.slice(0, 10)}</span></li>
             ))}
           </ul>
@@ -78,7 +79,7 @@ export default function AddOnPage() {
         <ul className="text-sm divide-y divide-slate-100">
           {docs.map(d => (
             <li key={d.id} className="py-1">
-              <Link className="text-indigo-600 hover:underline" to={`/doc/${encodeURIComponent(d.id)}`}>{d.title}</Link>
+              <Link className="text-indigo-600 hover:underline" to={`/doc/${idPath(d.id)}`}>{d.title}</Link>
               {d.headings.length > 1 && <span className="text-slate-400"> · {d.headings.slice(1, 4).join(" · ")}</span>}
             </li>
           ))}

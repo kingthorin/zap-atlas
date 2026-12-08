@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Doc, Relationship, Repo, githubBlob, loadDocs, loadRepoRelationships, loadRepos, shaOf } from "../lib/data";
 import { Loading, ErrorBox } from "../components/ui";
+import { idPath } from "../lib/routes";
 
 export default function DocPage() {
   const { id = "" } = useParams();
@@ -26,7 +27,7 @@ export default function DocPage() {
   const outgoing = refs.filter(r => r.source === id).map(r => byId.get(r.target)).filter(Boolean) as Doc[];
   const incoming = refs.filter(r => r.target === id).map(r => byId.get(r.source)).filter(Boolean) as Doc[];
   const list = (docs: Doc[]) => docs.length === 0 ? <p className="text-sm text-slate-400 italic">None.</p> : (
-    <ul className="text-sm">{docs.map(d => <li key={d.id}><Link className="text-indigo-600 hover:underline" to={`/doc/${encodeURIComponent(d.id)}`}>{d.title}</Link></li>)}</ul>
+    <ul className="text-sm">{docs.map(d => <li key={d.id}><Link className="text-indigo-600 hover:underline" to={`/doc/${idPath(d.id)}`}>{d.title}</Link></li>)}</ul>
   );
 
   return (

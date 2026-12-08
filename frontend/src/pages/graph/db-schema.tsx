@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AddOn, DbColumn, DbEdge, DbSchema, DbTable, Repo, githubBlob, loadAddons, loadDbSchemas, loadRepos } from "../../lib/data";
 import { Loading, ErrorBox } from "../../components/ui";
+import { idPath, qv } from "../../lib/routes";
 
 const ALL = "all";
 const W = 230, HEAD = 22, ROW = 15, GAP_X = 90, GAP_Y = 22, PAD = 12;
@@ -167,7 +168,7 @@ export default function DbSchemaView() {
               <option value={ALL}>All (core and add-ons) ({schemas.reduce((n, s) => n + s.tables.length, 0)})</option>
             </select>
           </label>
-          {addon && <Link className="text-sm text-indigo-600 hover:underline" to={`/addon/${encodeURIComponent(addon.id)}`}>{addon.name} add-on page</Link>}
+          {addon && <Link className="text-sm text-indigo-600 hover:underline" to={`/addon/${idPath(addon.id)}`}>{addon.name} add-on page</Link>}
         </div>
         <p className="text-sm text-slate-600">
           {all ? "Every table, grouped by the add-on that creates it, with core on the left. " : null}The tables {schema.module ? "this add-on creates" : "ZAP creates"}, read from the schema scripts, migrations, and the Java classes that run <code>CREATE TABLE</code>, not from a running database.
@@ -231,7 +232,7 @@ export default function DbSchemaView() {
           )}
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             {selected.owner && repo && <span>Used by <a className="text-indigo-600 hover:underline" href={githubBlob(repo, selected.owner)}>{selected.owner.split("/").pop()}</a>{" "}
-              <Link className="text-indigo-600 hover:underline" to={`/lineage?repo=${schema.repository}&path=${encodeURIComponent(selected.owner)}`}>lineage</Link></span>}
+              <Link className="text-indigo-600 hover:underline" to={`/lineage?repo=${schema.repository}&path=${qv(selected.owner)}`}>lineage</Link></span>}
             {repo && selected.files.map(f => <span key={f}>Defined in <a className="text-indigo-600 hover:underline" href={githubBlob(repo, f)}>{f.split("/").pop()}</a></span>)}
           </div>
         </section>
