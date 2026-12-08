@@ -176,6 +176,16 @@ Order of work:
 3. **Detail drawer** (see Integrated graph views) once two views exist to share it.
 4. Open: how a selection maps between views (a DB table to its owning Java class in the code graph).
 
+### Pull requests and other repositories in the browser (idea, not started)
+
+See where a change that is not in the dataset fits: paste a pull request URL (for example a `neonmarker` PR) and the site shows which modules, files, add-ons and database tables it touches, drawn on the existing Graph and Database views.
+
+- **Fetch in the browser, not at build time.** The site is static, so a page (or a service worker) calls the GitHub API for the PR's changed files and, optionally, the head commit's tree. Unauthenticated calls are rate limited (60 an hour); an optional personal token kept in `localStorage` raises that. Nothing is sent to a server of ours.
+- **Map files onto what is already known.** A changed path is matched to a module, file node and Lineage entry by repository and path (the same keys the Source and Graph pages use). Renames come from the API's `previous_filename`. Paths in a repository the dataset does not hold (a fork, a new repository) are listed as unmatched, not dropped.
+- **Show it as an overlay.** On the code graph, highlight the touched modules and files and their neighbours (what the change could affect, from the existing edges). On the Database view, highlight tables whose defining files or owner class are touched, and show a diff of added or removed columns when the PR changes a migration (reuse `atlas/dbschema.py`'s parser, ported to TypeScript, or run on the PR's `.sql` and Java text).
+- **Cache in IndexedDB.** Store each PR's response by repository, number and head SHA so a reload is instant and offline, with an expiry and a "refresh" button. A service worker is only worth adding for offline reuse and request de-duplication; a plain `fetch` plus IndexedDB covers the first version.
+- **Open questions.** Parsing Java in the browser is far heavier than file-path matching (the generator uses tree-sitter), so the first version maps paths only, and symbol-level impact would need a WASM parser. Private repositories need a token with read scope. A deep link such as `/graph?pr=kingthorin/neonmarker/74` would make an overlay shareable.
+
 ### Considered and ruled out
 
 - **Graph pathfinding** (shortest or typed path between two nodes). The maintainer doubted it fits ZAP, and the data agrees: `zap (core)` is linked to almost every module, so most shortest paths are just "A, core, B" and say nothing. The add-on dependency graph is small enough to read directly; "blast radius" above covers the useful part.
