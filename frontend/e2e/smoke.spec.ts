@@ -925,6 +925,26 @@ test("timeline range opens the graph with a month window", async ({ page }) => {
   await expect(win).toHaveCount(0);
 });
 
+test("graph: filters, size, colour and view are in the URL and survive a reload", async ({ page }) => {
+  await page.goto("graph");
+  await page.waitForSelector("canvas");
+  const calls = page.getByRole("button", { name: "CALLS", exact: true });
+  await calls.click();
+  await expect(calls).toHaveAttribute("aria-pressed", "false");
+  await expect(page).toHaveURL(/edges=IMPORTS,EXTENDS/);
+  await page.getByLabel("Colour by").selectOption("recency");
+  await expect(page).toHaveURL(/colour=recency/);
+  await page.reload();
+  await page.waitForSelector("canvas");
+  await expect(page.getByRole("button", { name: "CALLS", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByLabel("Colour by")).toHaveValue("recency");
+  await page.getByRole("button", { name: "Add-on dependencies" }).click();
+  await expect(page).toHaveURL(/view=deps/);
+  await expect(page).not.toHaveURL(/edges=/);                                     // the view's own defaults are not written
+  await page.getByRole("button", { name: "All links" }).click();
+  await expect(page).not.toHaveURL(/view=/);
+});
+
 test("timeline: clicking a burst of commits opens the graph on its months", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1100 });
   await page.goto("timeline");

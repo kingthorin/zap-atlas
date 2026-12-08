@@ -310,7 +310,6 @@ export default function CodeGraphView() {
   const [data, setData] = useState<ModuleGraph | null>(null);
   const [error, setError] = useState("");
   const [params, setParams] = useSearchParams();
-  const [types, setTypes] = useState<Set<string>>(new Set(params.get("view") === "deps" ? ["DEPENDS_ON"] : TYPES));
   // The selected node, the pinned focus node and the expanded modules are in the URL (?sel=, ?focus=, ?exp=), so Back and Forward step through them
   // and a link restores the view. A new choice is a history entry; clearing a node that no longer exists replaces the entry.
   const update = (next: Record<string, string>, replace = false) => setParams(prev => {
@@ -323,30 +322,52 @@ export default function CodeGraphView() {
   const [expanded, setExpanded] = useState<string[]>([]);
   const [modes, setModes] = useState<Record<string, Mode>>({});
   const [langRows, setLangRows] = useState<LanguageRow[]>([]);
-  const [lang, setLang] = useState("");                         // "": any language
-  const [hiddenRepos, setHiddenRepos] = useState<Set<string>>(new Set());
-  const [find, setFind] = useState("");
   const [fileActivity, setFileActivity] = useState<FileActivity>({});
   const [detail, setDetail] = useState<Map<string, Detail>>(new Map());
   const [indexes, setIndexes] = useState<Record<string, ShardIndex>>({});
   const [loading, setLoading] = useState("");
-  const [evidence, setEvidence] = useState<Set<string>>(new Set(EVIDENCE));
-  const [view, setView] = useState<View>(params.get("view") === "deps" ? "deps" : "all");
-  const [sizeBy, setSizeBy] = useState<SizeBy>(params.get("view") === "deps" ? "dependents" : "edges");
-  const [colourBy, setColourBy] = useState<ColourBy>("repo");
-  const [year, setYear] = useState<number | null>(null);       // null: every year
+  // The filters, size, colour, year and find box are in the URL too, so a link restores them. Defaults are left out of the address, and a change
+  // replaces the entry (Back steps through selections, not through every chip). The view sets the defaults for edge types and size.
+  const put = (next: Record<string, string>) => update(next, true);
+  const view: View = params.get("view") === "deps" ? "deps" : "all";
+  const listOf = (k: string, dflt: string[]) => { const raw = params.get(k); return raw == null ? dflt : raw === "none" ? [] : raw.split(",").filter(Boolean); };
+  const encode = (v: Set<string>, dflt: string[], order: string[]) => (order.length === dflt.length && order.every(x => v.has(x) === dflt.includes(x)) ? "" : v.size ? order.filter(x => v.has(x)).join(",") : "none");
+  const typesRaw = params.get("edges"), evidenceRaw = params.get("evidence"), hideRaw = params.get("hide");
+  const typesDefault = view === "deps" ? ["DEPENDS_ON"] : TYPES;
+  const types = useMemo(() => new Set(listOf("edges", typesDefault)), [typesRaw, view]);                 // eslint-disable-line react-hooks/exhaustive-deps
+  const evidence = useMemo(() => new Set(listOf("evidence", EVIDENCE)), [evidenceRaw]);                  // eslint-disable-line react-hooks/exhaustive-deps
+  const hiddenRepos = useMemo(() => new Set(listOf("hide", [])), [hideRaw]);                             // eslint-disable-line react-hooks/exhaustive-deps
+  const setTypes = (v: Set<string>) => put({ edges: encode(v, typesDefault, TYPES) });
+  const setEvidence = (v: Set<string>) => put({ evidence: encode(v, EVIDENCE, EVIDENCE) });
+  const setHiddenRepos = (v: Set<string>) => put({ hide: [...v].join(",") });
+  const chooseView = (v: View) => put({ view: v === "deps" ? "deps" : "", edges: "", size: "" });
+  const oneOf = <T extends string>(k: string, ok: readonly T[], dflt: T): T => { const v = params.get(k) as T | null; return v && ok.includes(v) ? v : dflt; };
+  const sizeBy = oneOf<SizeBy>("size", ["edges", "commits", "lines", "dependents"], view === "deps" ? "dependents" : "edges");
+  const setSizeBy = (v: SizeBy) => put({ size: v === (view === "deps" ? "dependents" : "edges") ? "" : v });
+  const colourBy = oneOf<ColourBy>("colour", ["repo", "recency", "language"], "repo");
+  const setColourBy = (v: ColourBy) => put({ colour: v === "repo" ? "" : v });
+  const lang = params.get("lang") ?? "";                       // "": any language
+  const setLang = (v: string) => put({ lang: v });
+  const find = params.get("find") ?? "";
+  const setFind = (v: string) => put({ find: v });
+  const year = /^\d{4}$/.test(params.get("year") ?? "") ? +params.get("year")! : null;    // null: every year
+  const setYear = (v: number | null) => put({ year: v == null ? "" : String(v) });
   // A window of months from the link (?from=YYYY-MM&to=YYYY-MM), e.g. from the Timeline: modules with no commits in it are faded.
   const monthParam = (k: string) => (/^\d{4}-\d{2}$/.test(params.get(k) ?? "") ? params.get(k)! : "");
   const fromParam = monthParam("from"), toParam = monthParam("to");
   const win = useMemo(() => (fromParam && toParam ? { from: fromParam, to: toParam } : null), [fromParam, toParam]);   // the URL is the state, so Back restores a cleared window
-  const [winBots, setWinBots] = useState(false);
+  const winBots = params.get("bots") === "1";
+  const setWinBots = (v: boolean) => put({ bots: v ? "1" : "" });
   const [winCommits, setWinCommits] = useState<Map<string, number> | null>(null);   // module -> commits in the window; null: no window or not loaded
   const [activity, setActivity] = useState<Record<string, ModuleActivity>>({});
   const focusNode = params.get("focus") ?? "";                 // pinned centre node for focus mode
   const setFocusNode = (v: string | ((f: string) => string), replace = false) => update({ focus: typeof v === "function" ? v(focusNode) : v }, replace);
-  const [focusHops, setFocusHops] = useState<1 | 2>(1);
-  const [focusHideUtilities, setFocusHideUtilities] = useState(true);
-  const [reach, setReach] = useState<Reach>("near");             // "near": hops; otherwise follow DEPENDS_ON through every level (blast radius)
+  const focusHops: 1 | 2 = params.get("hops") === "2" ? 2 : 1;
+  const setFocusHops = (v: 1 | 2) => put({ hops: v === 2 ? "2" : "" });
+  const focusHideUtilities = params.get("hubs") !== "0";
+  const setFocusHideUtilities = (f: (h: boolean) => boolean) => put({ hubs: f(focusHideUtilities) ? "" : "0" });
+  const reach = oneOf<Reach>("reach", ["near", "dependents", "dependencies"], "near");   // "near": hops; otherwise follow DEPENDS_ON through every level (blast radius)
+  const setReach = (f: (r: Reach) => Reach) => put({ reach: f(reach) === "near" ? "" : f(reach) });
   const box = useRef<HTMLDivElement>(null);
   const [host, setHost] = useState<HTMLDivElement | null>(null);   // wraps the canvas; the sweep overlay is drawn in it
   const [side, setSide] = useState<HTMLDivElement | null>(null);   // beside it: the sweep's contributor names go here when there is room
@@ -721,9 +742,9 @@ export default function CodeGraphView() {
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <div className="flex gap-1" role="group" aria-label="View">
           <button aria-pressed={view === "all"} className={chip(view === "all")}
-            onClick={() => { setView("all"); setTypes(new Set(TYPES)); setSizeBy("edges"); }}>All links</button>
+            onClick={() => chooseView("all")}>All links</button>
           <button aria-pressed={view === "deps"} className={chip(view === "deps")}
-            onClick={() => { setView("deps"); setTypes(new Set(["DEPENDS_ON"])); setSizeBy("dependents"); }}>Add-on dependencies</button>
+            onClick={() => chooseView("deps")}>Add-on dependencies</button>
         </div>
         <div className="flex flex-wrap gap-1" role="group" aria-label="Edge types">
           {TYPES.map(t => <button key={t} aria-pressed={types.has(t)} className={chip(types.has(t))} onClick={() => toggle(t)}>{t}</button>)}
