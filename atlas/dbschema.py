@@ -47,8 +47,14 @@ def parse_alters(sql: str) -> list[tuple[str, dict]]:
     return out
 
 
+_CONSTANT = re.compile(r'\bstatic\s+final\s+String\s+(\w+)\s*=\s*"([^"\\]*)"\s*;')
+
+
 def _join_literals(text: str) -> list[str]:
-    """Java string literals joined where one follows the other with a ``+``; each run is one SQL text."""
+    """Java string literals joined where one follows the other with a ``+``; each run is one SQL text.
+    A ``static final String`` constant between two literals (``"CREATE TABLE " + TABLE + " ("``) is replaced by its value."""
+    for name, value in _CONSTANT.findall(text):
+        text = re.sub(rf'"\s*\+\s*{name}\s*\+\s*"', lambda _m, v=value: v, text)
     out, cur, end = [], [], -1
     for m in _JAVA_STR.finditer(text):
         if cur and re.fullmatch(r"\s*\+\s*", text[end:m.start()]):
@@ -154,6 +160,13 @@ def _infer(src: dict, dst: dict, edges: dict, same: bool) -> None:
         own = {c["name"] for c in t["columns"] if c["pk"] or c["identity"]}      # a table's own key does not point at another table's
         for c in t["columns"]:
             if c["name"] in own:
+                continue
+            if same and c["name"].replace("_", "") == "PARENTID":                # STRUCTURE.PARENTID -> STRUCTURE.STRUCTUREID: a tree in one table
+                key = next((k for k in sorted(own) if k.replace("_", "") in (n.replace("_", "") + "ID", "ID")), None)
+                if key:
+                    e = edges.setdefault((t["id"], t["id"]), {"from": t["id"], "to": t["id"], "kind": "inferred", "columns": []})
+                    if [c["name"], key] not in e["columns"]:
+                        e["columns"].append([c["name"], key])
                 continue
             flat = c["name"].replace("_", "")
             for other, d in dst.items():

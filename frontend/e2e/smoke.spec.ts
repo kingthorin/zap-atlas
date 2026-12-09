@@ -117,15 +117,29 @@ test("graph: the Database view draws the core tables and a table shows its colum
   await page.getByRole("button", { name: /^Core table HISTORY/ }).click();           // opens that table in the core schema
   await expect(page).toHaveURL(/table=HISTORY/);
   await expect(page.getByRole("heading", { name: /ZAP core database/ })).toBeVisible();
-  await page.getByLabel("Schema").selectOption("all");   // every schema at once, keyed by table id
+  await page.getByLabel("Schema").selectOption("all");   // every schema at once, tables named by their database
   await expect(page.getByRole("heading", { name: /All databases/ })).toBeVisible();
   await expect(page).toHaveURL(/tab=db/);
-  await page.getByRole("button", { name: /^Table WEBSOCKET_CHANNEL,/ }).click();
-  await expect(page.getByRole("region", { name: "Table WEBSOCKET_CHANNEL" })).toBeVisible();
+  await page.getByRole("button", { name: /^Table websocket\.WEBSOCKET_CHANNEL,/ }).click();
+  await expect(page.getByRole("region", { name: "Table websocket.WEBSOCKET_CHANNEL" })).toBeVisible();
   await page.getByRole("link", { name: /authhelper/ }).first().click();              // a cluster title opens that schema alone
   await expect(page.getByRole("heading", { name: /add-on database/ })).toBeVisible();
   await page.getByRole("tab", { name: "Code graph" }).click();
   await expect(page).not.toHaveURL(/tab=/);
+  await noError(page);
+});
+
+test("graph: the combined Database view names tables by database, so core.ALERT and oast.ALERT differ", async ({ page }) => {
+  await page.goto("graph?tab=db&schema=all&table=oast.ALERT");
+  await expect(page.getByRole("region", { name: "Table oast.ALERT" })).toBeVisible();
+  await page.getByRole("button", { name: /^Table core\.ALERT,/ }).click();
+  await expect(page).toHaveURL(/table=core\.ALERT/);
+  await expect(page.getByRole("region", { name: "Table core.ALERT" })).toBeVisible();
+  await page.goto("graph?tab=db&schema=all&table=ALERT");                              // an older link with the bare name opens core's table
+  await expect(page.getByRole("region", { name: "Table core.ALERT" })).toBeVisible();
+  await page.getByRole("button", { name: /^Table core\.STRUCTURE,/ }).click();
+  await expect(page.getByRole("region", { name: "Table core.STRUCTURE" }).getByText(/Refers to/).first()).toBeVisible();   // PARENTID points at its own table
+  await expect(page.getByRole("button", { name: /^Table plugnhack\.PLUGNHACK_MESSAGE,/ })).toBeVisible();
   await noError(page);
 });
 

@@ -26,8 +26,9 @@ interface Layout { placed: Map<string, Placed>; width: number; heightPx: number;
 /** Tables in columns, left to right: a table sits to the right of the tables it points at; tables with no edges go in the last column. */
 function layout(schema: DbSchema): Layout {
   const out = new Map<string, string[]>();
-  for (const e of schema.edges) out.set(e.from, [...(out.get(e.from) ?? []), e.to]);
-  const linked = new Set(schema.edges.flatMap(e => [e.from, e.to]));
+  const edges = schema.edges.filter(e => e.from !== e.to);      // a table pointing at itself (a parent column) does not move it
+  for (const e of edges) out.set(e.from, [...(out.get(e.from) ?? []), e.to]);
+  const linked = new Set(edges.flatMap(e => [e.from, e.to]));
   const layer = new Map<string, number>();
   const depth = (id: string, seen: Set<string>): number => {
     if (layer.has(id)) return layer.get(id)!;
@@ -111,11 +112,13 @@ export default function DbSchemaView() {
   const all = params.get("schema") === ALL;
   const base = all ? undefined : schemas?.find(s => s.id === params.get("schema")) ?? schemas?.[0];
   // A table another schema owns (an add-on pointing at a core table) is drawn as a stub with only the columns the link uses.
+  // In the combined view a table is named by its database, core.ALERT and oast.ALERT, because names repeat across add-ons.
+  const named = useMemo(() => schemas?.map(s => ({ ...s, tables: s.tables.map(t => ({ ...t, name: `${s.id === "zaproxy" ? "core" : s.id.split(":").pop()}.${t.name}` })) })), [schemas]);
   const schema = useMemo(() => {
-    if (all && schemas) {
+    if (all && schemas && named) {
       const seen = new Set<string>();
       const edges = schemas.flatMap(s => s.edges).filter(e => { const k = `${e.from}>${e.to}`; return !seen.has(k) && seen.add(k); });
-      return { id: ALL, repository: "", title: "All schemas", tables: schemas.flatMap(s => s.tables), edges } as DbSchema;
+      return { id: ALL, repository: "", title: "All schemas", tables: named.flatMap(s => s.tables), edges } as DbSchema;
     }
     if (!base || !schemas) return undefined;
     const own = new Set(base.tables.map(t => t.id)), stubs = new Map<string, DbTable>();
@@ -127,10 +130,13 @@ export default function DbSchemaView() {
       stubs.set(end, { ...src, external: true, columns: src.columns.filter(c => used.has(c.name)) });
     }
     return { ...base, tables: [...base.tables, ...stubs.values()] };
-  }, [base, schemas, all]);
-  const lay = useMemo(() => (schema && schemas ? (all ? layoutAll(schemas) : layout(schema)) : null), [schema, schemas, all]);
-  const keyOf = (t: DbTable) => (all ? t.id : t.name);      // table names repeat across add-ons (ALERT, MESSAGE), so the unified view keys by id
-  const selected = schema?.tables.find(t => keyOf(t) === params.get("table") && !t.external) ?? null;
+  }, [base, schemas, named, all]);
+  const lay = useMemo(() => (schema && named ? (all ? layoutAll(named) : layout(schema)) : null), [schema, named, all]);
+  const keyOf = (t: DbTable) => t.name;
+  // A bare name or an id in the address (older links) still finds its table in the combined view: core's table first, then a name only one table has.
+  const want = params.get("table") ?? "";
+  const selected = (schema?.tables.find(t => t.name === want && !t.external)
+    ?? (all ? schema?.tables.find(t => t.id === want) ?? schema?.tables.find(t => t.name === `core.${want}`) ?? (schema?.tables.filter(t => t.name.endsWith(`.${want}`)).length === 1 ? schema?.tables.find(t => t.name.endsWith(`.${want}`)) : undefined) : undefined)) ?? null;
   const pick = (name: string, schemaId?: string) => setParams(p => {
     const q = new URLSearchParams(p);
     if (schemaId && schemaId !== base?.id && !all) { q.set("schema", schemaId); q.set("table", name); return q; }
@@ -225,7 +231,7 @@ export default function DbSchemaView() {
           {related.length > 0 && (
             <ul className="space-y-0.5">
               {related.map((e, i) => (
-                <li key={i}>{e.from === selected.id ? <>Refers to <button className="text-indigo-600 hover:underline" onClick={() => pick(all ? e.to : nameOf(e.to), schemaOf(schema.tables.find(t => t.id === e.to)!))}>{nameOf(e.to)}</button></> : <>Referred to by <button className="text-indigo-600 hover:underline" onClick={() => pick(all ? e.from : nameOf(e.from), schemaOf(schema.tables.find(t => t.id === e.from)!))}>{nameOf(e.from)}</button></>}
+                <li key={i}>{e.from === selected.id ? <>Refers to <button className="text-indigo-600 hover:underline" onClick={() => pick(nameOf(e.to), schemaOf(schema.tables.find(t => t.id === e.to)!))}>{nameOf(e.to)}</button></> : <>Referred to by <button className="text-indigo-600 hover:underline" onClick={() => pick(nameOf(e.from), schemaOf(schema.tables.find(t => t.id === e.from)!))}>{nameOf(e.from)}</button></>}
                   {" "}via {e.columns.map(([a, b]) => a === b ? a : `${a} = ${b}`).join(", ")} <span className="text-slate-500">({e.kind})</span></li>
               ))}
             </ul>
