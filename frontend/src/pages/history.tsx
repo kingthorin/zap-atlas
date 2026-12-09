@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { AddOn, CommitAddons, Milestone, Timeline, loadAddons, loadCommitAddons, loadModuleTimeline, loadCommits, loadContributorAliases, loadHistoryIndex, loadMilestones, loadTimeline, HistoryIndex, historyLink, shaOf } from "../lib/data";
+import { AddOn, CommitAddons, Milestone, Timeline, loadAddons, loadCommitAddons, loadModuleGraph, loadModuleTimeline, loadCommits, loadContributorAliases, loadHistoryIndex, loadMilestones, loadTimeline, HistoryIndex, historyLink, shaOf } from "../lib/data";
+import { isBot } from "../components/sweep";
 import { EraBars, Heatmap, HeatmapLegend } from "../components/activity";
 import { Loading, ErrorBox } from "../components/ui";
 import { idPath } from "../lib/routes";
@@ -18,18 +19,21 @@ export default function History() {
   const [timeline, setTimeline] = useState<Timeline>({});
   const [day, setDay] = useState("");
   const [addons, setAddons] = useState<AddOn[]>([]);
+  const [graphRepos, setGraphRepos] = useState<Set<string>>(new Set());
   const [touched, setTouched] = useState<CommitAddons>({});
   const [moduleMonths, setModuleMonths] = useState<Record<string, Record<string, number[]>>>({});
   const [error, setError] = useState("");
 
   const years = (r: string) => Object.keys(index?.[r] ?? {}).sort().reverse();
   const repo = params.get("repo") || (index ? ("zap-extensions" in index ? "zap-extensions" : Object.keys(index)[0] ?? "") : "");
+  const bots = params.get("bots") !== "0";
   const addon = repo === "zap-extensions" ? params.get("addon") ?? "" : "";
   const newest = years(repo)[0] ?? "";
   const from = params.get("from") || (newest ? `${newest}-01` : "");
   const to = params.get("to") || (newest ? `${newest}-12` : "");
   const setRange = (f: string, t: string, r = repo) => {
     const next = new URLSearchParams({ repo: r, from: f, to: t });
+    if (!bots) next.set("bots", "0");
     if (r === repo) { for (const a of authors) next.append("author", a); if (addon) next.set("addon", addon); }
     setParams(next);
   };
@@ -37,7 +41,13 @@ export default function History() {
     const next = new URLSearchParams({ repo, from, to });
     for (const a of list) next.append("author", a);
     if (addon) next.set("addon", addon);
+    if (!bots) next.set("bots", "0");
     setParams(next);
+  };
+  const setBots = (on: boolean) => {          // a filter, so it replaces the history entry; the default (included) stays out of the address
+    const next = new URLSearchParams(params);
+    if (on) next.delete("bots"); else next.set("bots", "0");
+    setParams(next, { replace: true });
   };
   const setAddon = (id: string) => {          // a filter, so it replaces the history entry
     const next = new URLSearchParams(params);
@@ -54,7 +64,7 @@ export default function History() {
 
   useEffect(() => { loadHistoryIndex().then(setIndex).catch(e => setError(e.message)); }, []);
   useEffect(() => { loadTimeline().then(setTimeline).catch(() => {}); }, []);
-  useEffect(() => { loadAddons().then(setAddons).catch(() => {}); loadModuleTimeline().then(setModuleMonths).catch(() => {}); }, []);
+  useEffect(() => { loadAddons().then(setAddons).catch(() => {}); loadModuleTimeline().then(setModuleMonths).catch(() => {}); loadModuleGraph().then(g => setGraphRepos(new Set(g.nodes.map(n => n.split(":")[1])))).catch(() => {}); }, []);
   useEffect(() => { loadMilestones().then(setMilestones).catch(() => {}); }, []);
 
   const wanted = rangeYears.join(",");
@@ -80,16 +90,22 @@ export default function History() {
   const inRange = milestones.filter(m => m.repository === repo && m.date.slice(0, 7) >= from && m.date.slice(0, 7) <= to);
   const markers = inRange.filter(m => m.kind !== "addon-release").sort((a, b) => a.date.localeCompare(b.date));
   const addonReleases = inRange.length - markers.length;
+  const graphModule = addons.find(a => a.id === `addon:${addon}`)?.module;
+  const graphQuery = new URLSearchParams({ from, to });
+  if (graphModule) graphQuery.set("sel", graphModule);
+  if (bots) graphQuery.set("bots", "1");
+  if (authors.length) { graphQuery.set("who", authors.join(",")); graphQuery.set("whomode", "only"); }
   const label = from === to ? from : `${from} to ${to}`;
   const releaseAt = new Map<string, Milestone[]>();
   for (const m of markers) releaseAt.set(m.commits[0], [...(releaseAt.get(m.commits[0]) ?? []), m]);
   const dayOf = (c: any) => c.committer_date.slice(0, 10);
   const perDay = new Map<string, number>();
+  const people = bots ? commits : commits.filter(c => !isBot(c.author_name) && !isBot(who(c)));   // bots are included unless switched off
   const addonCounts = new Map<string, number>();
-  for (const c of commits) for (const a of touched[c.sha.slice(0, 10)] ?? []) addonCounts.set(a, (addonCounts.get(a) ?? 0) + 1);
+  for (const c of people) for (const a of touched[c.sha.slice(0, 10)] ?? []) addonCounts.set(a, (addonCounts.get(a) ?? 0) + 1);
   const addonChoices = addons.filter(a => addonCounts.has(a.id.replace("addon:", "")) || a.id === `addon:${addon}`)
     .sort((a, b) => a.name.localeCompare(b.name));
-  const inAddon = addon ? commits.filter(c => (touched[c.sha.slice(0, 10)] ?? []).includes(addon)) : commits;
+  const inAddon = addon ? people.filter(c => (touched[c.sha.slice(0, 10)] ?? []).includes(addon)) : people;
   const byAuthor = authors.length ? inAddon.filter(c => authors.includes(who(c))) : inAddon;
   const addonModule = addons.find(a => a.id === `addon:${addon}`)?.module;
   const barMonths = addon && addonModule && timeline[repo]
@@ -133,10 +149,12 @@ export default function History() {
             </select>
           </label>
         )}
+        {graphRepos.has(repo) && (
+          <Link className="text-indigo-600 hover:underline" to={`/graph?${graphQuery.toString().replace(/%3A/gi, ":").replace(/%2F/gi, "/").replace(/%2C/gi, ",")}`}>Show what changed in the graph</Link>)}
         <span className="text-slate-600">Showing {label}{addon && addons.length ? `, ${addons.find(a => a.id === `addon:${addon}`)?.name ?? addon}` : ""}</span>
       </div>
       {barMonths && <EraBars repo={repo} months={barMonths} releases={coreReleases} addonReleases={addonDates} from={from} to={to} onRange={(f, t) => setRange(f, t)} />}
-      <AuthorFilter choices={authorChoices} aliases={names} chosen={authors} onChange={setAuthors} />
+      <AuthorFilter choices={authorChoices} aliases={names} chosen={authors} onChange={setAuthors} bots={bots} onBots={setBots} />
       {!loading && commits.length > 0 && (
         <div className="space-y-2">
           <Heatmap counts={perDay} day={day} onPick={setDay} from={`${from}-01`} to={lastDay(to)} />
@@ -213,7 +231,7 @@ export default function History() {
 }
 
 /** Pick authors (by display name, merged through the alias list); the commit list and the calendar show only their commits. */
-function AuthorFilter({ choices, chosen, aliases, onChange }: { choices: [string, number][]; chosen: string[]; aliases: Map<string, string>; onChange: (list: string[]) => void }) {
+function AuthorFilter({ choices, chosen, aliases, onChange, bots, onBots }: { choices: [string, number][]; chosen: string[]; aliases: Map<string, string>; onChange: (list: string[]) => void; bots: boolean; onBots: (on: boolean) => void }) {
   const [text, setText] = useState("");
   // Every name a person goes by (their display name and git names), so "kingthorin" finds "kingthorin (Rick M)".
   const known = (display: string) => [display, ...[...aliases].filter(([, d]) => d === display).map(([n]) => n)].map(x => x.toLowerCase());
@@ -236,6 +254,7 @@ function AuthorFilter({ choices, chosen, aliases, onChange }: { choices: [string
             className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-700 hover:line-through">{a} ×</button>
         ))}
         {chosen.length > 1 && <button type="button" className="text-indigo-600 hover:underline" onClick={() => onChange([])}>Clear authors</button>}
+        <label className="flex items-center gap-1"><input type="checkbox" checked={bots} onChange={e => onBots(e.target.checked)} />Include bots</label>
       </div>
       {t && (
         <div role="status" className="text-slate-600">

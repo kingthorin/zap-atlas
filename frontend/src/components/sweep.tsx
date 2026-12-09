@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useSearchParams } from "react-router-dom";
 import { AuthorMonths, loadAuthorModules, loadContributorAliases } from "../lib/data";
 
 const TOP_AUTHORS = 8;          // people shown per month, by commits; everyone else is pooled as "Other"
@@ -113,8 +114,18 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
   useEffect(() => { loadContributorAliases().then(a => setCurated(new Map(a.people.flatMap(p => p.names.map(n => [n.toLowerCase(), p.display] as const))))); }, []);
   const nameMap = useMemo(() => new Map([...curated, ...parseNameMap(nameMapText)]), [curated, nameMapText]);
   useEffect(() => { try { localStorage.setItem(NAME_MAP_KEY, nameMapText); } catch { /* storage unavailable: the mapping lasts for this visit */ } }, [nameMapText]);
-  const [pin, setPin] = useState("");
-  const [pinMode, setPinMode] = useState<"always" | "only">("always");   // add the matching people to the top 8, or show only them
+  // The name text and its mode are in the URL (?who=, ?whomode=only), so History can open the sweep on its authors; a change replaces the entry.
+  const [urlParams, setUrlParams] = useSearchParams();
+  const [pin, setPin] = useState(urlParams.get("who") ?? "");
+  const [pinMode, setPinMode] = useState<"always" | "only">(urlParams.get("whomode") === "only" ? "only" : "always");
+  useEffect(() => {
+    setUrlParams(prev => {
+      const q = new URLSearchParams(prev);
+      pin ? q.set("who", pin) : q.delete("who");
+      pin && pinMode === "only" ? q.set("whomode", "only") : q.delete("whomode");
+      return q.toString() === prev.toString() ? prev : q;
+    }, { replace: true });
+  }, [pin, pinMode, setUrlParams]);   // add the matching people to the top 8, or show only them
   const [data, setData] = useState<AuthorMonths>({});
   const [rowW, setRowW] = useState(0);
   const [view, setView] = useState(0);                      // bumped when the graph moves, so a paused frame is drawn again

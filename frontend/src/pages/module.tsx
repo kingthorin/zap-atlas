@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Repo, Symbol, filePathOf, githubBlob, isDeprecated, loadModuleSymbols, loadRepos } from "../lib/data";
+import { Repo, Symbol, filePathOf, githubBlob, isDeprecated, loadModuleGraph, loadModuleSymbols, loadRepos } from "../lib/data";
 import { Loading, ErrorBox } from "../components/ui";
-import { idPath } from "../lib/routes";
+import { idPath, qv } from "../lib/routes";
 
 const INDENT: Record<string, string> = { method: "pl-6", constructor: "pl-6", field: "pl-6" };
 
@@ -33,6 +33,8 @@ export default function ModulePage() {
   const [repoRow, setRepoRow] = useState<Repo>();
   const [error, setError] = useState("");
   const [shown, setShown] = useState(100);
+  const [inGraph, setInGraph] = useState(false);
+  useEffect(() => { loadModuleGraph().then(g => setInGraph(g.nodes.includes(`module:${repo}:${modPath}`))).catch(() => setInGraph(false)); }, [repo, modPath]);
 
   useEffect(() => {
     setSymbols(null);
@@ -60,6 +62,7 @@ export default function ModulePage() {
       <p className="text-sm text-slate-500">
         {repo} · {files.length} Java files with symbols · current structure at the pinned revision
         {repoRow && <> · <a className="text-indigo-600 hover:underline" href={`${repoRow.url.replace(/\.git$/, "")}/tree/${repoRow.sha}/${modPath}`}>view on GitHub</a></>}
+        {inGraph && <> · <Link className="text-indigo-600 hover:underline" to={`/graph?sel=${qv(`module:${repo}:${modPath}`)}`}>Show in graph</Link></>}
       </p>
       {files.length === 0 && <p className="text-sm italic text-slate-500">No Java symbols found under this module.</p>}
       <div className="divide-y divide-slate-100">

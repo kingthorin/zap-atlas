@@ -185,6 +185,33 @@ test("graph: a selected add-on shows a details panel with links out", async ({ p
   await noError(page);
 });
 
+test("module and add-on pages link to the graph, and History opens it on its range, add-on and authors", async ({ page }) => {
+  await page.goto("addon/addon:automation");
+  await page.getByRole("link", { name: "Show in graph" }).click();
+  await expect(page).toHaveURL(/\/graph\?sel=module:zap-extensions:addOns\/automation/);
+  await page.goto("module/zap-extensions/addOns/automation");
+  await expect(page.getByRole("link", { name: "Show in graph" })).toHaveAttribute("href", /\/graph\?sel=module:zap-extensions:addOns\/automation/);
+  await page.goto("history?repo=zap-extensions&from=2024-01&to=2024-12&addon=automation&author=thc202");
+  await page.getByRole("link", { name: "Show what changed in the graph" }).click();
+  await expect(page).toHaveURL(/\/graph\?from=2024-01&to=2024-12&sel=module:zap-extensions:addOns\/automation&bots=1&who=thc202&whomode=only/);
+  await expect(page.getByLabel("Name or username")).toHaveValue("thc202");
+  await expect(page.getByLabel("How to use the name text")).toHaveValue("only");
+  await noError(page);
+});
+
+test("history includes bots by default and the Include bots box leaves them out", async ({ page }) => {
+  await page.goto("history?repo=zap-extensions&from=2024-01&to=2024-12");
+  const box = page.getByLabel("Include bots");
+  await expect(box).toBeChecked();
+  const authorCells = page.locator("tbody tr td:nth-child(3)");
+  await expect(authorCells.first()).toBeVisible();
+  await box.click();
+  await expect(page).toHaveURL(/bots=0/);
+  await expect(page.getByLabel("Include bots")).not.toBeChecked();
+  for (const t of await authorCells.allTextContents()) expect(t).not.toMatch(/zapbot|\[bot\]|github-actions/i);
+  await noError(page);
+});
+
 test("history add-on filter limits the commit list and is kept in the URL", async ({ page }) => {
   await page.goto("history?repo=zap-extensions&from=2024-01&to=2024-12");
   const rows = page.locator("tbody tr");

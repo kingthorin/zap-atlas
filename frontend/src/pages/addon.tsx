@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { AddOn, Doc, Milestone, Repo, loadAddons, loadDocs, loadMilestones, loadModules, loadRepos } from "../lib/data";
+import { AddOn, Doc, Milestone, Repo, loadAddons, loadDocs, loadMilestones, loadModuleGraph, loadModules, loadRepos } from "../lib/data";
 import { Loading, ErrorBox, CopyForGitHub } from "../components/ui";
 import { githubBlob } from "../lib/data";
 import { idPath, qv } from "../lib/routes";
@@ -11,6 +11,8 @@ export default function AddOnPage() {
   const { id = "" } = useParams();
   const [data, setData] = useState<{ addons: AddOn[]; docs: Doc[]; repos: Repo[]; modules: any[]; releases: Milestone[] } | null>(null);
   const [error, setError] = useState("");
+  const [graphNodes, setGraphNodes] = useState<Set<string>>(new Set());
+  useEffect(() => { loadModuleGraph().then(g => setGraphNodes(new Set(g.nodes))).catch(() => {}); }, []);
 
   useEffect(() => {
     Promise.all([loadAddons(), loadDocs(), loadRepos(), loadModules(), loadMilestones()])
@@ -52,7 +54,8 @@ export default function AddOnPage() {
         <dt className="text-slate-500">Author</dt><dd>{addon.author || "—"}</dd>
         <dt className="text-slate-500">Website</dt><dd>{url ? <a className="text-indigo-600 hover:underline break-all" href={url}>{url}</a> : "—"}</dd>
         <dt className="text-slate-500">Module</dt>
-        <dd>{mod && <Link className="text-indigo-600 hover:underline" to={`/module/${mod.repository}/${mod.path}`}>{mod.path}</Link>}</dd>
+        <dd>{mod && <Link className="text-indigo-600 hover:underline" to={`/module/${mod.repository}/${mod.path}`}>{mod.path}</Link>}
+          {mod && graphNodes.has(mod.id) && <> · <Link className="text-indigo-600 hover:underline" to={`/graph?sel=${qv(mod.id)}`}>Show in graph</Link></>}</dd>
       </dl>
       <section>
         <h2 className="text-lg font-semibold mb-1">Depends on ({addon.dependencies.length})</h2>
