@@ -957,8 +957,8 @@ test("module graph: focus mode locks a centre node, switches hops, and hides hub
   const twoHops = Number((await inView.textContent())!.match(/^(\d+)/)![1]);
   expect(twoHops).toBeGreaterThanOrEqual(oneHop);
   await focusGroup.getByRole("button", { name: "Hide hubs & syntactic" }).click();
-  const withHubs = Number((await inView.textContent())!.match(/^(\d+)/)![1]);
-  expect(withHubs).toBeGreaterThan(twoHops);
+  // the count updates after the click, so wait for it rather than reading it at once (this read was flaky on CI)
+  await expect.poll(async () => Number((await inView.textContent())!.match(/^(\d+)/)![1])).toBeGreaterThan(twoHops);
   const firstNeighbour = page.locator("aside tbody tr button").first();
   const neighbourName = (await firstNeighbour.textContent())!;
   await firstNeighbour.click();
