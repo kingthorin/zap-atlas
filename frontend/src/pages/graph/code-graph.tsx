@@ -9,6 +9,7 @@ import {
 } from "../../lib/data";
 import { Loading, ErrorBox } from "../../components/ui";
 import { filePathOf, loadAuthorModules } from "../../lib/data";
+import NodeDrawer from "./node-drawer";
 import Sweep, { isBot } from "../../components/sweep";
 import { idPath, qv } from "../../lib/routes";
 
@@ -923,6 +924,7 @@ export default function CodeGraphView() {
                 ))}
               </tbody>
             </table>
+            {!isChild && <NodeDrawer moduleId={sel} repo={repoOf(sel)} path={pathOf(sel)} />}
           </>)}
         </aside>
       </div>

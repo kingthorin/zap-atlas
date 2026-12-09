@@ -174,6 +174,17 @@ test("history author filter limits the commit list", async ({ page }) => {
   for (const t of await rows.locator("td:nth-child(3)").allTextContents()) expect(t).toBe("thc202");
 });
 
+test("graph: a selected add-on shows a details panel with links out", async ({ page }) => {
+  await page.goto("graph?sel=" + encodeURIComponent("module:zap-extensions:addOns/automation"));
+  const panel = page.getByRole("region", { name: "Details of addOns/automation" });
+  await expect(panel.getByText("Recent commits:")).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Add-on page", exact: true })).toHaveAttribute("href", /\/addon\/addon:automation/);
+  await expect(panel.getByRole("link", { name: "History", exact: true })).toHaveAttribute("href", /addon=automation/);
+  await panel.getByRole("link", { name: "Module page" }).click();
+  await expect(page).toHaveURL(/\/module\/zap-extensions\/addOns\/automation/);
+  await noError(page);
+});
+
 test("history add-on filter limits the commit list and is kept in the URL", async ({ page }) => {
   await page.goto("history?repo=zap-extensions&from=2024-01&to=2024-12");
   const rows = page.locator("tbody tr");
