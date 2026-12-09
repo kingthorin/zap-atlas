@@ -87,3 +87,14 @@ def test_author_modules_counts_commits_per_author_module_and_month():
     assert out["2022"]["2022-06"] == [["Ann", "module:r:addOns/a", 1]]
     assert "2023" not in out
     assert out["2024"]["2024-04"] == [["Bob", "module:r:addOns", 1]]
+
+
+def test_commit_addons_lists_each_addon_a_commit_touched_by_year():
+    from atlas.activity import build_commit_addons
+    mods = [{"id": f"module:zap-extensions:{p}", "repository": "zap-extensions", "path": p} for p in ("addOns/a", "addOns/b", "addOns")]
+    addons = [{"id": "addon:a", "module": mods[0]["id"]}, {"id": "addon:b", "module": mods[1]["id"]}]
+    commits = [{"id": f"commit:zap-extensions:{n * 12}", "repository": "zap-extensions", "committer_date": d} for n, d in (("1", "2020-01-05T10:00:00Z"), ("2", "2021-02-01T10:00:00Z"))]
+    fc = lambda n, path, repo="zap-extensions": {"commit": f"commit:zap-extensions:{n * 12}", "repository": repo, "path": path, "additions": 1, "deletions": 0, "change_type": "M", "old_path": None}
+    files = [fc("1", "addOns/a/A.java"), fc("1", "addOns/b/B.java"), fc("1", "addOns/a/C.java"),     # two add-ons, a counted once
+             fc("2", "addOns/other/x.md"), fc("2", "build.gradle")]                                  # not inside an add-on: left out
+    assert build_commit_addons(mods, addons, commits, files) == {"2020": {"1" * 10: ["a", "b"]}}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Milestone, Timeline, loadCommits, loadContributorAliases, loadHistoryIndex, loadMilestones, loadTimeline, HistoryIndex, historyLink, shaOf } from "../lib/data";
+import { AddOn, CommitAddons, Milestone, Timeline, loadAddons, loadCommitAddons, loadModuleTimeline, loadCommits, loadContributorAliases, loadHistoryIndex, loadMilestones, loadTimeline, HistoryIndex, historyLink, shaOf } from "../lib/data";
 import { EraBars, Heatmap, HeatmapLegend } from "../components/activity";
 import { Loading, ErrorBox } from "../components/ui";
 import { idPath } from "../lib/routes";
@@ -17,22 +17,32 @@ export default function History() {
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [timeline, setTimeline] = useState<Timeline>({});
   const [day, setDay] = useState("");
+  const [addons, setAddons] = useState<AddOn[]>([]);
+  const [touched, setTouched] = useState<CommitAddons>({});
+  const [moduleMonths, setModuleMonths] = useState<Record<string, Record<string, number[]>>>({});
   const [error, setError] = useState("");
 
   const years = (r: string) => Object.keys(index?.[r] ?? {}).sort().reverse();
   const repo = params.get("repo") || (index ? ("zap-extensions" in index ? "zap-extensions" : Object.keys(index)[0] ?? "") : "");
+  const addon = repo === "zap-extensions" ? params.get("addon") ?? "" : "";
   const newest = years(repo)[0] ?? "";
   const from = params.get("from") || (newest ? `${newest}-01` : "");
   const to = params.get("to") || (newest ? `${newest}-12` : "");
   const setRange = (f: string, t: string, r = repo) => {
     const next = new URLSearchParams({ repo: r, from: f, to: t });
-    if (r === repo) for (const a of authors) next.append("author", a);
+    if (r === repo) { for (const a of authors) next.append("author", a); if (addon) next.set("addon", addon); }
     setParams(next);
   };
   const setAuthors = (list: string[]) => {
     const next = new URLSearchParams({ repo, from, to });
     for (const a of list) next.append("author", a);
+    if (addon) next.set("addon", addon);
     setParams(next);
+  };
+  const setAddon = (id: string) => {          // a filter, so it replaces the history entry
+    const next = new URLSearchParams(params);
+    if (id) next.set("addon", id); else next.delete("addon");
+    setParams(next, { replace: true });
   };
   const [names, setNames] = useState<Map<string, string>>(new Map());
   const authors = params.getAll("author").map(a => names.get(a) ?? a);   // a git name in the URL stands for the person it belongs to
@@ -44,6 +54,7 @@ export default function History() {
 
   useEffect(() => { loadHistoryIndex().then(setIndex).catch(e => setError(e.message)); }, []);
   useEffect(() => { loadTimeline().then(setTimeline).catch(() => {}); }, []);
+  useEffect(() => { loadAddons().then(setAddons).catch(() => {}); loadModuleTimeline().then(setModuleMonths).catch(() => {}); }, []);
   useEffect(() => { loadMilestones().then(setMilestones).catch(() => {}); }, []);
 
   const wanted = rangeYears.join(",");
@@ -57,6 +68,12 @@ export default function History() {
       .finally(() => setLoading(false));
   }, [repo, wanted, from, to]);
 
+  const wantedKey = repo === "zap-extensions" ? wanted : "";
+  useEffect(() => {
+    if (!wantedKey) { setTouched({}); return; }
+    Promise.all(wantedKey.split(",").map(loadCommitAddons)).then(parts => setTouched(Object.assign({}, ...parts)));
+  }, [wantedKey]);
+
   if (error) return <ErrorBox message={error} />;
   if (!index) return <Loading />;
 
@@ -68,11 +85,19 @@ export default function History() {
   for (const m of markers) releaseAt.set(m.commits[0], [...(releaseAt.get(m.commits[0]) ?? []), m]);
   const dayOf = (c: any) => c.committer_date.slice(0, 10);
   const perDay = new Map<string, number>();
-  const byAuthor = authors.length ? commits.filter(c => authors.includes(who(c))) : commits;
+  const addonCounts = new Map<string, number>();
+  for (const c of commits) for (const a of touched[c.sha.slice(0, 10)] ?? []) addonCounts.set(a, (addonCounts.get(a) ?? 0) + 1);
+  const addonChoices = addons.filter(a => addonCounts.has(a.id.replace("addon:", "")) || a.id === `addon:${addon}`)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const inAddon = addon ? commits.filter(c => (touched[c.sha.slice(0, 10)] ?? []).includes(addon)) : commits;
+  const byAuthor = authors.length ? inAddon.filter(c => authors.includes(who(c))) : inAddon;
+  const addonModule = addons.find(a => a.id === `addon:${addon}`)?.module;
+  const barMonths = addon && addonModule && timeline[repo]
+    ? Object.fromEntries(Object.keys(timeline[repo]).map(m => [m, moduleMonths[addonModule]?.[m] ?? [0, 0, 0, 0]])) : timeline[repo];
   for (const c of byAuthor) perDay.set(dayOf(c), (perDay.get(dayOf(c)) ?? 0) + 1);
   const rows = day ? byAuthor.filter(c => dayOf(c) === day) : byAuthor;
   const authorCounts = new Map<string, number>();
-  for (const c of commits) authorCounts.set(who(c), (authorCounts.get(who(c)) ?? 0) + 1);
+  for (const c of inAddon) authorCounts.set(who(c), (authorCounts.get(who(c)) ?? 0) + 1);
   const authorChoices = [...authorCounts].sort((a, b) => b[1] - a[1]).slice(0, 300);
   const limit = all ? rows.length : shown;
   const coreReleases = milestones.filter(m => m.repository === repo && m.kind !== "addon-release").map(m => ({ date: m.date, version: m.version }));
@@ -100,9 +125,17 @@ export default function History() {
             {years(repo).map(y => <option key={y} value={y}>{y} ({index[repo][y].commits ?? 0})</option>)}
           </select>
         </label>
-        <span className="text-slate-600">Showing {label}</span>
+        {repo === "zap-extensions" && (
+          <label>Add-on filter{" "}
+            <select className="border border-slate-300 rounded px-2 py-1 bg-white max-w-[16rem]" value={addon} onChange={e => setAddon(e.target.value)}>
+              <option value="">Full repo content</option>
+              {addonChoices.map(a => { const id = a.id.replace("addon:", ""); return <option key={a.id} value={id}>{a.name} ({addonCounts.get(id) ?? 0})</option>; })}
+            </select>
+          </label>
+        )}
+        <span className="text-slate-600">Showing {label}{addon && addons.length ? `, ${addons.find(a => a.id === `addon:${addon}`)?.name ?? addon}` : ""}</span>
       </div>
-      {timeline[repo] && <EraBars repo={repo} months={timeline[repo]} releases={coreReleases} addonReleases={addonDates} from={from} to={to} onRange={(f, t) => setRange(f, t)} />}
+      {barMonths && <EraBars repo={repo} months={barMonths} releases={coreReleases} addonReleases={addonDates} from={from} to={to} onRange={(f, t) => setRange(f, t)} />}
       <AuthorFilter choices={authorChoices} aliases={names} chosen={authors} onChange={setAuthors} />
       {!loading && commits.length > 0 && (
         <div className="space-y-2">

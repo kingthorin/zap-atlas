@@ -92,7 +92,7 @@ class RepoDelta:
     extras: dict | None = None
 
 
-GENERATED_DIRS = ("commits", "files", "symbols", "relationships", "incoming", "shards", "author_modules")
+GENERATED_DIRS = ("commits", "files", "symbols", "relationships", "incoming", "shards", "author_modules", "commit_modules")
 
 
 def _previous_chunks(output_dir: Path) -> set[str]:
@@ -243,7 +243,7 @@ class AtlasGenerator:
         if aliases["people"]:
             (output_dir / ALIASES).write_text(jsonfmt.dumps(aliases, ensure_ascii=False), encoding="utf-8")
             names.append(ALIASES)
-        names += write_activity(output_dir, self.rows[CHUNK_MODULES], self.rows[CHUNK_COMMITS], self.rows[CHUNK_FILES], self.rows[CHUNK_SYMBOLS], self.rows[CHUNK_DOCS])
+        names += write_activity(output_dir, self.rows[CHUNK_MODULES], self.rows[CHUNK_COMMITS], self.rows[CHUNK_FILES], self.rows[CHUNK_SYMBOLS], self.rows[CHUNK_DOCS], self.rows[CHUNK_ADDONS])
         names.append(write_code_docs(output_dir, self.rows[CHUNK_MODULES], self.rows[CHUNK_COMMITS], self.rows[CHUNK_FILES]))
         names += write_lineage(output_dir, self.rows[CHUNK_COMMITS], self.rows[CHUNK_FILES])
         return names

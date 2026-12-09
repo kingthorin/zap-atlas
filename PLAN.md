@@ -124,9 +124,9 @@ Links into History: release cards (the window's commits, and each top contributo
 - **Hot-file churn board**: files ranked by commits in the selected window, each linking to its Lineage page.
 - **"On this day"**: past commits and releases from the same calendar date.
 
-### Future ideas: History filters
+### History: filter by add-on (done)
 
-- **Filter by add-on** (zap-extensions): commits carry no module, so add a generator step that writes a small commit-to-module index (like `module_activity.json`), then add an add-on dropdown to History that filters the table, the calendar and the bars. A commit touching several add-ons counts under each. Measure the file size first.
+An Add-on filter on History (zap-extensions only) limits the table, the calendar and the bars to commits that touched one add-on, and sits in the URL as `addon=<id>` (it replaces the history entry). The generator writes `commit_modules/<year>.json` (short commit id to the add-ons it touched, on current paths; 0.35 MB in all, 44 KB at most per year). A commit touching several add-ons counts under each. The bars use `timeline_modules.json` for the add-on's module. Commits that touch no add-on (core build files, for example) appear only under "Full repo content".
 
 ### Ideas from CodeFlow (not started)
 

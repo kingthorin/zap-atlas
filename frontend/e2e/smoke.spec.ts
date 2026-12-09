@@ -174,6 +174,20 @@ test("history author filter limits the commit list", async ({ page }) => {
   for (const t of await rows.locator("td:nth-child(3)").allTextContents()) expect(t).toBe("thc202");
 });
 
+test("history add-on filter limits the commit list and is kept in the URL", async ({ page }) => {
+  await page.goto("history?repo=zap-extensions&from=2024-01&to=2024-12");
+  const rows = page.locator("tbody tr");
+  await expect(rows.first()).toBeVisible();
+  const all = await rows.count();
+  await page.getByLabel("Add-on filter").selectOption("pscanrules");
+  await expect(page).toHaveURL(/addon=pscanrules/);
+  await expect(page.getByText(/Showing \d+ of \d+ commits/)).toBeVisible();
+  expect(await rows.count()).toBeLessThanOrEqual(all);
+  await page.goto("history?repo=zap-extensions&from=2024-01&to=2024-12&addon=pscanrules");
+  await expect(page.getByLabel("Add-on filter")).toHaveValue("pscanrules");
+  await noError(page);
+});
+
 test("history range brush resizes with the keyboard, the table can show everything, and top and bottom buttons exist", async ({ page }) => {
   await page.goto("history?repo=zap-extensions&from=2024-01&to=2024-12");
   const end = page.getByRole("slider", { name: "Range end" });

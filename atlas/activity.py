@@ -13,6 +13,9 @@ keeps the history of files that were moved into it.
   for the timeline's focus selector (directories to depth 4 with at least 50 commits).
 * author_modules/<year>.json: "YYYY-MM" -> [[author, module id, commits], ...], on current paths, for the graph's sweep
   through time. Authors are the published names; names that are redacted email addresses are left out.
+* commit_modules/<year>.json: first 10 characters of a commit's id -> the add-ons (ids without the "addon:" prefix) it touched,
+  on current paths, for zap-extensions only. A commit touching several add-ons is listed under each; commits touching none are left out.
+  History uses it for its add-on filter.
 * timeline_modules.json: module id -> "YYYY-MM" -> [commits, distinct authors, lines added, lines deleted], the same shape
   as timeline.json but for one module, for the timeline's focus selector.
 """
@@ -29,6 +32,8 @@ FILE_ACTIVITY = "file_activity.json"
 MODULE_TIMELINE = "timeline_modules.json"
 SECTION_TIMELINE = "timeline_sections.json"
 AUTHOR_DIR = "author_modules"
+COMMIT_DIR = "commit_modules"
+ADDON_REPO = "zap-extensions"
 SECTION_DEPTH, SECTION_MIN_COMMITS = 4, 50    # directories up to this depth with at least this many commits
 
 
@@ -132,6 +137,22 @@ def build_author_modules(modules: list[dict], commits: list[dict], file_changes:
     return out
 
 
+def build_commit_addons(modules: list[dict], addons: list[dict], commits: list[dict], file_changes: list[dict]) -> dict[str, dict[str, list[str]]]:
+    """year -> short commit id -> sorted add-on ids that the commit touched (zap-extensions only)."""
+    path_of = {m["id"]: m["path"] for m in modules if m["repository"] == ADDON_REPO}
+    paths = {path_of[a["module"]]: a["id"].removeprefix("addon:") for a in addons if a.get("module") in path_of}
+    year_of = {c["id"]: c["committer_date"][:4] for c in commits}
+    touched: dict[str, set[str]] = defaultdict(set)
+    for repo, path, commit, _day, _added, _deleted in credited_changes(commits, file_changes):
+        addon = _module_of(paths, path) if repo == ADDON_REPO else None
+        if addon:
+            touched[commit].add(addon)
+    out: dict[str, dict[str, list[str]]] = {}
+    for commit, names in touched.items():
+        out.setdefault(year_of[commit], {})[commit.rsplit(":", 1)[-1][:10]] = sorted(names)
+    return {y: dict(sorted(v.items())) for y, v in sorted(out.items())}
+
+
 def _add(stats: dict, key, day: str, lines: int, commit: str, touched: dict) -> None:
     s = stats.setdefault(key, {"first": day, "last": day, "commits": 0, "lines": 0})
     s["first"], s["last"] = min(s["first"], day), max(s["last"], day)
@@ -165,7 +186,7 @@ def build_activity(modules: list[dict], commits: list[dict], file_changes: list[
 
 
 def write_activity(output_dir: Path, modules: list[dict], commits: list[dict], file_changes: list[dict], symbols: list[dict] | None = None,
-                   docs: list[dict] | None = None) -> list[str]:
+                   docs: list[dict] | None = None, addons: list[dict] | None = None) -> list[str]:
     current: dict[str, set[str]] = defaultdict(set)
     for s in symbols or []:
         current[s["repository"]].add(s["file"].split(":", 3)[3])
@@ -182,6 +203,10 @@ def write_activity(output_dir: Path, modules: list[dict], commits: list[dict], f
     for year, months in years.items():
         (output_dir / AUTHOR_DIR / f"{year}.json").write_text(json.dumps(months, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
         names.append(f"{AUTHOR_DIR}/{year}.json")
+    (output_dir / COMMIT_DIR).mkdir(exist_ok=True)
+    for year, rows in build_commit_addons(modules, addons or [], commits, file_changes).items():
+        (output_dir / COMMIT_DIR / f"{year}.json").write_text(json.dumps(rows, separators=(",", ":")), encoding="utf-8")
+        names.append(f"{COMMIT_DIR}/{year}.json")
     return [ACTIVITY, FILE_ACTIVITY, MODULE_TIMELINE, SECTION_TIMELINE, *names]
 
 
@@ -189,4 +214,4 @@ def rebuild_from_shards(dataset: Path) -> list[str]:
     """Recompute both files from the commit, file and symbol shards of an existing dataset."""
     def rows(pattern: str) -> list[dict]:
         return [json.loads(l) for p in sorted(dataset.glob(pattern)) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
-    return write_activity(dataset, rows("modules.jsonl"), rows("commits/*/*.jsonl"), rows("files/*/*.jsonl"), rows("symbols/*/*.jsonl"), rows("docs.jsonl"))
+    return write_activity(dataset, rows("modules.jsonl"), rows("commits/*/*.jsonl"), rows("files/*/*.jsonl"), rows("symbols/*/*.jsonl"), rows("docs.jsonl"), rows("addons.jsonl"))

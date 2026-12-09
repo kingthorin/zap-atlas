@@ -277,6 +277,14 @@ export function loadAuthorModules(year: number): Promise<AuthorMonths> {
   return authorCache.get(String(year))!;
 }
 
+/** Short commit id (10 characters) -> the add-ons it touched, for one zap-extensions year. A commit touching several is listed under each. */
+export type CommitAddons = Record<string, string[]>;
+const commitAddonCache = new Map<string, Promise<CommitAddons>>();
+export function loadCommitAddons(year: string): Promise<CommitAddons> {
+  if (!commitAddonCache.has(year)) commitAddonCache.set(year, fetchText(`${DATA_DIR}/commit_modules/${year}.json`).then(t => JSON.parse(t)).catch(() => ({})));
+  return commitAddonCache.get(year)!;
+}
+
 /** Repository -> path -> [first day, last day, commits, lines changed] for files that currently declare symbols. */
 export type FileActivity = Record<string, Record<string, [string, string, number, number]>>;
 let fileActivityCache: Promise<FileActivity> | null = null;
