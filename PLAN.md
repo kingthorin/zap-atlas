@@ -107,6 +107,7 @@ Ideas from a Gemini list (written from the project description; it could not ope
 
 **Tools**
 - **Search prefixes** (done): `t:` types, `a:` add-ons, `c:` commits, `h:` help pages, `m:` modules, `s:` stories, `r:` releases; Cmd or Ctrl + K goes to the search box. A pop-up palette opens over the current page, with results as you type, arrow keys, Enter, Ctrl or Cmd + Enter for the full results page, and Escape.
+- **Search: "See all results" row** (not started, optional): a visible last row in the pop-up that opens the Search page for the typed text. Ctrl or Cmd + Enter does this today, but nothing on screen says so.
 - **Copy for GitHub** (done): a button on the symbol, commit and add-on pages that copies a Markdown block with a link pinned to the analysed commit.
 - **Export as video** (done as WebM only): a Record WebM button on the sweep plays from the chosen month to the end and saves a clip of the graph area. The tab must stay visible and the window must not be resized (it stops if it is, and the width toggle is disabled meanwhile). Real time only. MP4 and animated WebP were left out (MP4 works only in some browsers; WebP needs an encoder library and frame-by-frame rendering).
 - **SQL console:** DuckDB-Wasm over the shards, loaded only when opened. Heavy download and the shards are large; low priority.
@@ -121,8 +122,9 @@ Links into History: release cards (the window's commits, and each top contributo
 
 - **Rename and move ticker**: a feed of notable renames and moves from lineage ("X moved from A to B in 2019").
 - **Time scrubber**: one slider drives the module list, the activity ranking and the Graph to show the state at that date.
-- **Hot-file churn board**: files ranked by commits in the selected window, each linking to its Lineage page.
+- **Hot-file churn board** (done): a "Most changed files" list on History (the 15 files with the most commits in the range, narrowed by the add-on filter, each linking to its Lineage page). Data is `file_churn/<repo>/<year>.json` (current path to month to commits; 5.7 MB in all, at most 1 MB a year, loaded only for the years in view; translations and binaries left out, renamed files counted under their current name). The author and bots filters do not apply, because the index has no per-commit split; the list says so.
 - **"On this day"**: past commits and releases from the same calendar date.
+- **Era bands**: shaded periods behind the History and Timeline bars (such as the Ant-to-Gradle move, described in `stories/ant-to-gradle.json`). No data behind them yet: each band needs start and end dates with a source, kept as curated data like the stories.
 
 ### History: filter by add-on (done)
 

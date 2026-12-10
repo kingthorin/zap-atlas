@@ -52,7 +52,7 @@ def test_rebuild_from_shards(tmp_path):
                        ("symbols", [{"repository": "r", "file": "file:r:sha:addOns/a/A.java"}])):
         (tmp_path / kind / "r").mkdir(parents=True)
         (tmp_path / kind / "r" / "2020.jsonl").write_text(json.dumps(rows[0]) + "\n")
-    assert rebuild_from_shards(tmp_path) == ["module_activity.json", "file_activity.json", "timeline_modules.json", "timeline_sections.json"]
+    assert rebuild_from_shards(tmp_path) == ["module_activity.json", "file_activity.json", "timeline_modules.json", "timeline_sections.json", "file_churn/r/2020.json"]
     assert json.loads((tmp_path / "module_activity.json").read_text())["module:r:addOns/a"]["lines"] == 5
     assert json.loads((tmp_path / "file_activity.json").read_text())["r"]["addOns/a/A.java"] == ["2020-01-05", "2020-01-05", 1, 5]
 
@@ -98,3 +98,14 @@ def test_commit_addons_lists_each_addon_a_commit_touched_by_year():
     files = [fc("1", "addOns/a/A.java"), fc("1", "addOns/b/B.java"), fc("1", "addOns/a/C.java"),     # two add-ons, a counted once
              fc("2", "addOns/other/x.md"), fc("2", "build.gradle")]                                  # not inside an add-on: left out
     assert build_commit_addons(mods, addons, commits, files) == {"2020": {"1" * 10: ["a", "b"]}}
+
+
+def test_file_churn_counts_commits_per_current_path_and_month():
+    from atlas.activity import build_file_churn
+    files = [_fc("1", "a/A.java"), _fc("1", "a/A.java"),                                  # one commit, listed twice: counts once
+             _fc("2", "a/A.java"), _fc("2", "a/Messages_de.properties"), _fc("2", "a/i.png"),   # translation and binary: left out
+             _fc("3", "a/New.java", kind="R", old="a/A.java")]                            # the rename: older changes belong to the new name
+    out = build_file_churn(COMMITS, files)
+    assert out["r"]["2023"] == {"a/New.java": {"03": 1}}
+    assert out["r"]["2020"] == {"a/New.java": {"01": 1}} and out["r"]["2022"] == {"a/New.java": {"06": 1}}
+    assert "a/Messages_de.properties" not in str(out)

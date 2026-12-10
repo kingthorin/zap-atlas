@@ -226,6 +226,20 @@ test("history includes bots by default and the Include bots box leaves them out"
   await noError(page);
 });
 
+test("history lists the most changed files for the range and the add-on, linking to Lineage", async ({ page }) => {
+  await page.goto("history?repo=zap-extensions&from=2024-01&to=2024-12&addon=pscanrules");
+  const summary = page.getByText(/^Most changed files in 2024-01 to 2024-12/);
+  await expect(summary).toBeVisible();
+  await summary.click();
+  const rows = page.getByRole("list", { name: "Most changed files" }).getByRole("listitem");
+  await expect(rows.first()).toBeVisible();
+  expect(await rows.count()).toBeLessThanOrEqual(15);
+  for (const p of await rows.locator("span[title]").evaluateAll(els => els.map(e => e.getAttribute("title")))) expect(p).toMatch(/^addOns\/pscanrules\//);
+  await rows.first().getByRole("link", { name: /^Lineage of / }).click();
+  await expect(page).toHaveURL(/\/lineage\?repo=zap-extensions&path=addOns\/pscanrules\//);
+  await noError(page);
+});
+
 test("history add-on filter limits the commit list and is kept in the URL", async ({ page }) => {
   await page.goto("history?repo=zap-extensions&from=2024-01&to=2024-12");
   const rows = page.locator("tbody tr");

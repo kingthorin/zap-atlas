@@ -16,6 +16,8 @@ keeps the history of files that were moved into it.
 * commit_modules/<year>.json: first 10 characters of a commit's id -> the add-ons (ids without the "addon:" prefix) it touched,
   on current paths, for zap-extensions only. A commit touching several add-ons is listed under each; commits touching none are left out.
   History uses it for its add-on filter.
+* file_churn/<repository>/<year>.json: current path -> month ("01" to "12") -> commits that changed the file, for the History
+  page's most-changed-files list. A commit counts once per file. Translations and binaries are left out (the lineage rule).
 * timeline_modules.json: module id -> "YYYY-MM" -> [commits, distinct authors, lines added, lines deleted], the same shape
   as timeline.json but for one module, for the timeline's focus selector.
 """
@@ -33,6 +35,7 @@ MODULE_TIMELINE = "timeline_modules.json"
 SECTION_TIMELINE = "timeline_sections.json"
 AUTHOR_DIR = "author_modules"
 COMMIT_DIR = "commit_modules"
+CHURN_DIR = "file_churn"
 ADDON_REPO = "zap-extensions"
 SECTION_DEPTH, SECTION_MIN_COMMITS = 4, 50    # directories up to this depth with at least this many commits
 
@@ -153,6 +156,20 @@ def build_commit_addons(modules: list[dict], addons: list[dict], commits: list[d
     return {y: dict(sorted(v.items())) for y, v in sorted(out.items())}
 
 
+def build_file_churn(commits: list[dict], file_changes: list[dict]) -> dict[str, dict[str, dict[str, dict[str, int]]]]:
+    """repository -> year -> current path -> month -> commits that changed the file."""
+    from atlas.lineage import _SKIP
+    seen: set[tuple[str, str, str]] = set()
+    out: dict[str, dict[str, dict[str, dict[str, int]]]] = {}
+    for repo, path, commit, day, _added, _deleted in credited_changes(commits, file_changes):
+        if _SKIP.search(path) or (repo, path, commit) in seen:
+            continue
+        seen.add((repo, path, commit))
+        months = out.setdefault(repo, {}).setdefault(day[:4], {}).setdefault(path, {})
+        months[day[5:7]] = months.get(day[5:7], 0) + 1
+    return out
+
+
 def _add(stats: dict, key, day: str, lines: int, commit: str, touched: dict) -> None:
     s = stats.setdefault(key, {"first": day, "last": day, "commits": 0, "lines": 0})
     s["first"], s["last"] = min(s["first"], day), max(s["last"], day)
@@ -207,6 +224,11 @@ def write_activity(output_dir: Path, modules: list[dict], commits: list[dict], f
     for year, rows in build_commit_addons(modules, addons or [], commits, file_changes).items():
         (output_dir / COMMIT_DIR / f"{year}.json").write_text(json.dumps(rows, separators=(",", ":")), encoding="utf-8")
         names.append(f"{COMMIT_DIR}/{year}.json")
+    for repo, years in build_file_churn(commits, file_changes).items():
+        (output_dir / CHURN_DIR / repo).mkdir(parents=True, exist_ok=True)
+        for year, rows in years.items():
+            (output_dir / CHURN_DIR / repo / f"{year}.json").write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+            names.append(f"{CHURN_DIR}/{repo}/{year}.json")
     return [ACTIVITY, FILE_ACTIVITY, MODULE_TIMELINE, SECTION_TIMELINE, *names]
 
 

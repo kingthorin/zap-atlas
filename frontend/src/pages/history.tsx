@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { AddOn, CommitAddons, Milestone, Timeline, loadAddons, loadCommitAddons, loadModuleGraph, loadModuleTimeline, loadCommits, loadContributorAliases, loadHistoryIndex, loadMilestones, loadTimeline, HistoryIndex, historyLink, shaOf } from "../lib/data";
+import { AddOn, CommitAddons, Milestone, Timeline, loadAddons, loadCommitAddons, loadFileChurn, loadModuleGraph, loadModuleTimeline, loadCommits, loadContributorAliases, loadHistoryIndex, loadMilestones, loadTimeline, HistoryIndex, historyLink, shaOf } from "../lib/data";
 import { isBot } from "../components/sweep";
 import { EraBars, Heatmap, HeatmapLegend } from "../components/activity";
 import { Loading, ErrorBox } from "../components/ui";
-import { idPath } from "../lib/routes";
+import { idPath, qv } from "../lib/routes";
 
 const PAGE = 100;
 
@@ -19,6 +19,7 @@ export default function History() {
   const [timeline, setTimeline] = useState<Timeline>({});
   const [day, setDay] = useState("");
   const [addons, setAddons] = useState<AddOn[]>([]);
+  const [churn, setChurn] = useState<Record<string, Record<string, Record<string, number>>>>({});    // year -> path -> month -> commits
   const [graphRepos, setGraphRepos] = useState<Set<string>>(new Set());
   const [touched, setTouched] = useState<CommitAddons>({});
   const [moduleMonths, setModuleMonths] = useState<Record<string, Record<string, number[]>>>({});
@@ -83,6 +84,23 @@ export default function History() {
     if (!wantedKey) { setTouched({}); return; }
     Promise.all(wantedKey.split(",").map(loadCommitAddons)).then(parts => setTouched(Object.assign({}, ...parts)));
   }, [wantedKey]);
+
+  useEffect(() => {
+    if (!repo || !wanted) { setChurn({}); return; }
+    let live = true;
+    Promise.all(wanted.split(",").map(y => loadFileChurn(repo, y).then(c => [y, c] as const)))
+      .then(parts => live && setChurn(Object.fromEntries(parts)));
+    return () => { live = false; };
+  }, [repo, wanted]);
+  const addonPrefix = (() => { const m = addons.find(a => a.id === `addon:${addon}`)?.module; return m ? `${m.split(":").slice(2).join(":")}/` : ""; })();
+  const hotFiles = useMemo(() => {
+    const total = new Map<string, number>();
+    for (const [y, paths] of Object.entries(churn)) for (const [path, months] of Object.entries(paths)) {
+      if (addonPrefix && !path.startsWith(addonPrefix)) continue;
+      for (const [m, n] of Object.entries(months)) if (`${y}-${m}` >= from && `${y}-${m}` <= to) total.set(path, (total.get(path) ?? 0) + n);
+    }
+    return [...total].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 15);
+  }, [churn, addonPrefix, from, to]);
 
   if (error) return <ErrorBox message={error} />;
   if (!index) return <Loading />;
@@ -160,6 +178,21 @@ export default function History() {
           <Heatmap counts={perDay} day={day} onPick={setDay} from={`${from}-01`} to={lastDay(to)} />
           <HeatmapLegend />
         </div>
+      )}
+      {hotFiles.length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-slate-700">Most changed files in {label}{addon ? `, ${addons.find(a => a.id === `addon:${addon}`)?.name ?? addon}` : ""}</summary>
+          <ol className="mt-2 max-w-4xl text-xs divide-y divide-slate-100" aria-label="Most changed files">
+            {hotFiles.map(([path, n]) => (
+              <li key={path} className="py-0.5 flex gap-3 items-baseline">
+                <span className="flex-1 min-w-0 font-mono break-all" title={path}>{path.split("/").pop()} <span className="text-slate-500">{path.split("/").slice(0, -1).join("/")}</span></span>
+                <span className="tabular-nums">{n.toLocaleString()} commits</span>
+                <Link className="text-indigo-600 hover:underline" aria-label={`Lineage of ${path}`} to={`/lineage?repo=${repo}&path=${qv(path)}`}>Lineage</Link>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-1 text-xs text-slate-500">Counts every commit in the range, translations and binaries left out. The author and bots filters do not apply, and a file that was renamed counts under its current name.</p>
+        </details>
       )}
       {day && <p className="text-sm text-slate-600">Showing {rows.length} commits on {day}. <button className="text-indigo-600 hover:underline" onClick={() => setDay("")}>Show the whole range</button></p>}
       {(markers.length > 0 || addonReleases > 0) && (

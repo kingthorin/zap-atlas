@@ -285,6 +285,15 @@ export function loadCommitAddons(year: string): Promise<CommitAddons> {
   return commitAddonCache.get(year)!;
 }
 
+/** Current path -> "MM" -> commits that changed the file that month, for one repository and year. Translations and binaries are left out. */
+export type FileChurn = Record<string, Record<string, number>>;
+const churnCache = new Map<string, Promise<FileChurn>>();
+export function loadFileChurn(repo: string, year: string): Promise<FileChurn> {
+  const key = `${repo}/${year}`;
+  if (!churnCache.has(key)) churnCache.set(key, fetchText(`${DATA_DIR}/file_churn/${repo}/${year}.json`).then(t => JSON.parse(t)).catch(() => ({})));
+  return churnCache.get(key)!;
+}
+
 /** Repository -> path -> [first day, last day, commits, lines changed] for files that currently declare symbols. */
 export type FileActivity = Record<string, Record<string, [string, string, number, number]>>;
 let fileActivityCache: Promise<FileActivity> | null = null;
