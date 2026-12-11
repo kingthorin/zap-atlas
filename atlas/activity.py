@@ -36,6 +36,7 @@ SECTION_TIMELINE = "timeline_sections.json"
 AUTHOR_DIR = "author_modules"
 COMMIT_DIR = "commit_modules"
 CHURN_DIR = "file_churn"
+RENAME_DIR = "renames"
 ADDON_REPO = "zap-extensions"
 SECTION_DEPTH, SECTION_MIN_COMMITS = 4, 50    # directories up to this depth with at least this many commits
 
@@ -170,6 +171,27 @@ def build_file_churn(commits: list[dict], file_changes: list[dict]) -> dict[str,
     return out
 
 
+def build_renames(commits: list[dict], file_changes: list[dict]) -> dict[str, dict[str, list[list[str]]]]:
+    """repository -> year -> [day, old path, new path, short sha] for every rename or move, oldest first."""
+    from atlas.lineage import _SKIP
+    date_of = {c["id"]: c["committer_date"] for c in commits}
+    seen: set[tuple[str, str, str]] = set()
+    out: dict[str, dict[str, list[list[str]]]] = {}
+    for fc in file_changes:
+        old, path, commit = fc.get("old_path"), fc.get("path"), fc.get("commit")
+        if fc.get("change_type") != "R" or not old or not path or old == path or commit not in date_of:
+            continue
+        if _SKIP.search(path) or (fc["repository"], old, commit) in seen:
+            continue
+        seen.add((fc["repository"], old, commit))
+        day = date_of[commit][:10]
+        out.setdefault(fc["repository"], {}).setdefault(day[:4], []).append([day, old, path, commit.rsplit(":", 1)[-1][:10]])
+    for years in out.values():
+        for rows in years.values():
+            rows.sort()
+    return out
+
+
 def _add(stats: dict, key, day: str, lines: int, commit: str, touched: dict) -> None:
     s = stats.setdefault(key, {"first": day, "last": day, "commits": 0, "lines": 0})
     s["first"], s["last"] = min(s["first"], day), max(s["last"], day)
@@ -229,6 +251,11 @@ def write_activity(output_dir: Path, modules: list[dict], commits: list[dict], f
         for year, rows in years.items():
             (output_dir / CHURN_DIR / repo / f"{year}.json").write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
             names.append(f"{CHURN_DIR}/{repo}/{year}.json")
+    for repo, years in build_renames(commits, file_changes).items():
+        (output_dir / RENAME_DIR / repo).mkdir(parents=True, exist_ok=True)
+        for year, rows in years.items():
+            (output_dir / RENAME_DIR / repo / f"{year}.json").write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+            names.append(f"{RENAME_DIR}/{repo}/{year}.json")
     return [ACTIVITY, FILE_ACTIVITY, MODULE_TIMELINE, SECTION_TIMELINE, *names]
 
 

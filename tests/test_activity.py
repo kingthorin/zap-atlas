@@ -100,6 +100,14 @@ def test_commit_addons_lists_each_addon_a_commit_touched_by_year():
     assert build_commit_addons(mods, addons, commits, files) == {"2020": {"1" * 10: ["a", "b"]}}
 
 
+def test_renames_list_each_move_once_with_old_and_new_path():
+    from atlas.activity import build_renames
+    files = [_fc("3", "b/New.java", kind="R", old="a/A.java"), _fc("3", "b/New.java", kind="R", old="a/A.java"),   # listed twice: once
+             _fc("3", "b/Messages_de.properties", kind="R", old="a/Messages_de.properties"),                       # translation: left out
+             _fc("2", "a/A.java"), _fc("4", "b/Same.java", kind="R", old="b/Same.java")]                            # not a move
+    assert build_renames(COMMITS, files) == {"r": {"2023": [["2023-03-03", "a/A.java", "b/New.java", "3"]]}}
+
+
 def test_file_churn_counts_commits_per_current_path_and_month():
     from atlas.activity import build_file_churn
     files = [_fc("1", "a/A.java"), _fc("1", "a/A.java"),                                  # one commit, listed twice: counts once

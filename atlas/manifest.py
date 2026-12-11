@@ -92,7 +92,7 @@ class RepoDelta:
     extras: dict | None = None
 
 
-GENERATED_DIRS = ("commits", "files", "symbols", "relationships", "incoming", "shards", "author_modules", "commit_modules", "file_churn")
+GENERATED_DIRS = ("commits", "files", "symbols", "relationships", "incoming", "shards", "author_modules", "commit_modules", "file_churn", "renames")
 
 
 def _previous_chunks(output_dir: Path) -> set[str]:

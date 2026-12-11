@@ -96,7 +96,7 @@ test("releases, repositories and commits link into History", async ({ page }) =>
   await page.locator("a[href*='timeline?hide=']").first().click();
   await expect(page).toHaveURL(/\/timeline\?hide=.+/);
   await page.goto("history");
-  await page.locator("a[href*='/commit/']").first().click();
+  await page.locator("td a[href*='/commit/']").first().click();
   await page.getByRole("link", { name: "their commits that year" }).click();
   await expect(page).toHaveURL(/\/history\?repo=.*&author=/);
   await noError(page);
@@ -240,6 +240,19 @@ test("history lists the most changed files for the range and the add-on, linking
   await noError(page);
 });
 
+test("history lists moves and renames for the range, grouping files moved together", async ({ page }) => {
+  await page.goto("history?repo=zaproxy&from=2019-01&to=2019-12");
+  const summary = page.getByText(/^Moves and renames in 2019-01 to 2019-12/);
+  await expect(summary).toBeVisible();
+  await summary.click();
+  const rows = page.getByRole("list", { name: "Moves and renames" }).getByRole("listitem");
+  await expect(rows.first()).toBeVisible();
+  await expect(rows.filter({ hasText: /\d+ files moved from/ }).first()).toBeVisible();
+  await rows.first().getByRole("link", { name: /^Lineage of / }).click();
+  await expect(page).toHaveURL(/\/lineage\?repo=zaproxy&path=/);
+  await noError(page);
+});
+
 test("history add-on filter limits the commit list and is kept in the URL", async ({ page }) => {
   await page.goto("history?repo=zap-extensions&from=2024-01&to=2024-12");
   const rows = page.locator("tbody tr");
@@ -277,7 +290,7 @@ test("every repository's symbol data loads", async ({ page }) => {
 
 test("history shows commits and a commit page opens", async ({ page }) => {
   await page.goto("history");
-  await page.locator("a[href*='/commit/']").first().click();
+  await page.locator("td a[href*='/commit/']").first().click();
   await expect(page.getByText("Changed files")).toBeVisible();
   await noError(page);
 });
@@ -358,7 +371,7 @@ test("Copy for GitHub puts a Markdown summary on the clipboard", async ({ page, 
   expect(text).toMatch(/^\*\*Active scanner rules\*\* \(`ascanrules`\)/);
   expect(text).toMatch(/- Source: \[addOns\/ascanrules\]\(https:\/\/github\.com\/zaproxy\/zap-extensions\/tree\/[0-9a-f]{40}\/addOns\/ascanrules\)/);
   await page.goto("history");
-  await page.locator("a[href*='/commit/']").first().click();
+  await page.locator("td a[href*='/commit/']").first().click();
   await page.getByRole("button", { name: "Copy for GitHub" }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/- Commit: \[`[0-9a-f]{40}`\]\(https:\/\/github\.com\//);
 });
@@ -474,7 +487,7 @@ test("theme choice persists across reloads", async ({ page }) => {
 test("header stays pinned to the top while scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 600 });
   await page.goto("history");
-  await page.waitForSelector("a[href*='/commit/']");
+  await page.waitForSelector("td a[href*='/commit/']");
   await page.evaluate(() => window.scrollTo(0, 2000));
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
   expect(await page.evaluate(() => Math.round(document.querySelector("header")!.getBoundingClientRect().top))).toBe(0);

@@ -120,7 +120,7 @@ Links into History: release cards (the window's commits, and each top contributo
 
 ### Future ideas for History (not started)
 
-- **Rename and move ticker**: a feed of notable renames and moves from lineage ("X moved from A to B in 2019").
+- **Rename and move ticker** (done): a "Moves and renames" list on History for the repo, range, and add-on filter, newest first, each row linking to Lineage and the commit. Files moved together in one commit between the same two folders are grouped ("12 files moved from A to B"). Data is `renames/<repo>/<year>.json` (`[day, old path, new path, short commit]`; 1.7 MB in all, 488 KB at most a year, so nothing is trimmed; translations and binaries left out). The author and bots filters do not apply.
 - **Time scrubber**: one slider drives the module list, the activity ranking and the Graph to show the state at that date.
 - **Hot-file churn board** (done): a "Most changed files" list on History (the 15 files with the most commits in the range, narrowed by the add-on filter, each linking to its Lineage page). Data is `file_churn/<repo>/<year>.json` (current path to month to commits; 5.7 MB in all, at most 1 MB a year, loaded only for the years in view; translations and binaries left out, renamed files counted under their current name). The author and bots filters do not apply, because the index has no per-commit split; the list says so.
 - **"On this day"**: past commits and releases from the same calendar date.

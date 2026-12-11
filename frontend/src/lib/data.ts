@@ -294,6 +294,15 @@ export function loadFileChurn(repo: string, year: string): Promise<FileChurn> {
   return churnCache.get(key)!;
 }
 
+/** One year of renames and moves: [day, old path, new path, short commit id]. */
+export type RenameRow = [string, string, string, string];
+const renameCache = new Map<string, Promise<RenameRow[]>>();
+export function loadRenames(repo: string, year: string): Promise<RenameRow[]> {
+  const key = `${repo}/${year}`;
+  if (!renameCache.has(key)) renameCache.set(key, fetchText(`${DATA_DIR}/renames/${repo}/${year}.json`).then(t => JSON.parse(t)).catch(() => []));
+  return renameCache.get(key)!;
+}
+
 /** Repository -> path -> [first day, last day, commits, lines changed] for files that currently declare symbols. */
 export type FileActivity = Record<string, Record<string, [string, string, number, number]>>;
 let fileActivityCache: Promise<FileActivity> | null = null;

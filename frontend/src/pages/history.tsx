@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { AddOn, CommitAddons, Milestone, Timeline, loadAddons, loadCommitAddons, loadFileChurn, loadModuleGraph, loadModuleTimeline, loadCommits, loadContributorAliases, loadHistoryIndex, loadMilestones, loadTimeline, HistoryIndex, historyLink, shaOf } from "../lib/data";
+import { AddOn, CommitAddons, Milestone, Timeline, loadAddons, loadCommitAddons, loadFileChurn, loadRenames, RenameRow, loadModuleGraph, loadModuleTimeline, loadCommits, loadContributorAliases, loadHistoryIndex, loadMilestones, loadTimeline, HistoryIndex, historyLink, shaOf } from "../lib/data";
 import { isBot } from "../components/sweep";
 import { EraBars, Heatmap, HeatmapLegend } from "../components/activity";
 import { Loading, ErrorBox } from "../components/ui";
@@ -19,6 +19,8 @@ export default function History() {
   const [timeline, setTimeline] = useState<Timeline>({});
   const [day, setDay] = useState("");
   const [addons, setAddons] = useState<AddOn[]>([]);
+  const [renames, setRenames] = useState<RenameRow[]>([]);
+  const [allMoves, setAllMoves] = useState(false);
   const [churn, setChurn] = useState<Record<string, Record<string, Record<string, number>>>>({});    // year -> path -> month -> commits
   const [graphRepos, setGraphRepos] = useState<Set<string>>(new Set());
   const [touched, setTouched] = useState<CommitAddons>({});
@@ -92,6 +94,12 @@ export default function History() {
       .then(parts => live && setChurn(Object.fromEntries(parts)));
     return () => { live = false; };
   }, [repo, wanted]);
+  useEffect(() => {
+    if (!repo || !wanted) { setRenames([]); return; }
+    let live = true;
+    Promise.all(wanted.split(",").map(y => loadRenames(repo, y))).then(parts => live && setRenames(parts.flat()));
+    return () => { live = false; };
+  }, [repo, wanted]);
   const addonPrefix = (() => { const m = addons.find(a => a.id === `addon:${addon}`)?.module; return m ? `${m.split(":").slice(2).join(":")}/` : ""; })();
   const hotFiles = useMemo(() => {
     const total = new Map<string, number>();
@@ -101,6 +109,18 @@ export default function History() {
     }
     return [...total].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 15);
   }, [churn, addonPrefix, from, to]);
+
+  const moves = useMemo(() => {
+    const dir = (p: string) => p.split("/").slice(0, -1).join("/");
+    const groups = new Map<string, RenameRow[]>();
+    for (const r of renames) {
+      if (r[0].slice(0, 7) < from || r[0].slice(0, 7) > to) continue;
+      if (addonPrefix && !r[1].startsWith(addonPrefix) && !r[2].startsWith(addonPrefix)) continue;
+      const k = `${r[0]}\n${dir(r[1])}\n${dir(r[2])}\n${r[3]}`;
+      groups.set(k, [...(groups.get(k) ?? []), r]);
+    }
+    return [...groups.values()].sort((a, b) => b[0][0].localeCompare(a[0][0]) || a[0][1].localeCompare(b[0][1]));
+  }, [renames, addonPrefix, from, to]);
 
   if (error) return <ErrorBox message={error} />;
   if (!index) return <Loading />;
@@ -192,6 +212,32 @@ export default function History() {
             ))}
           </ol>
           <p className="mt-1 text-xs text-slate-500">Counts every commit in the range, translations and binaries left out. The author and bots filters do not apply, and a file that was renamed counts under its current name.</p>
+        </details>
+      )}
+      {moves.length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-slate-700">Moves and renames in {label}{addon ? `, ${addons.find(a => a.id === `addon:${addon}`)?.name ?? addon}` : ""} ({moves.length.toLocaleString()})</summary>
+          <ol className="mt-2 max-w-4xl text-xs divide-y divide-slate-100" aria-label="Moves and renames">
+            {(allMoves ? moves : moves.slice(0, 25)).map(g => {
+              const [day, old, now, sha] = g[0];
+              const dir = (p: string) => p.split("/").slice(0, -1).join("/") || "the top level";
+              const base = (p: string) => p.split("/").pop();
+              return (
+                <li key={`${day}${old}${sha}`} className="py-0.5 flex gap-3 items-baseline">
+                  <span className="tabular-nums text-slate-500">{day}</span>
+                  <span className="flex-1 min-w-0 font-mono break-all">
+                    {g.length > 1
+                      ? <>{g.length} files moved from <span title={dir(old)}>{dir(old)}</span> to <span title={dir(now)}>{dir(now)}</span></>
+                      : <>{base(old)} {base(old) === base(now) ? "moved" : "renamed"} from <span title={old}>{base(old) === base(now) ? dir(old) : old}</span> to <span title={now}>{base(old) === base(now) ? dir(now) : now}</span></>}
+                  </span>
+                  <Link className="text-indigo-600 hover:underline" aria-label={`Lineage of ${now}`} to={`/lineage?repo=${repo}&path=${qv(now)}`}>Lineage</Link>
+                  <Link className="text-indigo-600 hover:underline" aria-label={`Commit ${sha}`} to={`/commit/${repo}/${sha}?y=${day.slice(0, 4)}`}>{sha.slice(0, 7)}</Link>
+                </li>
+              );
+            })}
+          </ol>
+          {moves.length > 25 && <button className="mt-1 text-xs text-indigo-600 hover:underline" onClick={() => setAllMoves(!allMoves)}>{allMoves ? "Show only the newest 25" : `Show all ${moves.length.toLocaleString()}`}</button>}
+          <p className="mt-1 text-xs text-slate-500">Files moved together in one commit between the same two folders are grouped. Translations and binaries are left out. The author and bots filters do not apply.</p>
         </details>
       )}
       {day && <p className="text-sm text-slate-600">Showing {rows.length} commits on {day}. <button className="text-indigo-600 hover:underline" onClick={() => setDay("")}>Show the whole range</button></p>}
