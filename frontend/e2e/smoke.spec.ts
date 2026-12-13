@@ -925,6 +925,28 @@ test("module graph: evidence filter, size and colour modes, and the year slider"
   await expect(page.getByText(/\d+ commits · [\d,]+ lines changed · first \d{4}-/)).toBeVisible();
 });
 
+test("graph as-of slider is kept in the URL and clears back to today", async ({ page }) => {
+  await page.goto("graph?asof=2013-01");
+  const slider = page.getByRole("slider", { name: /As of/ });
+  await expect(page.getByText("existing by 2013-01")).toBeVisible();
+  await expect(slider).toHaveAttribute("aria-valuetext", "Modules that existed by 2013-01");
+  await slider.fill("0");
+  await expect(page).toHaveURL(/asof=\d{4}-\d{2}/);
+  const box = (await slider.boundingBox())!;                       // clicking the track moves the thumb, and a drag keeps going
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page).toHaveURL(/asof=\d{4}-\d{2}/);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.9, box.y + box.height / 2, { steps: 10 });
+  await page.mouse.up();
+  const dragged = await slider.inputValue();
+  expect(+dragged).toBeGreaterThan(+(await slider.getAttribute("max"))! / 2);
+  await slider.press("End");
+  await expect(page).not.toHaveURL(/asof=/);
+  await expect(page.getByText("today", { exact: true })).toBeVisible();
+  await noError(page);
+});
+
 test("module graph expands a module into directories and files, and a file opens in Source", async ({ page }) => {
   await page.goto("graph");
   const summary = page.getByText(/\d+ modules.*linked pairs/);

@@ -61,6 +61,8 @@ const LANG_COLOR: Record<string, string> = {
 const LANG_OTHER = "#b6c2cf";
 const LANG_SHARE = 0.2;      // the language filter keeps modules where the language is at least this share of their lines
 const yearOf = (day: string) => +day.slice(0, 4);
+const monthIdx = (m: string) => +m.slice(0, 4) * 12 + +m.slice(5, 7) - 1;
+const monthName = (i: number) => `${Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, "0")}`;
 /** Old to new: slate to ZAP orange, both readable on the light and dark canvases. */
 function ramp(t: number): string {
   const a = [0x6b, 0x7f, 0x94], b = [0xff, 0xa4, 0x00];
@@ -353,6 +355,13 @@ export default function CodeGraphView() {
   const setFind = (v: string) => put({ find: v });
   const year = /^\d{4}$/.test(params.get("year") ?? "") ? +params.get("year")! : null;    // null: every year
   const setYear = (v: number | null) => put({ year: v == null ? "" : String(v) });
+  const asof = /^\d{4}-\d{2}$/.test(params.get("asof") ?? "") ? params.get("asof")! : "";      // "" : today; otherwise fade modules whose first commit is later than this month
+  const setAsof = (v: string) => put({ asof: v });
+  // The slider follows the pointer through its own value; the address and the graph catch up when it pauses, so a drag is not interrupted by a re-render.
+  const [asofDraft, setAsofDraft] = useState<number | null>(null);
+  const asofTimer = useRef(0);
+  useEffect(() => { setAsofDraft(null); }, [asof]);
+  useEffect(() => () => window.clearTimeout(asofTimer.current), []);
   // A window of months from the link (?from=YYYY-MM&to=YYYY-MM), e.g. from the Timeline: modules with no commits in it are faded.
   const monthParam = (k: string) => (/^\d{4}-\d{2}$/.test(params.get(k) ?? "") ? params.get(k)! : "");
   const fromParam = monthParam("from"), toParam = monthParam("to");
@@ -404,6 +413,10 @@ export default function CodeGraphView() {
   const positions = useRef(new Map<string, { x: number; y: number }>());
   const selRef = useRef("");
   selRef.current = sel;
+  const months = useMemo(() => {
+    const all = Object.values(activity).map(a => a.first.slice(0, 7)).sort();
+    return all.length ? { min: all[0], max: Object.values(activity).map(a => a.last.slice(0, 7)).sort().pop()! } : null;
+  }, [activity]);
   const years = useMemo(() => {
     const all = Object.values(activity).flatMap(a => [yearOf(a.first), yearOf(a.last)]);
     return all.length ? { min: Math.min(...all), max: Math.max(...all) } : null;
@@ -470,7 +483,7 @@ export default function CodeGraphView() {
       : { pairs: [] as Pair[], childParent: new Map<string, string>(), kinds: new Map<string, Kind>() }),
     [data, types, effectiveEvidence, expanded, modes, detail, indexes]);
   const styleRef = useRef<any>({});
-  styleRef.current = { dependents, sizeBy, colourBy, year, winCommits, activity, years, maxOf, typeParent, kinds, fileActivity, maxFile, lang, langs, hiddenRepos };
+  styleRef.current = { dependents, sizeBy, colourBy, year, asof, winCommits, activity, years, maxOf, typeParent, kinds, fileActivity, maxFile, lang, langs, hiddenRepos };
   const graph = useMemo(
     () => (data ? buildGraph(data.nodes, pairs, typeParent, kinds, positions.current, positions.current.size === 0, view === "deps") : null),
     [data, pairs, typeParent, kinds, view]);
@@ -491,6 +504,7 @@ export default function CodeGraphView() {
     if (st.lang && owner.startsWith("module:") && (st.langs.share.get(owner)?.get(st.lang) ?? 0) < LANG_SHARE) return true;
     if (st.winCommits && owner.startsWith("module:") && !st.winCommits.has(owner)) return true;
     const act = actOf(n);
+    if (st.asof && act && act.first.slice(0, 7) > st.asof) return true;
     return st.year != null && !!act && (yearOf(act.first) > st.year || yearOf(act.last) < st.year);
   };
   const sweepColor = useCallback((id: string) => REPO_COLOR[repoOf(id)] ?? "#7e92a4", []);
@@ -550,7 +564,7 @@ export default function CodeGraphView() {
     }
     return dist;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graph, data, reach, focusNode, focusHops, focusHideUtilities, hiddenRepos, lang, year, winCommits, activity, fileActivity, langs, typeParent, kinds]);
+  }, [graph, data, reach, focusNode, focusHops, focusHideUtilities, hiddenRepos, lang, year, asof, winCommits, activity, fileActivity, langs, typeParent, kinds]);
   const focusRef = useRef<{ node: string; set: Map<string, number> | null }>({ node: "", set: null });
   focusRef.current = { node: focusNode, set: focusSet };
   const focusModules = useMemo(() => {
@@ -573,7 +587,7 @@ export default function CodeGraphView() {
     if (!Number.isFinite(x0)) return null;
     return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, rx: Math.max(20, (x1 - x0) / 2), ry: Math.max(20, (y1 - y0) / 2) };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusSet, hiddenRepos, lang, year, winCommits]);
+  }, [focusSet, hiddenRepos, lang, year, asof, winCommits]);
   /** Resize to the container, then zoom out just enough to leave a margin round the nodes for the sweep's contributors. */
   const fitSweep = useCallback(() => {
     const s = sigma.current;
@@ -592,7 +606,7 @@ export default function CodeGraphView() {
     const a = g.getNodeAttributes(id);
     return s.graphToViewport({ x: a.x, y: a.y });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusSet, hiddenRepos, lang, year, winCommits]);
+  }, [focusSet, hiddenRepos, lang, year, asof, winCommits]);
 
   useEffect(() => {
     if (!graph || !box.current) return;
@@ -638,7 +652,7 @@ export default function CodeGraphView() {
     return () => { camera.current = s.getCamera().getState(); watch.disconnect(); theme.disconnect(); s.kill(); sigma.current = null; };
   }, [graph]);
 
-  useEffect(() => { sigma.current?.refresh(); }, [sel, focusSet, sizeBy, colourBy, year, winCommits, activity, fileActivity, lang, hiddenRepos, langs]);
+  useEffect(() => { sigma.current?.refresh(); }, [sel, focusSet, sizeBy, colourBy, year, asof, winCommits, activity, fileActivity, lang, hiddenRepos, langs]);
   // Expanded modules: "id" for types, "id~files" for files, separated by "|". The URL is the state; this brings the view in line with it.
   const expParam = params.get("exp") ?? "";
   const wanted = useMemo(() => expParam ? expParam.split("|").map(e => { const [id, m] = e.split("~"); return [id, (m === "files" ? "files" : "types") as Mode] as const; }) : [], [expParam]);
@@ -846,6 +860,20 @@ export default function CodeGraphView() {
             <span className="w-28 text-slate-600">{year == null ? "any year" : `active in ${year}`}</span>
           </label>
         )}
+        {months && (() => {
+          const span = monthIdx(months.max) - monthIdx(months.min) + 1;           // the last position is "today"
+          const pos = asofDraft ?? (asof ? monthIdx(asof) - monthIdx(months.min) : span);
+          const shown = pos >= span ? "" : monthName(monthIdx(months.min) + pos);
+          return (
+            <label className="flex items-center gap-2">As of
+              <input type="range" min={0} max={span} value={pos}
+                onChange={e => { const n = +e.target.value; setAsofDraft(n); window.clearTimeout(asofTimer.current);
+                  asofTimer.current = window.setTimeout(() => setAsof(n >= span ? "" : monthName(monthIdx(months.min) + n)), 150); }}
+                aria-valuetext={shown ? `Modules that existed by ${shown}` : "Today"} />
+              <span className="w-40 shrink-0 whitespace-nowrap tabular-nums text-slate-600">{shown ? `existing by ${shown}` : "today"}</span>
+            </label>
+          );
+        })()}
         {colourBy === "language" && (
           <span className="flex flex-wrap items-center gap-x-2 text-xs text-slate-600" aria-label="Language colours">
             {[...new Set(data.nodes.map(n => langs.dominant.get(n)).filter(Boolean) as string[])].map(l => (
