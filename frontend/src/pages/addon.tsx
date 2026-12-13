@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { AddOn, Doc, Milestone, Repo, loadAddons, loadDocs, loadMilestones, loadModuleGraph, loadModules, loadRepos } from "../lib/data";
 import { Loading, ErrorBox, CopyForGitHub } from "../components/ui";
 import { githubBlob } from "../lib/data";
+import MovedFromCore from "../components/migrations";
 import { idPath, qv } from "../lib/routes";
 
 const safeUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : undefined);
@@ -57,6 +58,7 @@ export default function AddOnPage() {
         <dd>{mod && <Link className="text-indigo-600 hover:underline" to={`/module/${mod.repository}/${mod.path}`}>{mod.path}</Link>}
           {mod && graphNodes.has(mod.id) && <> · <Link className="text-indigo-600 hover:underline" to={`/graph?sel=${qv(mod.id)}`}>Show in graph</Link></>}</dd>
       </dl>
+      <MovedFromCore addonId={addon.id} />
       <section>
         <h2 className="text-lg font-semibold mb-1">Depends on ({addon.dependencies.length})</h2>
         <ul className="text-sm flex flex-wrap gap-x-4">{addon.dependencies.map(d => <li key={d}>{addonLink(d)}</li>)}</ul>

@@ -18,6 +18,10 @@ keeps the history of files that were moved into it.
   History uses it for its add-on filter.
 * file_churn/<repository>/<year>.json: current path -> month ("01" to "12") -> commits that changed the file, for the History
   page's most-changed-files list. A commit counts once per file. Translations and binaries are left out (the lineage rule).
+* renames/<repository>/<year>.json: [day, old path, new path, short commit] for every rename or move, for the History
+  page's moves-and-renames list.
+* migrations.json: add-on id -> [core path, day it left core, add-on path, day it appeared], inferred by pairing a Java file
+  deleted from zaproxy with a same-named file that appeared in an add-on from 3 months before to 12 months after.
 * timeline_modules.json: module id -> "YYYY-MM" -> [commits, distinct authors, lines added, lines deleted], the same shape
   as timeline.json but for one module, for the timeline's focus selector.
 """
@@ -37,6 +41,8 @@ AUTHOR_DIR = "author_modules"
 COMMIT_DIR = "commit_modules"
 CHURN_DIR = "file_churn"
 RENAME_DIR = "renames"
+MIGRATIONS = "migrations.json"
+CORE_REPO = "zaproxy"
 ADDON_REPO = "zap-extensions"
 SECTION_DEPTH, SECTION_MIN_COMMITS = 4, 50    # directories up to this depth with at least this many commits
 
@@ -192,6 +198,51 @@ def build_renames(commits: list[dict], file_changes: list[dict]) -> dict[str, di
     return out
 
 
+def _month_index(day: str) -> int:
+    return int(day[:4]) * 12 + int(day[5:7]) - 1
+
+
+def build_migrations(modules: list[dict], addons: list[dict], commits: list[dict], file_changes: list[dict]) -> dict[str, list[list[str]]]:
+    """add-on id -> [core path, day it left core, add-on path, day it appeared] for Java files that look moved out of core.
+
+    A file deleted from the core repository is paired with a same-named file added to an add-on within a year after the deletion
+    (or 3 months before it; an add-on file's day is its first change under its current path), the nearest in time first and the longest shared folder tail second. One add-on file per core file.
+    """
+    from atlas.lineage import _SKIP
+    date_of = {c["id"]: c["committer_date"][:10] for c in commits}
+    paths = {m["path"]: a["id"] for a in addons for m in modules if m["id"] == a.get("module")}
+    gone: dict[str, str] = {}
+    added: dict[str, str] = {}
+    for fc in file_changes:
+        day, path = date_of.get(fc.get("commit")), fc.get("path") or ""
+        if day and fc["repository"] == CORE_REPO and fc.get("change_type") == "D" and path.endswith(".java") \
+                and path.startswith(("zap/", "src/org/")) and not _SKIP.search(path):
+            gone[path] = max(day, gone.get(path, ""))
+    for repo, path, _commit, day, _a, _d in credited_changes(commits, file_changes):     # current paths, so a file counts from before the 2019 reorganisation
+        if repo == ADDON_REPO and path.startswith("addOns/") and path.endswith(".java") and not _SKIP.search(path) and _module_of(paths, path):
+            added[path] = min(day, added.get(path, day))
+    by_name: dict[str, list[str]] = defaultdict(list)
+    for path in added:
+        by_name[path.rsplit("/", 1)[-1]].append(path)
+
+    def shared(a: str, b: str) -> int:
+        n = 0
+        for x, y in zip(reversed(a.split("/")[:-1]), reversed(b.split("/")[:-1])):
+            if x != y:
+                break
+            n += 1
+        return n
+
+    out: dict[str, list[list[str]]] = {}
+    for core, day in sorted(gone.items()):
+        near = [p for p in by_name.get(core.rsplit("/", 1)[-1], ()) if -3 <= _month_index(added[p]) - _month_index(day) <= 12]
+        if not near:
+            continue
+        best = min(near, key=lambda p: (abs(_month_index(added[p]) - _month_index(day)), -shared(core, p), p))
+        out.setdefault(_module_of(paths, best), []).append([core, day, best, added[best]])
+    return dict(sorted(out.items()))
+
+
 def _add(stats: dict, key, day: str, lines: int, commit: str, touched: dict) -> None:
     s = stats.setdefault(key, {"first": day, "last": day, "commits": 0, "lines": 0})
     s["first"], s["last"] = min(s["first"], day), max(s["last"], day)
@@ -256,7 +307,8 @@ def write_activity(output_dir: Path, modules: list[dict], commits: list[dict], f
         for year, rows in years.items():
             (output_dir / RENAME_DIR / repo / f"{year}.json").write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
             names.append(f"{RENAME_DIR}/{repo}/{year}.json")
-    return [ACTIVITY, FILE_ACTIVITY, MODULE_TIMELINE, SECTION_TIMELINE, *names]
+    (output_dir / MIGRATIONS).write_text(json.dumps(build_migrations(modules, addons or [], commits, file_changes), separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    return [ACTIVITY, FILE_ACTIVITY, MODULE_TIMELINE, SECTION_TIMELINE, MIGRATIONS, *names]
 
 
 def rebuild_from_shards(dataset: Path) -> list[str]:

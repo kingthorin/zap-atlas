@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import MovedFromCore from "../components/migrations";
 import { AddOn, CommitAddons, Milestone, Timeline, loadAddons, loadCommitAddons, loadFileChurn, loadRenames, RenameRow, loadModuleGraph, loadModuleTimeline, loadCommits, loadContributorAliases, loadHistoryIndex, loadMilestones, loadTimeline, HistoryIndex, historyLink, shaOf } from "../lib/data";
 import { isBot } from "../components/sweep";
 import { EraBars, Heatmap, HeatmapLegend } from "../components/activity";
@@ -214,6 +215,7 @@ export default function History() {
           <p className="mt-1 text-xs text-slate-500">Counts every commit in the range, translations and binaries left out. The author and bots filters do not apply, and a file that was renamed counts under its current name.</p>
         </details>
       )}
+      {repo === "zaproxy" && <MovedFromCore from={from} to={to} />}
       {moves.length > 0 && (
         <details className="text-sm">
           <summary className="cursor-pointer text-slate-700">Moves and renames in {label}{addon ? `, ${addons.find(a => a.id === `addon:${addon}`)?.name ?? addon}` : ""} ({moves.length.toLocaleString()})</summary>

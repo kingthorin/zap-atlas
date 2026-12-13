@@ -253,6 +253,19 @@ test("history lists moves and renames for the range, grouping files moved togeth
   await noError(page);
 });
 
+test("history and the add-on page show code that moved out of core", async ({ page }) => {
+  await page.goto("history?repo=zaproxy&from=2013-01&to=2013-12");
+  const summary = page.getByText(/^Moved out of core \(\d+ files? in \d+ add-ons?\)/);
+  await expect(summary).toBeVisible();
+  await summary.click();
+  const list = page.getByRole("list", { name: "Moved out of core" });
+  await expect(list.getByText(/WebSockets?/i).first()).toBeVisible();
+  await list.getByRole("link", { name: /WebSockets?/i }).first().click();
+  await expect(page).toHaveURL(/\/addon\//);
+  await expect(page.getByText("Moved out of core")).toBeVisible();
+  await noError(page);
+});
+
 test("history add-on filter limits the commit list and is kept in the URL", async ({ page }) => {
   await page.goto("history?repo=zap-extensions&from=2024-01&to=2024-12");
   const rows = page.locator("tbody tr");

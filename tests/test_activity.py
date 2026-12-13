@@ -52,7 +52,7 @@ def test_rebuild_from_shards(tmp_path):
                        ("symbols", [{"repository": "r", "file": "file:r:sha:addOns/a/A.java"}])):
         (tmp_path / kind / "r").mkdir(parents=True)
         (tmp_path / kind / "r" / "2020.jsonl").write_text(json.dumps(rows[0]) + "\n")
-    assert rebuild_from_shards(tmp_path) == ["module_activity.json", "file_activity.json", "timeline_modules.json", "timeline_sections.json", "file_churn/r/2020.json"]
+    assert rebuild_from_shards(tmp_path) == ["module_activity.json", "file_activity.json", "timeline_modules.json", "timeline_sections.json", "migrations.json", "file_churn/r/2020.json"]
     assert json.loads((tmp_path / "module_activity.json").read_text())["module:r:addOns/a"]["lines"] == 5
     assert json.loads((tmp_path / "file_activity.json").read_text())["r"]["addOns/a/A.java"] == ["2020-01-05", "2020-01-05", 1, 5]
 
@@ -106,6 +106,20 @@ def test_renames_list_each_move_once_with_old_and_new_path():
              _fc("3", "b/Messages_de.properties", kind="R", old="a/Messages_de.properties"),                       # translation: left out
              _fc("2", "a/A.java"), _fc("4", "b/Same.java", kind="R", old="b/Same.java")]                            # not a move
     assert build_renames(COMMITS, files) == {"r": {"2023": [["2023-03-03", "a/A.java", "b/New.java", "3"]]}}
+
+
+def test_migrations_pair_a_file_deleted_from_core_with_the_same_name_in_an_add_on():
+    from atlas.activity import build_migrations
+    modules = [{"id": "module:zap-extensions:addOns/ws", "path": "addOns/ws"}]
+    addons = [{"id": "addon:ws", "module": "module:zap-extensions:addOns/ws"}]
+    commits = [{"id": f"commit:{r}:{n}", "repository": r, "committer_date": d} for r, n, d in
+               (("zaproxy", "1", "2013-01-10T00:00:00Z"), ("zap-extensions", "2", "2013-01-24T00:00:00Z"),
+                ("zap-extensions", "3", "2020-01-01T00:00:00Z"), ("zaproxy", "4", "2013-01-10T00:00:00Z"))]
+    files = [{"commit": "commit:zaproxy:1", "repository": "zaproxy", "path": "zap/src/org/Chan.java", "change_type": "D"},
+             {"commit": "commit:zaproxy:4", "repository": "zaproxy", "path": "zap/src/org/Late.java", "change_type": "D"},     # added seven years later: not a move
+             {"commit": "commit:zap-extensions:2", "repository": "zap-extensions", "path": "addOns/ws/src/Chan.java", "change_type": "A"},
+             {"commit": "commit:zap-extensions:3", "repository": "zap-extensions", "path": "addOns/ws/src/Late.java", "change_type": "A"}]
+    assert build_migrations(modules, addons, commits, files) == {"addon:ws": [["zap/src/org/Chan.java", "2013-01-10", "addOns/ws/src/Chan.java", "2013-01-24"]]}
 
 
 def test_file_churn_counts_commits_per_current_path_and_month():

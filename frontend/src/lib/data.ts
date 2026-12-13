@@ -294,6 +294,14 @@ export function loadFileChurn(repo: string, year: string): Promise<FileChurn> {
   return churnCache.get(key)!;
 }
 
+/** Add-on id -> [core path, day it left core, add-on path, day it appeared]: Java files that look moved out of core (inferred from names and dates). */
+export type Migrations = Record<string, [string, string, string, string][]>;
+let migrationsCache: Promise<Migrations> | null = null;
+export function loadMigrations(): Promise<Migrations> {
+  if (!migrationsCache) migrationsCache = fetchText(`${DATA_DIR}/migrations.json`).then(t => JSON.parse(t)).catch(() => ({}));
+  return migrationsCache;
+}
+
 /** One year of renames and moves: [day, old path, new path, short commit id]. */
 export type RenameRow = [string, string, string, string];
 const renameCache = new Map<string, Promise<RenameRow[]>>();
