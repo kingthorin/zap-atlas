@@ -26,13 +26,13 @@ export default function MovedFromCore({ addonId, from, to }: { addonId?: string;
               <details>
                 <summary className="cursor-pointer">
                   {addonId ? "" : <Link className="text-indigo-600 hover:underline" to={`/addon/${idPath(id)}`}>{addons.find(a => a.id === id)?.name ?? id}</Link>}
-                  {addonId ? "" : ": "}{files.length} {files.length === 1 ? "file" : "files"}, left core in {years}
+                  {addonId ? "" : ": "}{files.length} {files.length === 1 ? "file" : "files"}, removed from core in {years}
                 </summary>
                 <ul className="ml-4 mt-1 divide-y divide-slate-100">
                   {files.map(f => (
                     <li key={f[0]} className="py-0.5 break-all font-mono">
                       <Link className="text-indigo-600 hover:underline" to={`/lineage?repo=zaproxy&path=${qv(f[0])}`} title={f[0]}>{f[0].split("/").pop()}</Link>
-                      <span className="text-slate-500"> left core {f[1]}, </span>
+                      <span className="text-slate-500"> removed from core {f[1]}, </span>
                       <Link className="text-indigo-600 hover:underline" to={`/lineage?repo=zap-extensions&path=${qv(f[2])}`} title={f[2]}>{f[2].split("/").slice(2).join("/")}</Link>
                       <span className="text-slate-500"> in the add-on {f[3]}</span>
                     </li>
