@@ -120,6 +120,10 @@ def test_migrations_pair_a_file_deleted_from_core_with_the_same_name_in_an_add_o
              {"commit": "commit:zap-extensions:2", "repository": "zap-extensions", "path": "addOns/ws/src/Chan.java", "change_type": "A"},
              {"commit": "commit:zap-extensions:3", "repository": "zap-extensions", "path": "addOns/ws/src/Late.java", "change_type": "A"}]
     assert build_migrations(modules, addons, commits, files) == {"addon:ws": [["zap/src/org/Chan.java", "2013-01-10", "addOns/ws/src/Chan.java", "2013-01-24"]]}
+    # core kept its copy for years after the add-on took over: still a move
+    commits.append({"id": "commit:zaproxy:5", "repository": "zaproxy", "committer_date": "2023-01-10T00:00:00Z"})
+    files.append({"commit": "commit:zaproxy:5", "repository": "zaproxy", "path": "zap/src/org/Late.java", "change_type": "D"})
+    assert build_migrations(modules, addons, commits, files)["addon:ws"][-1] == ["zap/src/org/Late.java", "2023-01-10", "addOns/ws/src/Late.java", "2020-01-01"]
 
 
 def test_file_churn_counts_commits_per_current_path_and_month():

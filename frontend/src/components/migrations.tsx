@@ -43,7 +43,7 @@ export default function MovedFromCore({ addonId, from, to }: { addonId?: string;
           );
         })}
       </ul>
-      <p className="mt-1 text-xs text-slate-500">Inferred: a Java file deleted from core and a file with the same name that appeared in an add-on within a year. Files that were renamed during the move are not found.</p>
+      <p className="mt-1 text-xs text-slate-500">Inferred: a Java file deleted from core and a file with the same name that appeared in an add-on from five years before to a year after. Files that were renamed during the move are not found.</p>
     </details>
   );
 }

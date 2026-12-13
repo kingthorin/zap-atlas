@@ -21,7 +21,7 @@ keeps the history of files that were moved into it.
 * renames/<repository>/<year>.json: [day, old path, new path, short commit] for every rename or move, for the History
   page's moves-and-renames list.
 * migrations.json: add-on id -> [core path, day it left core, add-on path, day it appeared], inferred by pairing a Java file
-  deleted from zaproxy with a same-named file that appeared in an add-on from 3 months before to 12 months after.
+  deleted from zaproxy with a same-named file that appeared in an add-on from 5 years before to 12 months after.
 * timeline_modules.json: module id -> "YYYY-MM" -> [commits, distinct authors, lines added, lines deleted], the same shape
   as timeline.json but for one module, for the timeline's focus selector.
 """
@@ -206,7 +206,7 @@ def build_migrations(modules: list[dict], addons: list[dict], commits: list[dict
     """add-on id -> [core path, day it left core, add-on path, day it appeared] for Java files that look moved out of core.
 
     A file deleted from the core repository is paired with a same-named file added to an add-on within a year after the deletion
-    (or 3 months before it; an add-on file's day is its first change under its current path), the nearest in time first and the longest shared folder tail second. One add-on file per core file.
+    (or up to 5 years before it, because core often kept its copy long after the add-on took over; an add-on file's day is its first change under its current path), the nearest in time first and the longest shared folder tail second. One add-on file per core file.
     """
     from atlas.lineage import _SKIP
     date_of = {c["id"]: c["committer_date"][:10] for c in commits}
@@ -235,7 +235,7 @@ def build_migrations(modules: list[dict], addons: list[dict], commits: list[dict
 
     out: dict[str, list[list[str]]] = {}
     for core, day in sorted(gone.items()):
-        near = [p for p in by_name.get(core.rsplit("/", 1)[-1], ()) if -3 <= _month_index(added[p]) - _month_index(day) <= 12]
+        near = [p for p in by_name.get(core.rsplit("/", 1)[-1], ()) if -60 <= _month_index(added[p]) - _month_index(day) <= 12]
         if not near:
             continue
         best = min(near, key=lambda p: (abs(_month_index(added[p]) - _month_index(day)), -shared(core, p), p))
