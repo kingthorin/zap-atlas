@@ -355,6 +355,11 @@ export default function CodeGraphView() {
   const setFind = (v: string) => put({ find: v });
   const year = /^\d{4}$/.test(params.get("year") ?? "") ? +params.get("year")! : null;    // null: every year
   const setYear = (v: number | null) => put({ year: v == null ? "" : String(v) });
+  // Like the as-of slider below: it follows the pointer through its own value, and the address catches up when it pauses.
+  const [yearDraft, setYearDraft] = useState<number | null>(null);
+  const yearTimer = useRef(0);
+  useEffect(() => { setYearDraft(null); }, [year]);
+  useEffect(() => () => window.clearTimeout(yearTimer.current), []);
   const asof = /^\d{4}-\d{2}$/.test(params.get("asof") ?? "") ? params.get("asof")! : "";      // "" : today; otherwise fade modules whose first commit is later than this month
   const setAsof = (v: string) => put({ asof: v });
   // The slider follows the pointer through its own value; the address and the graph catch up when it pauses, so a drag is not interrupted by a re-render.
@@ -853,13 +858,19 @@ export default function CodeGraphView() {
             <button className={chip(false)} onClick={() => setParams(p => { const q = new URLSearchParams(p); q.delete("from"); q.delete("to"); return q; })}>Clear window</button>
           </div>
         )}
-        {years && (
-          <label className="flex items-center gap-2">Year
-            <input type="range" min={years.min} max={years.max + 1} value={year ?? years.max + 1}
-              onChange={e => setYear(+e.target.value > years.max ? null : +e.target.value)} aria-valuetext={year == null ? "Any year" : `Active in ${year}`} />
-            <span className="w-28 text-slate-600">{year == null ? "any year" : `active in ${year}`}</span>
-          </label>
-        )}
+        {years && (() => {
+          const pos = yearDraft ?? year ?? years.max + 1;
+          const shown = pos > years.max ? null : pos;
+          return (
+            <label className="flex items-center gap-2">Year
+              <input type="range" min={years.min} max={years.max + 1} value={pos}
+                onChange={e => { const n = +e.target.value; setYearDraft(n); window.clearTimeout(yearTimer.current);
+                  yearTimer.current = window.setTimeout(() => setYear(n > years.max ? null : n), 150); }}
+                aria-valuetext={shown == null ? "Any year" : `Active in ${shown}`} />
+              <span className="w-28 shrink-0 whitespace-nowrap tabular-nums text-slate-600">{shown == null ? "any year" : `active in ${shown}`}</span>
+            </label>
+          );
+        })()}
         {months && (() => {
           const span = monthIdx(months.max) - monthIdx(months.min) + 1;           // the last position is "today"
           const pos = asofDraft ?? (asof ? monthIdx(asof) - monthIdx(months.min) : span);

@@ -934,6 +934,14 @@ test("module graph: evidence filter, size and colour modes, and the year slider"
   await expect(page.getByText("any year")).toBeVisible();
   await slider.fill("2014");
   await expect(page.getByText("active in 2014")).toBeVisible();
+  const box = (await slider.boundingBox())!;                       // a click on the track moves the thumb, and a drag keeps going
+  await page.mouse.click(box.x + box.width * 0.8, box.y + box.height / 2);
+  await expect(page).toHaveURL(/year=\d{4}/);
+  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height / 2, { steps: 10 });
+  await page.mouse.up();
+  expect(+(await slider.inputValue())).toBeLessThan(+(await slider.getAttribute("max"))! - 3);
   await page.getByLabel("Select a module").selectOption({ label: "automation" });
   await expect(page.getByText(/\d+ commits · [\d,]+ lines changed · first \d{4}-/)).toBeVisible();
 });
