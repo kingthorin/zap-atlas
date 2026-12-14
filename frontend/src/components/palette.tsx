@@ -48,6 +48,8 @@ export default function Palette({ open, onClose }: { open: boolean; onClose: () 
   }, [open, q]);
 
   if (!open) return null;
+  const rows = term.trim() ? hits.length + 1 : hits.length;      // the last row opens the Search page for everything typed
+  const seeAll = () => { onClose(); navigate(`/search?q=${encodeURIComponent(q)}`); };
   const go = (r: SearchRecord | undefined) => {
     if (!r) return;
     const to = routeFor(r);
@@ -55,19 +57,19 @@ export default function Palette({ open, onClose }: { open: boolean; onClose: () 
     if (to) navigate(to); else if (r.u && /^https:\/\//i.test(r.u)) window.location.href = r.u;
   };
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowDown") { e.preventDefault(); setActive(a => Math.min(hits.length - 1, a + 1)); }
+    if (e.key === "ArrowDown") { e.preventDefault(); setActive(a => Math.min(rows - 1, a + 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setActive(a => Math.max(0, a - 1)); }
     else if (e.key === "Enter") {
       e.preventDefault();
-      if (e.metaKey || e.ctrlKey || !hits.length) { onClose(); navigate(`/search?q=${encodeURIComponent(q)}`); } else go(hits[active]);
+      if (e.metaKey || e.ctrlKey || !hits.length || active >= hits.length) seeAll(); else go(hits[active]);
     } else if (e.key === "Tab") e.preventDefault();             // focus stays in the box; the list is driven by the arrow keys
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/50 p-4 pt-[12vh]" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label="Search" className="w-full max-w-xl rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden" onKeyDown={onKey}>
-        <input ref={input} autoFocus value={q} onChange={e => setQ(e.target.value)} role="combobox" aria-expanded={hits.length > 0} aria-controls="palette-list"
-          aria-activedescendant={hits.length ? `palette-${active}` : undefined} aria-label="Search" autoComplete="off" spellCheck={false}
+        <input ref={input} autoFocus value={q} onChange={e => setQ(e.target.value)} role="combobox" aria-expanded={rows > 0} aria-controls="palette-list"
+          aria-activedescendant={rows ? `palette-${active}` : undefined} aria-label="Search" autoComplete="off" spellCheck={false}
           placeholder="Search…  (t: types, a: add-ons, c: commits, h: help pages)"
           className="w-full px-4 py-3 text-sm bg-white border-b border-slate-200 outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500" />
         <ul id="palette-list" role="listbox" aria-label="Results" className="max-h-[50vh] overflow-y-auto text-sm">
@@ -80,6 +82,14 @@ export default function Palette({ open, onClose }: { open: boolean; onClose: () 
               <span className="break-all">{r.t || r.i}</span>
             </li>
           ))}
+          {term.trim() && (
+            <li id={`palette-${hits.length}`} role="option" aria-selected={active === hits.length}
+              ref={el => { if (el && active === hits.length) el.scrollIntoView({ block: "nearest" }); }}
+              onMouseEnter={() => setActive(hits.length)} onMouseDown={e => { e.preventDefault(); seeAll(); }}
+              className={`px-4 py-1.5 cursor-pointer border-t border-slate-100 ${active === hits.length ? "bg-indigo-600 text-white" : "text-slate-800"}`}>
+              See all results for "{q}"
+            </li>
+          )}
         </ul>
         <div className="px-4 py-1.5 text-xs text-slate-500 border-t border-slate-200" role="status">
           {busy ? "Searching…" : term.trim() && !hits.length ? "No matches." : !term.trim()

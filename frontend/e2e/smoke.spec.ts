@@ -348,6 +348,31 @@ test("search prefixes pick one kind, and Ctrl+K goes to the search box", async (
   await expect(page.locator("a[href*='/symbol/']").first()).toBeVisible({ timeout: 30_000 });
 });
 
+test("the search palette ends with a See all results row that opens the Search page", async ({ page }) => {
+  await page.goto("timeline");
+  await expect(page.getByRole("heading", { name: "Timeline" })).toBeVisible();
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog", { name: "Search" });
+  await expect(dialog.getByRole("option", { name: /See all results/ })).toHaveCount(0);      // nothing typed: no row
+  await dialog.getByRole("combobox").fill("a:pscan");
+  const last = dialog.getByRole("option", { name: /See all results for "a:pscan"/ });
+  await expect(last).toBeVisible();
+  await page.keyboard.press("End");
+  for (let i = 0; i < 20; i++) await page.keyboard.press("ArrowDown");                         // the arrow keys reach it
+  await expect(last).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/search\?q=a(:|%3A)pscan/);
+  await page.goto("timeline");                                                               // the Search page uses Ctrl+K for its own box
+  await expect(page.getByRole("heading", { name: "Timeline" })).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await expect(dialog.getByRole("combobox")).toBeFocused();                                   // the box is cleared on open; fill only after that
+  await dialog.getByRole("combobox").fill("a:pscan");
+  await expect(dialog.getByRole("option").first()).toContainText("add-on");                    // let the results arrive before clicking the last row
+  await dialog.getByRole("option", { name: /See all results/ }).click();
+  await expect(page).toHaveURL(/\/search\?q=a(:|%3A)pscan/);
+  await noError(page);
+});
+
 test("Ctrl+K opens a search palette over the page: results, arrow keys, Enter, Escape", async ({ page }) => {
   await page.goto("timeline");
   await expect(page.getByRole("heading", { name: "Timeline" })).toBeVisible();      // the app is up, so the shortcut is listening
