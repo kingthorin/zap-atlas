@@ -5,6 +5,7 @@ import { CoreWindows, Milestone, Repo, githubTag, historyLink, loadCoreWindows, 
 import { Loading, ErrorBox } from "../components/ui";
 import { HeatmapLegend, shade } from "../components/activity";
 import { idPath } from "../lib/routes";
+import LifecycleView from "../components/lifecycle";
 
 const KINDS: { id: string; label: string }[] = [
   { id: "core-release", label: "ZAP" },
@@ -13,6 +14,7 @@ const KINDS: { id: string; label: string }[] = [
   { id: "zest-release", label: "Zest" },
   { id: "browser-extension-release", label: "Browser extension" },
   { id: "hud-release", label: "HUD" },
+  { id: "lifecycle", label: "Add-on lifecycle" },
 ];
 const day = (iso: string) => iso.slice(0, 10);
 const addonKey = (m: Milestone) => m.tag.replace(/-v\d+(\.\d+)*$/, "");   // the add-on a tag belongs to (the `addon` field is empty for some)
@@ -235,6 +237,21 @@ export default function Releases() {
   };
   const set = (k: string, v: string) => { const n = new URLSearchParams(params); v ? n.set(k, v) : n.delete(k); if (k === "kind") n.delete("rel"); setParams(n, { replace: k === "q" }); };   // typing replaces; other choices are history entries
 
+  if (kind === "lifecycle") return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-bold">Releases</h1>
+      <div className="flex flex-wrap gap-2" role="tablist">
+        {KINDS.map(k => (
+          <button key={k.id} role="tab" aria-selected={kind === k.id} onClick={() => set("kind", k.id === "core-release" ? "" : k.id)}
+            className={`px-3 py-1 rounded text-sm border ${kind === k.id ? "bg-zap-orange-deep text-white border-zap-orange-deep" : "bg-white text-slate-700 border-slate-300"}`}>
+            {k.label}{k.id === "lifecycle" ? "" : ` (${data.ms.filter(m => m.kind === k.id).length})`}
+          </button>
+        ))}
+      </div>
+      <LifecycleView />
+    </div>
+  );
+
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">Releases</h1>
@@ -251,7 +268,7 @@ export default function Releases() {
         {KINDS.map(k => (
           <button key={k.id} role="tab" aria-selected={kind === k.id} onClick={() => set("kind", k.id === "core-release" ? "" : k.id)}
             className={`px-3 py-1 rounded text-sm border ${kind === k.id ? "bg-zap-orange-deep text-white border-zap-orange-deep" : "bg-white text-slate-700 border-slate-300"}`}>
-            {k.label} ({(data.ms.filter(m => m.kind === k.id)).length})
+            {k.label}{k.id === "lifecycle" ? "" : ` (${data.ms.filter(m => m.kind === k.id).length})`}
           </button>
         ))}
       </div>

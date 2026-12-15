@@ -182,6 +182,7 @@ export function EraBars({ repo, months, releases, addonReleases, from, to, onRan
       <svg ref={svg} role="group" aria-label={`Commits per month from ${y0} to ${y1}, ${releases.length} core releases marked. The shaded range is ${long(a)} to ${long(b)}`}
         viewBox={`0 0 ${total * 4} ${h}`} preserveAspectRatio="none" className="w-full h-16 text-indigo-500 touch-none select-none"
         onPointerMove={moveTo} onPointerUp={end} onPointerCancel={end}>
+        <line x1={0} x2={total * 4} y1={h - 0.5} y2={h - 0.5} stroke="currentColor" className="text-slate-500" strokeWidth={1} vectorEffect="non-scaling-stroke" />
         {keys.map(k => { const n = months[k][0], bar = Math.max(1, (n / max) * (h - 4)); return <rect key={k} x={idx(k) * 4} y={h - bar} width={3.2} height={bar} fill="currentColor"><title>{k}: {n} commits</title></rect>; })}
         {releases.map(r => <line key={r.version + r.date} x1={idx(r.date.slice(0, 7)) * 4 + 1.6} x2={idx(r.date.slice(0, 7)) * 4 + 1.6} y1={0} y2={h} stroke="currentColor" className="text-amber-600" strokeWidth={0.8}><title>{r.version} ({r.date.slice(0, 10)})</title></line>)}
         <rect x={a * 4} y={0} width={(b - a + 1) * 4} height={h} className="brush-band fill-indigo-500/25 stroke-indigo-600" strokeWidth={0.6} vectorEffect="non-scaling-stroke" style={{ cursor: "grab" }} onPointerDown={begin("move")} />

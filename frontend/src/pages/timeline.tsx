@@ -371,7 +371,7 @@ export default function TimelinePage() {
           <g className="text-slate-500" fill="currentColor" fontSize="11">
             {ticks.map(d => (
               <g key={d.getTime()}>
-                <line x1={x(d)} x2={x(d)} y1={TOP} y2={plotBottom} stroke="currentColor" strokeOpacity={0.15} />
+                <line x1={x(d)} x2={x(d)} y1={TOP} y2={plotBottom} stroke="currentColor" strokeOpacity={0.35} />
                 <text x={x(d)} y={H - 8} textAnchor="middle">{fmt(d)}</text>
               </g>
             ))}
@@ -388,7 +388,7 @@ export default function TimelinePage() {
               const max = Math.max(1, ...vis.map(b => b.v));
               return (
                 <g key={repo} pointerEvents="none" opacity={focus && repo !== focusRepo ? 0.25 : 1}>
-                  <line x1={ML} x2={W - MR} y1={top + h + 4} y2={top + h + 4} stroke="currentColor" strokeOpacity={0.3} className="text-slate-400" />
+                  <line x1={ML} x2={W - MR} y1={top + h + 4} y2={top + h + 4} stroke="currentColor" strokeOpacity={0.8} className="text-slate-500" />
                   {vis.map(b => {
                     const bh = Math.max(1, (b.v / max) * h);
                     return <rect key={b.x0.getTime()} x={x(b.x0)} y={top + 4 + h - bh} width={Math.max(1, x(b.x1) - x(b.x0) - 1)} height={bh} fill={REPO_COLOR[repo] ?? "#7e92a4"} />;
@@ -435,7 +435,7 @@ export default function TimelinePage() {
             const { bars: all, mode } = laneData[i];
             const max = Math.max(1, ...all.filter(b => inView(b.x0, b.x1)).map(b => b.v));
             return (
-              <text key={`max-${repo}`} pointerEvents="none" x={W - MR - 4} y={TOP + STORY_H + i * LANE_H + 14} textAnchor="end" fontSize="10" fill="currentColor" className="text-slate-500">max {max} per {mode === "weekly" ? "week" : "month"}{focus && repo === focusRepo ? ` · ${focusPath}` : ""}</text>
+              <text key={`max-${repo}`} pointerEvents="none" x={W - MR - 4} y={TOP + STORY_H + i * LANE_H + 14} textAnchor="end" fontSize="10" fill="currentColor" className="halo text-slate-600">max {max} per {mode === "weekly" ? "week" : "month"}{focus && repo === focusRepo ? ` · ${focusPath}` : ""}</text>
             );
           })}
           {showTeam && team && (

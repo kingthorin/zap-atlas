@@ -34,7 +34,7 @@ export function SortTh({ label, col, sort, toggle, className = "" }: { label: st
   const on = sort?.key === col;
   return (
     <th className={className} aria-sort={on ? (sort!.dir === "asc" ? "ascending" : "descending") : undefined}>
-      <button type="button" onClick={() => toggle(col)} className="inline-flex items-center gap-1 font-semibold hover:text-indigo-600 text-inherit">
+      <button type="button" onClick={() => toggle(col)} className="inline-flex items-center gap-1 whitespace-nowrap font-semibold hover:text-indigo-600 text-inherit">
         {label}<span aria-hidden="true" className={`text-[10px] ${on ? "" : "opacity-40"}`}>{on ? (sort!.dir === "asc" ? "▲" : "▼") : "↕"}</span>
       </button>
     </th>

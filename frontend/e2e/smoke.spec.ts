@@ -650,7 +650,7 @@ test("zest and browser-extension are listed after the core repositories and have
   expect(await names.allTextContents()).toEqual(["zaproxy", "zap-extensions", "zest", "browser-extension", "zap-core-help", "zap-hud"]);
   await page.goto("releases");
   const tabs = page.getByRole("tablist").getByRole("tab");
-  await expect(tabs).toHaveCount(6);
+  await expect(tabs).toHaveCount(7);
   expect((await tabs.allTextContents()).some(t => /releases/i.test(t))).toBe(false);          // the page is already Releases
   await page.getByRole("tab", { name: /^Zest \(\d+\)/ }).click();
   await expect(page).toHaveURL(/kind=zest-release/);
@@ -1314,4 +1314,26 @@ test("graph: sweep month range adapts to the focused module", async ({ page }) =
   await page.keyboard.press("f");
   // Unlocking restores the full range
   await expect.poll(async () => +(await month.getAttribute("min"))!, { timeout: 10000 }).toBeLessThan(focusedMin);
+});
+
+test("releases: the add-on lifecycle tab lists first and latest releases, and filters by phase", async ({ page }) => {
+  await page.goto("releases?kind=lifecycle");
+  await expect(page.getByRole("heading", { name: "Releases", exact: true })).toBeVisible();
+  await expect(page.getByRole("table").getByRole("row").nth(1)).toBeVisible();
+  const rows = () => page.getByRole("table").getByRole("row").count();
+  await expect(page.getByRole("button", { name: /^Current \(/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /^Dormant \(/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /^Retired \(/ })).toHaveAttribute("aria-pressed", "false");
+  const base = await rows();
+  await page.getByRole("button", { name: /^Retired \(/ }).click();
+  await expect(page).toHaveURL(/life=current%2Cdormant%2Cgone|life=current,dormant,gone/);
+  await expect.poll(rows).toBeGreaterThan(base);
+  await page.getByRole("button", { name: /^Current \(/ }).click();
+  await page.getByRole("button", { name: /^Dormant \(/ }).click();
+  await expect(page).toHaveURL(/life=gone/);
+  await expect(page.getByText("importurls")).toBeVisible();
+  await page.goto("releases?kind=lifecycle");
+  await page.getByRole("link", { name: "Access Control Testing" }).click();
+  await expect(page.getByText(/First release \d{4}-\d{2}-\d{2}, latest/)).toBeVisible();
+  await noError(page);
 });

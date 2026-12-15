@@ -32,6 +32,16 @@
 .dark .text-slate-600 { color: #cbd5e1; }
 .dark .text-slate-500 { color: #94a3b8; }
 .dark .text-slate-400 { color: #94a3b8; }
+/* Controls need a visible outline in the light theme too (3:1 against white); cards and dividers keep the light slate. */
+button.border-slate-300, select.border-slate-300, input.border-slate-300,
+button.border-slate-200, select.border-slate-200, input.border-slate-200 { border-color: #7b8ba3; }
+/* Card outlines and row dividers are darker than the page and the card fill, so cards, tables and chart frames show in the light theme. */
+.border-slate-100, .border-slate-200 { border-color: #94a3b8; }
+.divide-slate-100 > :not([hidden]) ~ :not([hidden]), .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: #b4c0d0; }
+/* A label drawn over bars gets a halo in the card colour. */
+.halo { paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+.dark .halo { stroke: #1e293b; }
+.dark .border-slate-100,
 .dark .border-slate-200,
 .dark .border-slate-300 { border-color: #334155; }
 .dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),

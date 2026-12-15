@@ -52,6 +52,8 @@ export default function AddOnPage() {
       <dl className="grid grid-cols-[6rem_minmax(0,1fr)] sm:grid-cols-[8rem_minmax(0,1fr)] gap-y-1 text-sm">
         <dt className="text-slate-500">Id</dt><dd className="font-mono text-xs break-all">{addon.id}</dd>
         <dt className="text-slate-500">Status</dt><dd>{addon.status || "not declared"}</dd>
+        {releases.length > 0 && <><dt className="text-slate-500">Lifecycle</dt>
+          <dd>First release {releases[releases.length - 1].date.slice(0, 10)}, latest {releases[0].date.slice(0, 10)}, {releases.length} {releases.length === 1 ? "release" : "releases"} · <Link className="text-indigo-600 hover:underline" to="/releases?kind=lifecycle">All add-ons</Link></dd></>}
         <dt className="text-slate-500">Author</dt><dd>{addon.author || "—"}</dd>
         <dt className="text-slate-500">Website</dt><dd>{url ? <a className="text-indigo-600 hover:underline break-all" href={url}>{url}</a> : "—"}</dd>
         <dt className="text-slate-500">Module</dt>
