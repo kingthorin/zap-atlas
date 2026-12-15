@@ -28,6 +28,7 @@ from atlas import fingerprint
 from atlas.activity import write_activity
 from atlas.credits import CORE_TEAM, core_team
 from atlas.aliases import ALIASES, load_aliases
+from atlas.events import EVENTS, load_events
 from atlas.extension_points import write_extension_points
 from atlas.code_docs import write_code_docs
 from atlas.dbschema import write_db_schema
@@ -243,6 +244,10 @@ class AtlasGenerator:
         if aliases["people"]:
             (output_dir / ALIASES).write_text(jsonfmt.dumps(aliases, ensure_ascii=False), encoding="utf-8")
             names.append(ALIASES)
+        events = load_events(self.config.events_file)
+        if events["events"]:
+            (output_dir / EVENTS).write_text(jsonfmt.dumps(events, ensure_ascii=False), encoding="utf-8")
+            names.append(EVENTS)
         names += write_activity(output_dir, self.rows[CHUNK_MODULES], self.rows[CHUNK_COMMITS], self.rows[CHUNK_FILES], self.rows[CHUNK_SYMBOLS], self.rows[CHUNK_DOCS], self.rows[CHUNK_ADDONS])
         names.append(write_code_docs(output_dir, self.rows[CHUNK_MODULES], self.rows[CHUNK_COMMITS], self.rows[CHUNK_FILES]))
         names += write_lineage(output_dir, self.rows[CHUNK_COMMITS], self.rows[CHUNK_FILES])

@@ -75,6 +75,7 @@ html[data-recording] .width-toggle { opacity: .45; pointer-events: none; }
 .dark .text-red-600 { color: #fca5a5; }
 
 /* History range brush and calendar selection: lighter in dark mode so they stand out */
+.dark .otd-card { background-color: #1e293b; border-color: #475569; }
 .dark .brush-band { fill: rgba(165, 180, 252, 0.4); stroke: #c7d2fe; }
 .dark .heat-pick { --tw-ring-color: #f1f5f9; }
 

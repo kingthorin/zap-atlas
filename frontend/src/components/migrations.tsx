@@ -18,7 +18,7 @@ export default function MovedFromCore({ addonId, from, to }: { addonId?: string;
   return (
     <details className="text-sm">
       <summary className="cursor-pointer text-slate-700">Moved out of core{addonId ? "" : ` (${total} ${total === 1 ? "file" : "files"} in ${rows.length} ${rows.length === 1 ? "add-on" : "add-ons"})`}</summary>
-      <ul className="mt-2 max-w-4xl space-y-1 text-xs" aria-label="Moved out of core">
+      <ul className="mt-2 max-w-4xl space-y-1 text-sm" aria-label="Moved out of core">
         {rows.map(([id, files]) => {
           const years = [...new Set(files.map(f => f[1].slice(0, 4)))].join(", ");
           return (
@@ -43,7 +43,7 @@ export default function MovedFromCore({ addonId, from, to }: { addonId?: string;
           );
         })}
       </ul>
-      <p className="mt-1 text-xs text-slate-500">Inferred: a Java file deleted from core and a file with the same name that appeared in an add-on from five years before to a year after. Files that were renamed during the move are not found.</p>
+      <p className="mt-1 text-xs text-slate-600">Inferred: a Java file deleted from core and a file with the same name that appeared in an add-on from five years before to a year after. Files that were renamed during the move are not found.</p>
     </details>
   );
 }

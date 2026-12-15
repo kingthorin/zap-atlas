@@ -266,6 +266,46 @@ test("history and the add-on page show code that moved out of core", async ({ pa
   await noError(page);
 });
 
+test("history lists what happened on a calendar day, from events and stories", async ({ page }) => {
+  await page.goto("history?repo=zaproxy&otd=09-06");
+  await expect(page.getByRole("heading", { name: "On this day", exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "On this day" })).toBeVisible();                       // open without a click when the day has entries
+  const list = page.getByRole("list", { name: "On this day" });
+  const birthday = list.getByRole("listitem").filter({ hasText: "ZAP 1.0.0 announced" });
+  await expect(birthday).toContainText("2010");
+  await expect(list.getByRole("listitem").filter({ hasText: "ZAP is ten years old" })).toContainText("2020");
+  await expect(birthday.getByRole("link", { name: /Bugtraq/ })).toHaveAttribute("href", "https://seclists.org/bugtraq/2010/Sep/38");
+  await page.getByLabel("Day of the month").selectOption("16");                         // 16 Sep 2014: the ZAP logo story starts
+  await expect(page).toHaveURL(/otd=09-16/);
+  await expect(page.getByText("The ZAP logo: the bolt, the 2017 icons, and the 2024 rebrand")).toBeVisible();
+  await page.goto("history?repo=zaproxy&otd=02-03");                                    // nothing on that day: the heading and pickers stay
+  await expect(page.getByRole("heading", { name: "On this day", exact: true })).toBeVisible();
+  await expect(page.getByText("Nothing recorded for this day.")).toBeVisible();
+  await page.getByLabel("Day of the month").selectOption("6");
+  await page.getByLabel("Month", { exact: true }).selectOption("9");
+  await expect(page.getByText("ZAP 1.0.0 announced")).toBeVisible();
+  await noError(page);
+});
+
+test("the home page shows what happened on today's date, and nothing when there is none", async ({ page }) => {
+  await page.clock.install({ time: new Date("2025-09-06T12:00:00") });
+  await page.goto("");
+  const section = page.getByRole("region", { name: "On this day" });
+  await expect(section.getByRole("heading", { name: "On this day, 6 Sep" })).toBeVisible();
+  await expect(section.getByText("ZAP 1.0.0 announced")).toBeVisible();
+  await expect(section.getByRole("link", { name: "History page" })).toBeVisible();
+  await page.clock.setSystemTime(new Date("2025-02-03T12:00:00"));
+  await page.goto("");
+  await expect(page.getByRole("heading", { name: "ZAP Atlas" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "On this day" })).toHaveCount(0);
+  await page.goto("?otd=09-06");                                                           // a day in the address is shown on the home page too
+  await expect(page.getByRole("region", { name: "On this day" }).getByText("ZAP is ten years old", { exact: true })).toBeVisible();
+  await page.goto("?otd=02-03");
+  await expect(page.getByRole("heading", { name: "ZAP Atlas" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "On this day" })).toHaveCount(0);
+  await noError(page);
+});
+
 test("history add-on filter limits the commit list and is kept in the URL", async ({ page }) => {
   await page.goto("history?repo=zap-extensions&from=2024-01&to=2024-12");
   const rows = page.locator("tbody tr");

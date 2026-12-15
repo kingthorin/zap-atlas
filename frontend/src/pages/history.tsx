@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import MovedFromCore from "../components/migrations";
+import OnThisDay from "../components/on-this-day";
 import { AddOn, CommitAddons, Milestone, Timeline, loadAddons, loadCommitAddons, loadFileChurn, loadRenames, RenameRow, loadModuleGraph, loadModuleTimeline, loadCommits, loadContributorAliases, loadHistoryIndex, loadMilestones, loadTimeline, HistoryIndex, historyLink, shaOf } from "../lib/data";
 import { isBot } from "../components/sweep";
 import { EraBars, Heatmap, HeatmapLegend } from "../components/activity";
@@ -166,6 +167,7 @@ export default function History() {
         Full commit DAG preserved: merge parents, branches, tags, changed files,
         and renames. The DAG is not flattened into a date list.
       </p>
+      <OnThisDay />
       <div className="flex flex-wrap gap-4 items-center text-sm">
         <label>Repository{" "}
           <select className="border border-slate-300 rounded px-2 py-1 bg-white" value={repo}
@@ -203,7 +205,7 @@ export default function History() {
       {hotFiles.length > 0 && (
         <details className="text-sm">
           <summary className="cursor-pointer text-slate-700">Most changed files in {label}{addon ? `, ${addons.find(a => a.id === `addon:${addon}`)?.name ?? addon}` : ""}</summary>
-          <ol className="mt-2 max-w-4xl text-xs divide-y divide-slate-100" aria-label="Most changed files">
+          <ol className="mt-2 max-w-4xl text-sm divide-y divide-slate-100" aria-label="Most changed files">
             {hotFiles.map(([path, n]) => (
               <li key={path} className="py-0.5 flex gap-3 items-baseline">
                 <span className="flex-1 min-w-0 font-mono break-all" title={path}>{path.split("/").pop()} <span className="text-slate-500">{path.split("/").slice(0, -1).join("/")}</span></span>
@@ -212,14 +214,14 @@ export default function History() {
               </li>
             ))}
           </ol>
-          <p className="mt-1 text-xs text-slate-500">Counts every commit in the range, translations and binaries left out. The author and bots filters do not apply, and a file that was renamed counts under its current name.</p>
+          <p className="mt-1 text-xs text-slate-600">Counts every commit in the range, translations and binaries left out. The author and bots filters do not apply, and a file that was renamed counts under its current name.</p>
         </details>
       )}
       {repo === "zaproxy" && <MovedFromCore from={from} to={to} />}
       {moves.length > 0 && (
         <details className="text-sm">
           <summary className="cursor-pointer text-slate-700">Moves and renames in {label}{addon ? `, ${addons.find(a => a.id === `addon:${addon}`)?.name ?? addon}` : ""} ({moves.length.toLocaleString()})</summary>
-          <ol className="mt-2 max-w-4xl text-xs divide-y divide-slate-100" aria-label="Moves and renames">
+          <ol className="mt-2 max-w-4xl text-sm divide-y divide-slate-100" aria-label="Moves and renames">
             {(allMoves ? moves : moves.slice(0, 25)).map(g => {
               const [day, old, now, sha] = g[0];
               const dir = (p: string) => p.split("/").slice(0, -1).join("/") || "the top level";
@@ -239,7 +241,7 @@ export default function History() {
             })}
           </ol>
           {moves.length > 25 && <button className="mt-1 text-xs text-indigo-600 hover:underline" onClick={() => setAllMoves(!allMoves)}>{allMoves ? "Show only the newest 25" : `Show all ${moves.length.toLocaleString()}`}</button>}
-          <p className="mt-1 text-xs text-slate-500">Files moved together in one commit between the same two folders are grouped. Translations and binaries are left out. The author and bots filters do not apply.</p>
+          <p className="mt-1 text-xs text-slate-600">Files moved together in one commit between the same two folders are grouped. Translations and binaries are left out. The author and bots filters do not apply.</p>
         </details>
       )}
       {day && <p className="text-sm text-slate-600">Showing {rows.length} commits on {day}. <button className="text-indigo-600 hover:underline" onClick={() => setDay("")}>Show the whole range</button></p>}

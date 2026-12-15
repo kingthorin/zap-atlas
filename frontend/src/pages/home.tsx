@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { NAV } from "../components/layout";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui";
 import { Commit, Milestone, Story, Timeline, loadAddons, loadCommits, loadDocs, loadHistoryIndex, loadManifest, loadMilestones, loadModules, loadRepos, loadStories, loadTimeline, loadCoreWindows, CoreWindows } from "../lib/data";
+import OnThisDay from "../components/on-this-day";
 import { idPath } from "../lib/routes";
 
 const day = (iso: string) => iso.slice(0, 10);
@@ -54,6 +55,8 @@ export default function Home() {
           is executed, no backend required.
         </p>
       </div>
+
+      <OnThisDay home />
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <StatCard label="Repositories" value={repos.length} />

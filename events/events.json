@@ -1,0 +1,22 @@
+{
+ "events": [
+  {
+   "date": "2010-09-06",
+   "title": "ZAP 1.0.0 announced",
+   "description": "psiinon announces the first release of the Zed Attack Proxy, a fork of Paros Proxy for web application penetration testing, on the Bugtraq mailing list. The announcement says there will be no Pro version.",
+   "source": {
+    "label": "Bugtraq: The Zed Attack Proxy (ZAP) version 1.0.0",
+    "url": "https://seclists.org/bugtraq/2010/Sep/38"
+   }
+  },
+  {
+   "date": "2020-09-06",
+   "title": "ZAP is ten years old",
+   "description": "Simon Bennetts marks ten years since the Bugtraq announcement of 6 September 2010, credits the community, the Core Team, and the students who worked on ZAP, and says ZAP 2.10.0 is due soon.",
+   "source": {
+    "label": "The ZAP Blog: ZAP is Ten Years Old",
+    "url": "https://www.zaproxy.org/blog/2020-09-06-zap-is-ten-years-old/"
+   }
+  }
+ ]
+}
