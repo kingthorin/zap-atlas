@@ -994,7 +994,7 @@ test("module graph: evidence filter, size and colour modes, and the year slider"
   await expect(summary).toHaveText(all);
   await page.getByLabel("Size by").selectOption("lines");
   await page.getByLabel("Colour by").selectOption("recency");
-  await expect(page.getByText(/last commit \d{4}/)).toBeVisible();
+  await expect(page.getByText(/days since the last commit: 180\+/)).toBeVisible();
   const slider = page.getByRole("slider", { name: /Year/ });
   await expect(page.getByText("any year")).toBeVisible();
   await slider.fill("2014");
@@ -1335,5 +1335,71 @@ test("releases: the add-on lifecycle tab lists first and latest releases, and fi
   await page.goto("releases?kind=lifecycle");
   await page.getByRole("link", { name: "Access Control Testing" }).click();
   await expect(page.getByText(/First release \d{4}-\d{2}-\d{2}, latest/)).toBeVisible();
+  await noError(page);
+});
+
+test("graph: colour by recent commits, dependency depth and folder keeps a legend and the choice in the URL", async ({ page }) => {
+  await page.goto("graph");
+  await page.waitForSelector("canvas");
+  await page.getByLabel("Colour by").selectOption("churn");
+  await expect(page).toHaveURL(/colour=churn/);
+  await expect(page.getByText(/commits in the last 12 months/)).toBeVisible();
+  await page.getByLabel("Colour by").selectOption("layer");
+  await expect(page).toHaveURL(/colour=layer/);
+  await expect(page.getByLabel("Dependency chain colours").getByText("no add-on dependencies")).toBeVisible();
+  await page.getByLabel("Colour by").selectOption("needs");
+  await expect(page).toHaveURL(/colour=needs/);
+  await expect(page.getByText(/things it depends on \(core counts as one\): 0/)).toBeVisible();
+  await page.getByLabel("Colour by").selectOption("needed");
+  await expect(page).toHaveURL(/colour=needed/);
+  await expect(page.getByText(/add-ons that depend on it: 0/)).toBeVisible();
+  await page.getByLabel("Colour by").selectOption("kind");
+  await expect(page).toHaveURL(/colour=kind/);
+  await expect(page.getByLabel("Dependency kind colours").getByText("only optionally depended on")).toBeVisible();
+  await page.getByLabel("Colour by").selectOption("folder");
+  await expect(page.getByText(/Colours files and directories by their folder/)).toBeVisible();
+  await page.reload();
+  await page.waitForSelector("canvas");
+  await expect(page.getByLabel("Colour by")).toHaveValue("folder");
+  await noError(page);
+});
+
+test("source: the Diagnosis tab lists cycles, central modules and modules mostly owned by one person", async ({ page }) => {
+  await page.goto("source?tab=diagnosis");
+  await expect(page.getByRole("heading", { name: "Dependency cycles between add-ons" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Most depended on" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mostly one person" })).toBeVisible();
+  await expect(page.getByRole("list").filter({ has: page.getByRole("link", { name: /commonlib/ }) }).first()).toBeVisible();
+  await page.getByRole("link", { name: /commonlib/ }).first().click();
+  await expect(page).toHaveURL(/\/graph\?.*sel=/);
+  await noError(page);
+});
+
+test("graph: selecting a node on the canvas keeps the Colour by choice", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await page.goto("graph");
+  await page.waitForSelector("canvas");
+  await page.getByLabel("Colour by").selectOption("language");
+  await expect(page).toHaveURL(/colour=language/);
+  const box = (await page.locator("canvas").first().boundingBox())!;
+  for (let y = 0.2; y < 0.8 && !/sel=/.test(page.url()); y += 0.05)                  // the layout moves with the data, so look for a node
+    for (let x = 0.2; x < 0.8 && !/sel=/.test(page.url()); x += 0.05) { await page.mouse.move(box.x + box.width * x, box.y + box.height * y); await page.waitForTimeout(50); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(50); }
+  await expect(page).toHaveURL(/sel=/);
+  await expect(page).toHaveURL(/colour=language/);
+  await expect(page.getByLabel("Colour by")).toHaveValue("language");
+});
+
+test("optional dependencies: listed on the add-on page, a separate edge type in the Graph, and counted only when it is on", async ({ page }) => {
+  await page.goto("addon/addon%3Aascanrules");
+  await expect(page.getByRole("heading", { name: /^Optionally uses \(1\)/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "custompayloads" }).first()).toBeVisible();
+  await page.goto("graph");
+  await page.waitForSelector("canvas");
+  const opt = page.getByRole("button", { name: "OPTIONAL_DEPENDS_ON", exact: true });
+  await expect(opt).toHaveAttribute("aria-pressed", "false");                      // off in All links
+  await page.getByRole("button", { name: "Add-on dependencies" }).click();
+  await expect(opt).toHaveAttribute("aria-pressed", "true");                       // on in the dependencies view
+  await opt.click();
+  await expect(opt).toHaveAttribute("aria-pressed", "false");
   await noError(page);
 });

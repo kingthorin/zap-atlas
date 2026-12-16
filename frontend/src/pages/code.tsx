@@ -9,12 +9,13 @@ import { Loading, ErrorBox } from "../components/ui";
 import ExtensionPoints from "./extension-points";
 import HelpLinks from "./help-links";
 import CodeDocsTab from "./code-docs";
+import Diagnosis from "../components/diagnosis";
 import LineageLink from "../components/lineage-link";
 import { SortTh, useSort } from "../components/sortable";
 import { idPath } from "../lib/routes";
 
-type Tab = "symbols" | "rels" | "links" | "deps" | "points" | "help" | "drift";
-const TABS: [Tab, string][] = [["symbols", "Symbols"], ["rels", "Relationships"], ["links", "Module links"], ["deps", "Add-on dependencies"], ["points", "Extension points"], ["help", "Help links"], ["drift", "Code and docs"]];
+type Tab = "symbols" | "rels" | "links" | "deps" | "points" | "help" | "drift" | "diagnosis";
+const TABS: [Tab, string][] = [["symbols", "Symbols"], ["rels", "Relationships"], ["links", "Module links"], ["deps", "Add-on dependencies"], ["points", "Extension points"], ["help", "Help links"], ["drift", "Code and docs"], ["diagnosis", "Diagnosis"]];
 const TYPE_KINDS = new Set(["class", "interface", "enum", "record", "annotation_type"]);
 const EVIDENCE = ["resolved", "inferred", "syntactic"];
 const PAGE = 100;
@@ -254,19 +255,21 @@ function DepsTab() {
     const known = new Set((addons ?? []).map(a => a.id));
     const usedBy = new Map<string, string[]>();
     for (const a of addons ?? []) for (const d of a.dependencies) (usedBy.get(d) ?? usedBy.set(d, []).get(d)!).push(a.id);
-    return (addons ?? []).map(a => ({ a, deps: a.dependencies, usedBy: usedBy.get(a.id) ?? [], known }));
+    const usedOptionally = new Map<string, string[]>();
+    for (const a of addons ?? []) for (const d of a.optional_dependencies ?? []) (usedOptionally.get(d) ?? usedOptionally.set(d, []).get(d)!).push(a.id);
+    return (addons ?? []).map(a => ({ a, deps: a.dependencies, optional: a.optional_dependencies ?? [], usedBy: usedBy.get(a.id) ?? [], usedOptionally: usedOptionally.get(a.id) ?? [], known }));
   }, [addons]);
   const term = q.trim().toLowerCase();
   const matching = rows.filter(r => !term || r.a.name.toLowerCase().includes(term) || r.a.id.toLowerCase().includes(term));
   const { sorted: shown, sort, toggle } = useSort(matching, { name: r => r.a.name, deps: r => r.deps.length, usedBy: r => r.usedBy.length }, { key: "usedBy", dir: "desc" });
   if (error) return <ErrorBox message={error} />;
   if (!addons) return <Loading />;
-  const name = (id: string, known: Set<string>) => known.has(id)
-    ? <Link key={id} className="text-indigo-600 hover:underline mr-2" to={`/addon/${idPath(id)}`}>{id.replace("addon:", "")}</Link>
-    : <span key={id} className="text-slate-400 mr-2" title="not in this dataset">{id.replace("addon:", "")}</span>;
+  const name = (id: string, known: Set<string>, optional = false) => known.has(id)
+    ? <Link key={id} className={`text-indigo-600 hover:underline mr-2 ${optional ? "italic" : ""}`} title={optional ? "optional" : undefined} to={`/addon/${idPath(id)}`}>{id.replace("addon:", "")}</Link>
+    : <span key={id} className={`text-slate-400 mr-2 ${optional ? "italic" : ""}`} title="not in this dataset">{id.replace("addon:", "")}</span>;
   return (
     <div className="space-y-2">
-      <p className="text-sm text-slate-600">Add-on dependencies declared in each add-on's Gradle build. Names in grey are not add-ons of this dataset. <Link className="text-indigo-600" to="/graph?view=deps">Show them as a network</Link>.</p>
+      <p className="text-sm text-slate-600">Add-on dependencies declared in each add-on's Gradle build; names in italics are optional (needed only by one of its extensions), and the counts show them separately. Names in grey are not add-ons of this dataset. <Link className="text-indigo-600" to="/graph?view=deps">Show them as a network</Link>.</p>
       <div className="flex flex-wrap gap-3 items-center text-sm">
         <input type="search" placeholder="Filter add-ons…" aria-label="Filter add-ons" value={q} onChange={e => setQ(e.target.value)}
           className="w-full md:w-72 rounded border border-slate-200 bg-white px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
@@ -275,11 +278,11 @@ function DepsTab() {
       <div className="overflow-x-auto"><table className="w-full text-sm border-collapse">
         <thead><tr className="text-left text-slate-500 border-b border-slate-200"><SortTh label="Add-on" col="name" sort={sort} toggle={toggle} className="pb-1" /><SortTh label="Depends on" col="deps" sort={sort} toggle={toggle} className="pb-1 pl-4" /><SortTh label="Required by" col="usedBy" sort={sort} toggle={toggle} className="pb-1 pl-4" /></tr></thead>
         <tbody className="divide-y divide-slate-100">
-          {shown.map(({ a, deps, usedBy, known }) => (
+          {shown.map(({ a, deps, optional, usedBy, usedOptionally, known }) => (
             <tr key={a.id} className="align-top">
               <td className="py-0.5 pr-4 whitespace-nowrap">{name(a.id, known)}<span className="text-xs text-slate-400">{a.status}</span></td>
-              <td className="py-0.5 pl-4"><span className="text-xs text-slate-400 mr-2">{deps.length}</span>{deps.map(d => name(d, known))}</td>
-              <td className="py-0.5 pl-4"><span className="text-xs text-slate-400 mr-2">{usedBy.length}</span>{usedBy.map(d => name(d, known))}</td>
+              <td className="py-0.5 pl-4"><span className="text-xs text-slate-400 mr-2">{deps.length}{optional.length ? ` + ${optional.length} optional` : ""}</span>{deps.map(d => name(d, known))}{optional.map(d => name(d, known, true))}</td>
+              <td className="py-0.5 pl-4"><span className="text-xs text-slate-400 mr-2">{usedBy.length}{usedOptionally.length ? ` + ${usedOptionally.length} optional` : ""}</span>{usedBy.map(d => name(d, known))}{usedOptionally.map(d => name(d, known, true))}</td>
             </tr>
           ))}
         </tbody>
@@ -335,7 +338,7 @@ export default function Code() {
     for (const [k, v] of Object.entries(next)) v ? p.set(k, v) : p.delete(k);
     setParams(p);                      // a history entry per tab, module, directory and type, so Back and Forward work
   };
-  const pickModule = (r: string, path: string) => set({ repo: r, mod: path, dir: "", tab: tab === "links" || tab === "deps" || tab === "points" || tab === "help" || tab === "drift" ? tab : "symbols", type: "" });
+  const pickModule = (r: string, path: string) => set({ repo: r, mod: path, dir: "", tab: tab === "links" || tab === "deps" || tab === "points" || tab === "help" || tab === "drift" || tab === "diagnosis" ? tab : "symbols", type: "" });
   const pickModuleId = (id: string) => { const [, r, ...rest] = id.split(":"); pickModule(r, rest.join(":")); };
   const tree = useMemo(() => (symbols && mod ? buildTree(mod, symbols) : null), [symbols, mod]);
 
@@ -376,7 +379,7 @@ export default function Code() {
                       <button className={`w-full text-left truncate py-0.5 ${on ? "font-semibold text-indigo-700" : "text-slate-700 hover:underline"}`}
                         title={m.path} aria-current={on ? "true" : undefined} onClick={() => pickModule(m.repository, m.path)}>{m.path}</button>
                       {on && tree && <ul className="ml-1 border-l border-slate-200 text-xs">
-                        <DirRow node={tree} dir={dir} pick={d => set({ dir: d === mod ? "" : d, tab: tab === "links" || tab === "deps" || tab === "points" || tab === "help" || tab === "drift" ? "symbols" : tab })} depth={0} />
+                        <DirRow node={tree} dir={dir} pick={d => set({ dir: d === mod ? "" : d, tab: tab === "links" || tab === "deps" || tab === "points" || tab === "help" || tab === "drift" || tab === "diagnosis" ? "symbols" : tab })} depth={0} />
                       </ul>}
                       {on && !tree && <div className="ml-3 text-xs text-slate-400 italic">loading…</div>}
                     </li>
@@ -402,6 +405,7 @@ export default function Code() {
           {tab === "deps" && <DepsTab />}
           {tab === "help" && <HelpLinks selected={selected} />}
           {tab === "drift" && <CodeDocsTab selected={selected} />}
+          {tab === "diagnosis" && <Diagnosis />}
           {tab === "points" && <ExtensionPoints selected={selected} type={params.get("type") ?? ""} setType={id => set({ type: id })} />}
           {(tab === "symbols" || tab === "rels") && (
             !selected ? <Start modules={modules} pick={pickModule} />

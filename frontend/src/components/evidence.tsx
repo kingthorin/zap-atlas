@@ -81,7 +81,7 @@ async function describe(id: string): Promise<Shown> {
     return {
       title: a.name, page: routeForEntity(id),
       rows: [["Id", <span className="font-mono text-xs">{a.id.replace("addon:", "")}</span>], ["Status", a.status || "not declared"], ["Author", a.author || "unknown"],
-        ["Depends on", a.dependencies.length ? a.dependencies.map(d => d.replace("addon:", "")).join(", ") : "nothing"], ["On GitHub", link(url, mod?.path ?? "the module")]],
+        ["Depends on", a.dependencies.length ? a.dependencies.map(d => d.replace("addon:", "")).join(", ") : "nothing"], ...(a.optional_dependencies?.length ? [["Optionally uses", a.optional_dependencies.map(d => d.replace("addon:", "")).join(", ")] as [string, string]] : []), ["On GitHub", link(url, mod?.path ?? "the module")]],
       markdown: [`**${a.name}** (\`${a.id.replace("addon:", "")}\`)`, "", `- Status: ${a.status || "not declared"}`, ...(url ? [`- [Source](${url}) (pinned to the commit analysed)`] : [])].join("\n"),
     };
   }

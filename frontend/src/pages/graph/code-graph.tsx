@@ -5,7 +5,7 @@ import forceAtlas2 from "graphology-layout-forceatlas2";
 import Sigma from "sigma";
 import { EdgeArrowProgram } from "sigma/rendering";
 import {
-  FileActivity, LanguageRow, ModuleActivity, ModuleGraph, Relationship, ShardIndex, loadFileActivity, loadLanguages, loadModuleActivity, loadModuleGraph, loadModuleIncoming, loadModuleRelationships, loadModuleSymbols, loadShardIndex,
+  FileActivity, LanguageRow, ModuleActivity, ModuleGraph, Relationship, ShardIndex, loadFileActivity, loadLanguages, loadModuleActivity, loadModuleGraph, loadModuleIncoming, loadModuleRelationships, loadModuleSymbols, loadModuleTimeline, loadShardIndex,
 } from "../../lib/data";
 import { Loading, ErrorBox } from "../../components/ui";
 import { filePathOf, loadAuthorModules } from "../../lib/data";
@@ -15,7 +15,8 @@ import { idPath, qv } from "../../lib/routes";
 
 const REPO_COLOR: Record<string, string> = { zaproxy: "#4389ff", "zap-extensions": "#e08e00", "zap-core-help": "#2f9e6f", "zap-hud": "#8e5bd0", zest: "#d94f70", "browser-extension": "#14a3b8" };
 const EVIDENCE = ["resolved", "documented", "inferred", "syntactic"];
-const TYPES = ["CALLS", "IMPORTS", "EXTENDS", "IMPLEMENTS", "USES_API", "DEPENDS_ON", "REFERENCES", "BUNDLES"];
+const TYPES = ["CALLS", "IMPORTS", "EXTENDS", "IMPLEMENTS", "USES_API", "DEPENDS_ON", "OPTIONAL_DEPENDS_ON", "REFERENCES", "BUNDLES"];
+const DEFAULT_TYPES = TYPES.filter(t => t !== "OPTIONAL_DEPENDS_ON");     // optional dependencies are off in All links, on in Add-on dependencies
 const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const isDark = () => document.documentElement.classList.contains("dark");
 
@@ -26,15 +27,23 @@ function drawHover(ctx: CanvasRenderingContext2D, data: any, settings: any) {
   ctx.save();
   ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0; ctx.shadowBlur = 8; ctx.shadowColor = dark ? "#000" : "#00000066";
   ctx.fillStyle = dark ? "#1e293b" : "#fff";
+  const note = typeof data.note === "string" && data.note ? data.note : "", small = Math.max(9, size - 2);
   if (typeof data.label === "string") {
-    const w = ctx.measureText(data.label).width + 8, h = size + 8, x = data.x + data.size + 3;
-    ctx.fillRect(x, data.y - h / 2, w, h);
+    let w = ctx.measureText(data.label).width + 8;
+    const h = size + 8 + (note ? small + 3 : 0), x = data.x + data.size + 3;
+    if (note) { ctx.font = `${settings.labelWeight} ${small}px ${settings.labelFont}`; w = Math.max(w, ctx.measureText(note).width + 8); ctx.font = `${settings.labelWeight} ${size}px ${settings.labelFont}`; }
+    ctx.fillRect(x, data.y - (size + 8) / 2, w, h);
   }
   ctx.beginPath(); ctx.arc(data.x, data.y, data.size + 3, 0, Math.PI * 2); ctx.closePath(); ctx.fill();
   ctx.restore();
   if (typeof data.label === "string") {
     ctx.fillStyle = dark ? "#e2e8f0" : "#334155";
     ctx.fillText(data.label, data.x + data.size + 7, data.y + size / 3);
+    if (note) {
+      ctx.font = `${settings.labelWeight} ${small}px ${settings.labelFont}`;
+      ctx.fillStyle = dark ? "#94a3b8" : "#64748b";
+      ctx.fillText(note, data.x + data.size + 7, data.y + size / 3 + small + 3);
+    }
   }
 }
 
@@ -53,7 +62,7 @@ function drawLabel(ctx: CanvasRenderingContext2D, data: any, settings: any) {
 type SizeBy = "edges" | "commits" | "lines" | "dependents";
 type View = "all" | "deps";
 type Reach = "near" | "dependents" | "dependencies";
-type ColourBy = "repo" | "recency" | "language";
+type ColourBy = "repo" | "recency" | "language" | "churn" | "layer" | "needs" | "needed" | "kind" | "folder";
 const LANG_COLOR: Record<string, string> = {
   Java: "#4a7fb5", JavaScript: "#c9a400", HTML: "#e0603a", XML: "#8b5cf6", Properties: "#7e92a4", Markdown: "#475569",
   Gradle: "#2f9e6f", YAML: "#d9468f", JSON: "#0ea5a5", CSS: "#a855f7", Text: "#94a3b8",
@@ -68,6 +77,25 @@ function ramp(t: number): string {
   const a = [0x6b, 0x7f, 0x94], b = [0xff, 0xa4, 0x00];
   return "#" + a.map((v, i) => Math.round(v + (b[i] - v) * Math.max(0, Math.min(1, t))).toString(16).padStart(2, "0")).join("");
 }
+
+/** Dependency depth, "folder" hues and the churn window for the extra colour modes. */
+/** How an add-on is depended on: by hard dependencies only, by both kinds, only optionally, or not at all. */
+const KIND_LABEL = { hard: "depended on (hard only)", both: "hard and optional", optional: "only optionally depended on", none: "not depended on" } as const;
+const KIND_COLOR: Record<keyof typeof KIND_LABEL, string> = { hard: "#2b6cb0", both: "#8e5bd0", optional: "#e8590c", none: "#b6c2cf" };
+const LAYER_COLOR = ["#4389ff", "#14a3b8", "#2f9e6f", "#e08e00", "#d94f70", "#8e5bd0"];
+const FOLDER_COLOR = ["#4389ff", "#e08e00", "#2f9e6f", "#8e5bd0", "#d94f70", "#14a3b8", "#a3a82f", "#c46bb0"];
+const RECENT_DAYS = 180;      // last activity colours by days since the last commit, up to this many
+const daysSince = (newest: string, day: string) => Math.max(0, Math.round((Date.parse(newest) - Date.parse(day)) / 864e5));
+const CHURN_MONTHS = 12;      // churn colours by commits in this many months up to the latest one in the data
+const folderKey = (module: string, path: string) => {
+  const rel = path.startsWith(pathOf(module) + "/") ? path.slice(pathOf(module).length + 1) : path;
+  return rel.replace(/^src\/(main|test)\/(java|kotlin|resources|javahelp)\//, "").split("/").slice(0, 4).join("/");
+};
+const hashOf = (k: string) => [...k].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+/** Every add-on needs ZAP core, though no build file says so, so counts and depth treat core as a dependency of each add-on module. */
+const CORE_MODULE = "module:zaproxy:zap";
+const isAddOnModule = (id: string) => id.startsWith("module:zap-extensions:addOns/") || id === "module:zap-hud:src";
 
 const repoOf = (id: string) => id.split(":")[1];
 const pathOf = (id: string) => id.split(":").slice(2).join(":");
@@ -241,10 +269,10 @@ function buildGraph(nodes: string[], pairs: Pair[], typeParent: Map<string, stri
   for (const p of pairs) {
     if (!g.hasNode(p.a) || !g.hasNode(p.b)) continue;
     // A pair joined only by add-on dependencies in one direction is drawn as an arrow from the dependent to its dependency.
-    const oneWayDeps = Object.keys(p.types).length === 1 && p.types.DEPENDS_ON && (p.ab === 0) !== (p.ba === 0);
+    const oneWayDeps = Object.keys(p.types).every(k => k === "DEPENDS_ON" || k === "OPTIONAL_DEPENDS_ON") && (p.types.DEPENDS_ON || p.types.OPTIONAL_DEPENDS_ON) && (p.ab === 0) !== (p.ba === 0);
     const [from, to] = oneWayDeps && p.ba > 0 ? [p.b, p.a] : [p.a, p.b];
     g.addEdge(from, to, { size: Math.min(6, 0.6 + Math.log10(1 + p.weight)), w: 1 + Math.log10(1 + p.weight), color: p.types.CONTAINS ? "#d5dde6" : "#9fb3c8",
-      ...(oneWayDeps ? { type: "arrow" } : {}) });
+      ...(oneWayDeps ? { type: "arrow" } : {}), ...(p.types.OPTIONAL_DEPENDS_ON && !p.types.DEPENDS_ON ? { optional: true } : {}) });
   }
   forceAtlas2.assign(g, { iterations: first ? 1500 : 300, settings: { ...forceAtlas2.inferSettings(g), linLogMode: true, gravity: 0.6, scalingRatio: 8, edgeWeightInfluence: 1 }, getEdgeWeight: "w" });
   g.forEachNode((id, a) => pos.set(id, { x: a.x, y: a.y }));
@@ -322,6 +350,8 @@ export default function CodeGraphView() {
   }, { replace });
   const sel = params.get("sel") ?? "";
   const setSel = (v: string, replace = false) => update({ sel: v }, replace);
+  const setSelRef = useRef(setSel);          // the canvas handlers are set up once; they must see the current address, not the one at set-up
+  setSelRef.current = setSel;
   const [expanded, setExpanded] = useState<string[]>([]);
   const [modes, setModes] = useState<Record<string, Mode>>({});
   const [langRows, setLangRows] = useState<LanguageRow[]>([]);
@@ -336,7 +366,7 @@ export default function CodeGraphView() {
   const listOf = (k: string, dflt: string[]) => { const raw = params.get(k); return raw == null ? dflt : raw === "none" ? [] : raw.split(",").filter(Boolean); };
   const encode = (v: Set<string>, dflt: string[], order: string[]) => (order.length === dflt.length && order.every(x => v.has(x) === dflt.includes(x)) ? "" : v.size ? order.filter(x => v.has(x)).join(",") : "none");
   const typesRaw = params.get("edges"), evidenceRaw = params.get("evidence"), hideRaw = params.get("hide");
-  const typesDefault = view === "deps" ? ["DEPENDS_ON"] : TYPES;
+  const typesDefault = view === "deps" ? ["DEPENDS_ON", "OPTIONAL_DEPENDS_ON"] : DEFAULT_TYPES;
   const types = useMemo(() => new Set(listOf("edges", typesDefault)), [typesRaw, view]);                 // eslint-disable-line react-hooks/exhaustive-deps
   const evidence = useMemo(() => new Set(listOf("evidence", EVIDENCE)), [evidenceRaw]);                  // eslint-disable-line react-hooks/exhaustive-deps
   const hiddenRepos = useMemo(() => new Set(listOf("hide", [])), [hideRaw]);                             // eslint-disable-line react-hooks/exhaustive-deps
@@ -347,7 +377,7 @@ export default function CodeGraphView() {
   const oneOf = <T extends string>(k: string, ok: readonly T[], dflt: T): T => { const v = params.get(k) as T | null; return v && ok.includes(v) ? v : dflt; };
   const sizeBy = oneOf<SizeBy>("size", ["edges", "commits", "lines", "dependents"], view === "deps" ? "dependents" : "edges");
   const setSizeBy = (v: SizeBy) => put({ size: v === (view === "deps" ? "dependents" : "edges") ? "" : v });
-  const colourBy = oneOf<ColourBy>("colour", ["repo", "recency", "language"], "repo");
+  const colourBy = oneOf<ColourBy>("colour", ["repo", "recency", "language", "churn", "layer", "needs", "needed", "kind", "folder"], "repo");
   const setColourBy = (v: ColourBy) => put({ colour: v === "repo" ? "" : v });
   const lang = params.get("lang") ?? "";                       // "": any language
   const setLang = (v: string) => put({ lang: v });
@@ -389,6 +419,7 @@ export default function CodeGraphView() {
   // A copy of Sigma's layers for the sweep's WebM recording. WebGL canvases are cleared once drawn to the screen, so the
   // copy is made straight after each render, and only while a recording is running.
   const snap = useRef<HTMLCanvasElement | null>(null);
+  const underRef = useRef<HTMLCanvasElement | null>(null);
   const copyLayers = (s: Sigma) => {
     const layers = s.getCanvases();
     const base = layers.nodes;
@@ -397,6 +428,7 @@ export default function CodeGraphView() {
     if (c.width !== base.width || c.height !== base.height) { c.width = base.width; c.height = base.height; }
     const ctx = c.getContext("2d")!;
     ctx.clearRect(0, 0, c.width, c.height);
+    if (underRef.current) ctx.drawImage(underRef.current, 0, 0, c.width, c.height);
     for (const k of ["edges", "nodes", "labels", "hovers"]) if (layers[k]) ctx.drawImage(layers[k], 0, 0, c.width, c.height);
   };
   const sweepSnapshot = useCallback(() => new Promise<HTMLCanvasElement | null>(resolve => {
@@ -422,16 +454,58 @@ export default function CodeGraphView() {
     const all = Object.values(activity).map(a => a.first.slice(0, 7)).sort();
     return all.length ? { min: all[0], max: Object.values(activity).map(a => a.last.slice(0, 7)).sort().pop()! } : null;
   }, [activity]);
+  const newest = useMemo(() => Object.values(activity).map(a => a.last).sort().pop() ?? "", [activity]);
   const years = useMemo(() => {
     const all = Object.values(activity).flatMap(a => [yearOf(a.first), yearOf(a.last)]);
     return all.length ? { min: Math.min(...all), max: Math.max(...all) } : null;
   }, [activity]);
+  const [timeline, setTimeline] = useState<Record<string, Record<string, number[]>> | null>(null);
+  useEffect(() => { if (colourBy === "churn" && !timeline) loadModuleTimeline().then(setTimeline).catch(() => {}); }, [colourBy, timeline]);
+  /** module id -> commits in the last CHURN_MONTHS months of the data, and the largest of them. */
+  const churn = useMemo(() => {
+    const by = new Map<string, number>();
+    if (!timeline) return { by, max: 1 };
+    const latest = Object.values(timeline).flatMap(m => Object.keys(m)).sort().pop() ?? "";
+    const from = latest ? monthName(monthIdx(latest) - (CHURN_MONTHS - 1)) : "";
+    for (const [id, months] of Object.entries(timeline)) by.set(id, Object.entries(months).reduce((n, [mo, v]) => (mo >= from ? n + v[0] : n), 0));
+    return { by, max: Math.max(1, ...by.values()) };
+  }, [timeline]);
+  /** The optional-dependency chip decides whether counts and chains include dependencies only an extension needs. */
+  const optionalOn = types.has("OPTIONAL_DEPENDS_ON");
+  /** module id -> dependency depth: core is 0, an add-on with no add-on dependencies is 1, and so on (cycles stop the climb). Core counts as a dependency of every add-on. */
+  const layers = useMemo(() => {
+    const deps = new Map<string, string[]>();
+    for (const [s, t, type] of data?.edges ?? []) if (type === "DEPENDS_ON" || (type === "OPTIONAL_DEPENDS_ON" && optionalOn)) deps.set(data!.nodes[s], [...(deps.get(data!.nodes[s]) ?? []), data!.nodes[t]]);
+    for (const n of data?.nodes ?? []) if (isAddOnModule(n) && !deps.get(n)?.includes(CORE_MODULE)) deps.set(n, [...(deps.get(n) ?? []), CORE_MODULE]);
+    const depth = new Map<string, number>(), busy = new Set<string>();
+    const walk = (n: string): number => {
+      if (depth.has(n)) return depth.get(n)!;
+      if (busy.has(n)) return 0;
+      busy.add(n);
+      const d = Math.max(-1, ...(deps.get(n) ?? []).map(walk)) + 1;
+      busy.delete(n); depth.set(n, d);
+      return d;
+    };
+    (data?.nodes ?? []).forEach(walk);
+    const optional = new Map<string, number>();
+    for (const [s, , type] of data?.edges ?? []) if (type === "OPTIONAL_DEPENDS_ON") optional.set(data!.nodes[s], (optional.get(data!.nodes[s]) ?? 0) + 1);
+    return { depth, optional, direct: new Map([...deps].map(([k, v]) => [k, new Set(v).size])), maxDirect: Math.max(1, ...[...deps.values()].map(v => new Set(v).size)), max: Math.max(0, ...depth.values()) };
+  }, [data, optionalOn]);
   /** module id -> how many modules declare a dependency on it (add-on dependencies, from the module graph). */
   const dependents = useMemo(() => {
     const by = new Map<string, number>();
-    for (const [, t, type] of data?.edges ?? []) if (type === "DEPENDS_ON") by.set(data!.nodes[t], (by.get(data!.nodes[t]) ?? 0) + 1);
-    return { by, max: Math.max(1, ...by.values()) };
-  }, [data]);
+    const optional = new Map<string, number>();
+    const hard = new Map<string, number>();
+    for (const [, t, type] of data?.edges ?? []) {
+      if (type === "DEPENDS_ON") hard.set(data!.nodes[t], (hard.get(data!.nodes[t]) ?? 0) + 1);
+      if (type === "DEPENDS_ON" || (type === "OPTIONAL_DEPENDS_ON" && optionalOn)) by.set(data!.nodes[t], (by.get(data!.nodes[t]) ?? 0) + 1);
+      if (type === "OPTIONAL_DEPENDS_ON") optional.set(data!.nodes[t], (optional.get(data!.nodes[t]) ?? 0) + 1);
+    }
+    const declared = new Set((data?.edges ?? []).filter(e => e[2] === "DEPENDS_ON" && data!.nodes[e[1]] === CORE_MODULE).map(e => data!.nodes[e[0]]));
+    by.set(CORE_MODULE, (by.get(CORE_MODULE) ?? 0) + (data?.nodes ?? []).filter(n => isAddOnModule(n) && !declared.has(n)).length);
+    hard.set(CORE_MODULE, Math.max(1, hard.get(CORE_MODULE) ?? 0));   // core is a hard dependency of every add-on
+    return { by, optional, hard, max: Math.max(1, ...by.values()) };
+  }, [data, optionalOn]);
   const maxOf = useMemo(() => ({
     commits: Math.max(1, ...Object.values(activity).map(a => a.commits)), lines: Math.max(1, ...Object.values(activity).map(a => a.lines)),
   }), [activity]);
@@ -488,7 +562,7 @@ export default function CodeGraphView() {
       : { pairs: [] as Pair[], childParent: new Map<string, string>(), kinds: new Map<string, Kind>() }),
     [data, types, effectiveEvidence, expanded, modes, detail, indexes]);
   const styleRef = useRef<any>({});
-  styleRef.current = { dependents, sizeBy, colourBy, year, asof, winCommits, activity, years, maxOf, typeParent, kinds, fileActivity, maxFile, lang, langs, hiddenRepos };
+  styleRef.current = { optionalOn, newest, churn, layers, dependents, sizeBy, colourBy, year, asof, winCommits, activity, years, maxOf, typeParent, kinds, fileActivity, maxFile, lang, langs, hiddenRepos };
   const graph = useMemo(
     () => (data ? buildGraph(data.nodes, pairs, typeParent, kinds, positions.current, positions.current.size === 0, view === "deps") : null),
     [data, pairs, typeParent, kinds, view]);
@@ -514,7 +588,37 @@ export default function CodeGraphView() {
   };
   const sweepColor = useCallback((id: string) => REPO_COLOR[repoOf(id)] ?? "#7e92a4", []);
   /** Size by activity, colour by recency, and fade by year, applied on top of the graph's own attributes. */
-  const styleNode = (n: string, d: any) => {
+  /** The value behind a node's colour, shown under its name on hover. */
+  const noteOf = (n: string): string => {
+    const st = styleRef.current, kind = st.kinds.get(n), owner = st.typeParent.get(n) ?? n;
+    switch (st.colourBy) {
+      case "language": return (st.langs.dominant.get(owner) ?? "no code") + (kind ? "" : " (main language)");
+      case "churn": return kind ? "" : `${st.churn.by.get(n) ?? 0} commits in the last ${CHURN_MONTHS} months`;
+      case "layer": {
+        const d = st.layers.depth.get(owner);
+        if (kind || d == null) return "";
+        return d === 0 ? "the core every add-on needs" : d === 1 ? "no add-on dependencies, only core" : `longest add-on dependency chain: ${d - 1} ${d === 2 ? "add-on" : "add-ons"} below it`;
+      }
+      case "needs": {
+        const k = st.layers.direct.get(owner) ?? 0, o = st.layers.optional.get(owner) ?? 0;
+        return kind ? "" : isAddOnModule(owner) ? `depends on core and ${k - 1} ${k === 2 ? "add-on" : "add-ons"}${o ? ` (${o} optional${st.optionalOn ? "" : ", not counted"})` : ""}` : "depends on nothing";
+      }
+      case "kind": return kind ? "" : KIND_LABEL[kindOf(owner)] + ((st.dependents.optional.get(owner) ?? 0) ? ` (${st.dependents.hard.get(owner) ?? 0} hard, ${st.dependents.optional.get(owner)} optional)` : "");
+      case "needed": {
+        const k = st.dependents.by.get(owner) ?? 0, o = st.dependents.optional.get(owner) ?? 0;
+        return kind ? "" : `${k} add-ons depend on it${o ? ` (${o} optionally${st.optionalOn ? ", counted" : ", not counted"})` : ""}`;
+      }
+      case "recency": { const a = actOf(n); return a ? `last commit ${a.last}, ${daysSince(st.newest, a.last)} days before the newest` : ""; }
+      case "folder": return kind === "file" || kind === "dir" ? folderKey(owner, kind === "dir" ? pathOf(n) : pathOf(n).split("/").slice(0, -1).join("/")) : repoOf(owner);
+      default: return repoOf(owner);
+    }
+  };
+  const kindOf = (n: string): keyof typeof KIND_LABEL => {
+    const h = styleRef.current.dependents.hard.get(n) ?? 0, o = styleRef.current.dependents.optional.get(n) ?? 0;
+    return h && o ? "both" : h ? "hard" : o ? "optional" : "none";
+  };
+  const styleNode = (n: string, d: any) => { const out = styleCore(n, d); return out.label === "" && out.zIndex === -1 ? out : { ...out, note: noteOf(n) }; };
+  const styleCore = (n: string, d: any) => {
     const st = styleRef.current, kind = st.kinds.get(n), act = actOf(n);
     let out = d;
     if (st.sizeBy === "dependents" && !kind) out = { ...out, size: 3 + 19 * Math.sqrt((st.dependents.by.get(n) ?? 0) / st.dependents.max) };
@@ -528,8 +632,17 @@ export default function CodeGraphView() {
       const c = dom && LANG_COLOR[dom] || LANG_OTHER;
       out = { ...out, color: kind ? fileColor(c) : c };
     }
+    if (st.colourBy === "churn" && !kind) out = { ...out, color: ramp(Math.sqrt((st.churn.by.get(n) ?? 0) / st.churn.max)) };
+    if (st.colourBy === "needs" && !kind) out = { ...out, color: ramp(Math.sqrt((st.layers.direct.get(n) ?? 0) / st.layers.maxDirect)) };
+    if (st.colourBy === "needed" && !kind) out = { ...out, color: ramp(Math.sqrt((st.dependents.by.get(n) ?? 0) / st.dependents.max)) };
+    if (st.colourBy === "kind" && !kind) out = { ...out, color: KIND_COLOR[kindOf(n)] };
+    if (st.colourBy === "layer" && !kind) out = { ...out, color: LAYER_COLOR[Math.min(st.layers.depth.get(n) ?? 0, LAYER_COLOR.length - 1)] };
+    if (st.colourBy === "folder" && (kind === "file" || kind === "dir")) {
+      const c = FOLDER_COLOR[hashOf(folderKey(st.typeParent.get(n)!, kind === "dir" ? pathOf(n) : pathOf(n).split("/").slice(0, -1).join("/"))) % FOLDER_COLOR.length];
+      out = { ...out, color: kind === "file" ? fileColor(c) : c };
+    }
     if (st.colourBy === "recency" && st.years && (!kind || kind === "file"))
-      out = { ...out, color: (c => kind ? fileColor(c) : c)(ramp((yearOf(act.last) - st.years.min) / Math.max(1, st.years.max - st.years.min))) };
+      out = { ...out, color: (c => kind ? fileColor(c) : c)(ramp(1 - Math.min(RECENT_DAYS, daysSince(st.newest, act.last)) / RECENT_DAYS)) };
     if (isFaded(n)) out = { ...out, color: isDark() ? "#2a3548" : "#e6ecf2", label: "", zIndex: -1 };
     return out;
   };
@@ -543,7 +656,7 @@ export default function CodeGraphView() {
       // Blast radius: DEPENDS_ON edges run from the dependent to its dependency; follow them one way through all levels.
       const next = new Map<string, string[]>();
       for (const [s, t, type] of data.edges) {
-        if (type !== "DEPENDS_ON") continue;
+        if (type !== "DEPENDS_ON" && !(type === "OPTIONAL_DEPENDS_ON" && types.has(type))) continue;
         const [from, to] = reach === "dependents" ? [data.nodes[t], data.nodes[s]] : [data.nodes[s], data.nodes[t]];
         (next.get(from) ?? next.set(from, []).get(from)!).push(to);
       }
@@ -608,10 +721,12 @@ export default function CodeGraphView() {
     if (!s || !g || !g.hasNode(id) || !id.startsWith("module:") || isFaded(id)) return null;
     const foc = focusRef.current.set;
     if (foc && !foc.has(id)) return null;
+    const cur = selRef.current;   // a selection mutes everything but its neighbours (core selected: nothing is muted)
+    if (!foc && cur && cur !== CORE_MODULE && g.hasNode(cur) && id !== cur && !g.hasEdge(cur, id)) return null;
     const a = g.getNodeAttributes(id);
     return s.graphToViewport({ x: a.x, y: a.y });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusSet, hiddenRepos, lang, year, asof, winCommits]);
+  }, [focusSet, hiddenRepos, lang, year, asof, winCommits, sel]);
 
   useEffect(() => {
     if (!graph || !box.current) return;
@@ -628,9 +743,16 @@ export default function CodeGraphView() {
         }
         if (!cur) return d;
         if (n === cur) return { ...d, highlighted: true, zIndex: 2 };
-        return graph.hasNode(cur) && graph.hasEdge(cur, n) ? { ...d, zIndex: 1 } : { ...d, color: isDark() ? "#334155" : "#d5dde6", label: "", zIndex: 0 };
+        // Selecting a module (other than core, which links to everything): its neighbours get labels, and the rest are painted
+        // on a layer under the links (see `under`), so the links are not hidden by them. A transparent node still takes clicks.
+        if (graph.hasNode(cur) && graph.hasEdge(cur, n)) return { ...d, zIndex: 1, ...(cur === CORE_MODULE ? {} : { forceLabel: true }) };
+        const dim = isDark() ? "#334155" : "#c3cdd9";
+        return cur === CORE_MODULE ? { ...d, color: dim, label: "", zIndex: 0 } : { ...d, color: "rgba(0,0,0,0)", label: "", zIndex: 0, muted: true, mutedColor: dim };
       },
-      edgeReducer: (e, d) => {
+      edgeReducer: (e, d) => { const r = edgeStyle(e, d); return d.optional ? { ...r, hidden: true } : r; },   // optional links are drawn dashed on `under`
+    });
+    function edgeStyle(e: string, d: any): any {
+        if (!graph) return d;
         const cur = selRef.current, foc = focusRef.current;
         if (graph.extremities(e).some(n => isFaded(n))) return { ...d, hidden: true };
         if (foc.set) {
@@ -639,11 +761,46 @@ export default function CodeGraphView() {
           return graph.hasExtremity(e, active) ? { ...d, color: "#00549e", size: d.size + 1 } : d;
         }
         return !cur ? d : graph.hasExtremity(e, cur) ? { ...d, color: "#00549e", size: d.size + 1 } : { ...d, hidden: true };
-      },
-    });
+    }
+    // A canvas under Sigma's links: the muted nodes of a selection, then the dashed optional-dependency links.
+    const under = document.createElement("canvas");
+    under.style.cssText = "position:absolute;inset:0;pointer-events:none";
+    const edgesLayer = s.getCanvases().edges;
+    edgesLayer.parentElement!.insertBefore(under, edgesLayer);
+    underRef.current = under;
+    const paintUnder = () => {
+      const { width, height } = s.getDimensions(), r = edgesLayer.width / width || 1, ctx = under.getContext("2d")!;
+      if (under.width !== edgesLayer.width || under.height !== edgesLayer.height) { under.width = edgesLayer.width; under.height = edgesLayer.height; }
+      under.style.width = `${width}px`; under.style.height = `${height}px`;
+      ctx.setTransform(r, 0, 0, r, 0, 0); ctx.clearRect(0, 0, width, height);
+      graph.forEachNode(n => {
+        const d: any = s.getNodeDisplayData(n);
+        if (!d || d.hidden || !d.muted) return;
+        const p = s.framedGraphToViewport(d);
+        ctx.fillStyle = d.mutedColor; ctx.beginPath(); ctx.arc(p.x, p.y, s.scaleSize(d.size), 0, 2 * Math.PI); ctx.fill();
+      });
+      graph.forEachEdge((e, a, src, tgt) => {
+        if (!a.optional) return;
+        const d = edgeStyle(e, a);
+        const from: any = s.getNodeDisplayData(src), to: any = s.getNodeDisplayData(tgt);
+        if (d.hidden || !from || !to || from.hidden || to.hidden) return;
+        const p = s.framedGraphToViewport(from), q = s.framedGraphToViewport(to);
+        const len = Math.hypot(q.x - p.x, q.y - p.y) || 1, ux = (q.x - p.x) / len, uy = (q.y - p.y) / len;
+        const tip = s.scaleSize(to.size) + 1, head = a.type === "arrow" ? 6 + d.size : 0, lw = Math.max(1.2, d.size);
+        ctx.strokeStyle = ctx.fillStyle = d.color; ctx.lineWidth = lw; ctx.setLineDash([6, 4]);
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x - ux * (tip + head), q.y - uy * (tip + head)); ctx.stroke();
+        if (head) {
+          ctx.setLineDash([]); ctx.beginPath();
+          const bx = q.x - ux * (tip + head), by = q.y - uy * (tip + head);
+          ctx.moveTo(q.x - ux * tip, q.y - uy * tip); ctx.lineTo(bx - uy * head * 0.45, by + ux * head * 0.45); ctx.lineTo(bx + uy * head * 0.45, by - ux * head * 0.45); ctx.fill();
+        }
+      });
+      ctx.setLineDash([]);
+    };
+    s.on("afterRender", paintUnder);
     if (camera.current) s.getCamera().setState(camera.current); // keep the view when the graph changes
-    s.on("clickNode", ({ node }) => setSel(node));
-    s.on("clickStage", () => setSel(""));
+    s.on("clickNode", ({ node }) => setSelRef.current(node === selRef.current ? "" : node));
+    s.on("clickStage", () => setSelRef.current(""));
     s.on("enterNode", () => { if (box.current) box.current.style.cursor = "pointer"; });
     s.on("leaveNode", () => { if (box.current) box.current.style.cursor = ""; });
     const theme = new MutationObserver(() => { s.setSetting("labelColor", { color: isDark() ? "#e2e8f0" : "#334155" }); });
@@ -654,10 +811,10 @@ export default function CodeGraphView() {
     // so watch it and let Sigma fit itself to the new size (the graph stays centred).
     const watch = new ResizeObserver(() => { s.resize(); s.refresh(); });
     watch.observe(box.current);
-    return () => { camera.current = s.getCamera().getState(); watch.disconnect(); theme.disconnect(); s.kill(); sigma.current = null; };
+    return () => { camera.current = s.getCamera().getState(); watch.disconnect(); theme.disconnect(); s.kill(); under.remove(); underRef.current = null; sigma.current = null; };
   }, [graph]);
 
-  useEffect(() => { sigma.current?.refresh(); }, [sel, focusSet, sizeBy, colourBy, year, asof, winCommits, activity, fileActivity, lang, hiddenRepos, langs]);
+  useEffect(() => { sigma.current?.refresh(); }, [sel, focusSet, sizeBy, colourBy, churn, layers, dependents, optionalOn, year, asof, winCommits, activity, fileActivity, lang, hiddenRepos, langs]);
   // Expanded modules: "id" for types, "id~files" for files, separated by "|". The URL is the state; this brings the view in line with it.
   const expParam = params.get("exp") ?? "";
   const wanted = useMemo(() => expParam ? expParam.split("|").map(e => { const [id, m] = e.split("~"); return [id, (m === "files" ? "files" : "types") as Mode] as const; }) : [], [expParam]);
@@ -816,7 +973,7 @@ export default function CodeGraphView() {
           <div className="flex flex-wrap items-center gap-x-3 text-xs text-slate-600" role="group" aria-label="Line colours">
             <span className="flex items-center gap-1"><span className="inline-block w-5 h-0.5" style={{ background: "#00549e" }} aria-hidden="true" />Links of the {focusNode && (!sel || sel === focusNode) ? "focused" : "selected"} node</span>
             {focusNode && <span className="flex items-center gap-1"><span className="inline-block w-5 h-0.5" style={{ background: "#9fb3c8" }} aria-hidden="true" />{reach === "near" ? "Links between its neighbours" : "Indirect links (further levels)"}</span>}
-            {view === "deps" && <span>Arrows point from an add-on to what it depends on</span>}
+            {view === "deps" && <span>Arrows point from an add-on to what it depends on; dashed lines are optional dependencies</span>}
           </div>
         )}
       </div>
@@ -828,7 +985,7 @@ export default function CodeGraphView() {
         </label>
         <label>Colour by{" "}
           <select className="border border-slate-300 rounded px-2 py-1 bg-white" value={colourBy} onChange={e => setColourBy(e.target.value as ColourBy)}>
-            <option value="repo">repository</option><option value="recency">last activity</option><option value="language">main language</option>
+            <option value="repo">repository</option><option value="recency">last activity</option><option value="language">main language</option><option value="churn">recent commits</option><option value="layer">longest dependency chain</option><option value="needs">add-ons it depends on</option><option value="needed">add-ons depending on it</option><option value="kind">how it is depended on</option><option value="folder">folder (expanded files)</option>
           </select>
         </label>
         {langs.options.length > 0 && (
@@ -891,9 +1048,30 @@ export default function CodeGraphView() {
               <span key={l}><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: LANG_COLOR[l] ?? LANG_OTHER }} aria-hidden="true" />{l}</span>))}
           </span>
         )}
+        {colourBy === "churn" && (
+          <span className="flex items-center gap-1 text-xs text-slate-600">commits in the last {CHURN_MONTHS} months: 0
+            <span className="inline-block w-24 h-2 rounded" style={{ background: `linear-gradient(to right, ${ramp(0)}, ${ramp(1)})` }} aria-hidden="true" />{churn.max}</span>
+        )}
+        {colourBy === "layer" && (
+          <span className="flex flex-wrap items-center gap-x-2 text-xs text-slate-600" aria-label="Dependency chain colours">
+            {Array.from({ length: Math.min(layers.max, LAYER_COLOR.length - 1) + 1 }, (_, d) => (
+              <span key={d}><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: LAYER_COLOR[d] }} aria-hidden="true" />{d === 0 ? "core" : d === 1 ? "no add-on dependencies" : `chain of ${d - 1}${d === LAYER_COLOR.length - 1 && layers.max > d ? " or more" : ""}`}</span>))}
+          </span>
+        )}
+        {colourBy === "kind" && (
+          <span className="flex flex-wrap items-center gap-x-2 text-xs text-slate-600" aria-label="Dependency kind colours">
+            {(Object.keys(KIND_LABEL) as (keyof typeof KIND_LABEL)[]).map(k => (
+              <span key={k}><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: KIND_COLOR[k] }} aria-hidden="true" />{KIND_LABEL[k]}</span>))}
+          </span>
+        )}
+        {(colourBy === "needs" || colourBy === "needed") && (
+          <span className="flex items-center gap-1 text-xs text-slate-600">{colourBy === "needs" ? "things it depends on (core counts as one)" : "add-ons that depend on it"}: 0
+            <span className="inline-block w-24 h-2 rounded" style={{ background: `linear-gradient(to right, ${ramp(0)}, ${ramp(1)})` }} aria-hidden="true" />{colourBy === "needs" ? layers.maxDirect : dependents.max}</span>
+        )}
+        {colourBy === "folder" && <span className="text-xs text-slate-600">Colours files and directories by their folder once a module is expanded into files; modules keep their repository colour.</span>}
         {colourBy === "recency" && years && (
-          <span className="flex items-center gap-1 text-xs text-slate-600">last commit {years.min}
-            <span className="inline-block w-24 h-2 rounded" style={{ background: `linear-gradient(to right, ${ramp(0)}, ${ramp(1)})` }} aria-hidden="true" />{years.max}</span>
+          <span className="flex items-center gap-1 text-xs text-slate-600">days since the last commit: {RECENT_DAYS}+
+            <span className="inline-block w-24 h-2 rounded" style={{ background: `linear-gradient(to right, ${ramp(0)}, ${ramp(1)})` }} aria-hidden="true" />0</span>
         )}
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_22rem] xl:grid-cols-[15rem_minmax(0,1fr)_21rem] gap-3 items-start">
@@ -956,6 +1134,7 @@ export default function CodeGraphView() {
                 {neighbours.map(n => (
                   <tr key={n.other} title={Object.entries(n.types).map(([t, c]) => `${t} ${c}`).join(", ")}>
                     <td className="py-0.5 break-all"><button className="text-indigo-600 hover:underline text-left" onClick={() => setSel(n.other)}>{labelOf(n.other)}</button>
+                      {n.types.OPTIONAL_DEPENDS_ON && !n.types.DEPENDS_ON && <span className="text-slate-500 italic" title="Only an optional dependency: one of its extensions needs it"> · optional</span>}
                       {typeParent.has(n.other) && <span className="text-slate-400"> · {short(childOf(n.other))}</span>}</td>
                     <td className="py-0.5 text-right tabular-nums">{n.out.toLocaleString()}</td>
                     <td className="py-0.5 text-right tabular-nums pl-2">{n.inc.toLocaleString()}</td>

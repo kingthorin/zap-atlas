@@ -101,3 +101,32 @@ def test_javascript_repo_without_bundling_add_on(tmp_path):
     eco = discover_ecosystem("other-web", tmp_path)
     assert len(eco.modules) == 1
     assert not [r for r in eco.relationships if r["type"] == "BUNDLES"]
+
+
+def test_optional_dependencies_come_from_extension_blocks_only():
+    from atlas.gradle_parser import parse_addon_block
+    info = parse_addon_block('''
+zapAddOn {
+    addOnName.set("Rules")
+    manifest {
+        dependencies {
+            addOns {
+                register("commonlib") { version.set(">= 1.0.0") }
+                register("network")
+            }
+        }
+        extensions {
+            register("org.example.ExtensionPayloader") {
+                dependencies {
+                    addOns {
+                        register("custompayloads") { version.set(">= 0.15.0") }
+                        register("network")
+                    }
+                }
+            }
+        }
+    }
+}
+''')
+    assert info["dependencies"] == ["commonlib", "network"]
+    assert info["optional_dependencies"] == ["custompayloads"]

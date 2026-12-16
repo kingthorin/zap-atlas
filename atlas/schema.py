@@ -42,6 +42,7 @@ RELATIONSHIP_TYPES = [
     "EXTENDS",
     "IMPLEMENTS",
     "DEPENDS_ON",
+    "OPTIONAL_DEPENDS_ON",
     "USES_API",
     "DOCUMENTS",
     "REFERENCES",
@@ -152,6 +153,7 @@ class AddOn:
     author: str = ""
     url: str = ""
     dependencies: list[str] = field(default_factory=list)
+    optional_dependencies: list[str] = field(default_factory=list)   # needed only by one of its extensions
 
 
 @dataclass

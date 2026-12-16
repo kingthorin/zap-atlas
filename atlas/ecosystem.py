@@ -62,12 +62,13 @@ def discover_ecosystem(repo_name: str, repo_path: Path, revision: str | None = N
         eco.addons.append(asdict(AddOn(
             id=addon_id(slug), module=mid, name=m.addon_name or slug,
             status=(m.addon_status or "").lower() or None, author=m.addon_author or "",
-            url=m.addon_url or "", dependencies=[addon_id(d) for d in m.addon_dependencies])))
-        for dep in m.addon_dependencies:
+            url=m.addon_url or "", dependencies=[addon_id(d) for d in m.addon_dependencies],
+            optional_dependencies=[addon_id(d) for d in m.addon_optional_dependencies])))
+        for dep, kind in [(d, "DEPENDS_ON") for d in m.addon_dependencies] + [(d, "OPTIONAL_DEPENDS_ON") for d in m.addon_optional_dependencies]:
             resolved = dep in known_addons
             cov["unresolved_dependencies"] += not resolved
             eco.relationships.append(asdict(Relationship(
-                source=addon_id(slug), target=addon_id(dep), type="DEPENDS_ON",
+                source=addon_id(slug), target=addon_id(dep), type=kind,
                 repository=repo_name, source_revision=revision,
                 evidence_type="resolved" if resolved else "syntactic",
                 source_file=m.build_file)))
