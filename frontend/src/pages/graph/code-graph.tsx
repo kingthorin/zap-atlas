@@ -393,7 +393,7 @@ export default function CodeGraphView() {
     if (!tour) return;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
-      if (e.key === "Escape" && !e.defaultPrevented && !(el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))) endTour();
+      if (e.key === "Escape" && !e.defaultPrevented && !(el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) && !document.querySelector('[role="dialog"]')) endTour();   // the search pop-up closes first
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

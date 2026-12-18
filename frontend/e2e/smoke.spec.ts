@@ -1445,3 +1445,16 @@ test("graph: ending a tour restores the page as it was before the tour", async (
   await expect(page).not.toHaveURL(/tour=|view=deps/);
   await noError(page);
 });
+
+test("graph: Esc closes the search pop-up first and leaves the tour running", async ({ page }) => {
+  await page.goto("graph");
+  await page.waitForSelector("canvas");
+  await page.getByRole("button", { name: "Optional dependencies" }).click();
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("dialog", { name: "Search" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Search" })).toHaveCount(0);
+  await expect(page.getByText(/step 1 of 3/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText(/step 1 of 3/)).toHaveCount(0);
+});
