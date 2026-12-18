@@ -1501,3 +1501,58 @@ test("graph: a built-in tour can be copied into the trail and edited", async ({ 
   await expect(page.getByLabel("Note for step 1")).toHaveValue(/Colour by how it is depended on/);
   await noError(page);
 });
+
+test("contributor mode: /kingthorin is a profile, links keep the name, and Exit leaves", async ({ page }) => {
+  await page.goto("kingthorin");
+  await expect(page.getByRole("heading", { level: 1, name: /kingthorin/ })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Showing only the work of" })).toBeVisible();
+  await expect(page.getByText("Most changed modules")).toBeVisible();
+  await page.getByRole("link", { name: "Graph", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/kingthorin\/graph/);
+  await page.waitForSelector("canvas");
+  await expect(page.getByText(/modules with commits by kingthorin/)).toBeVisible();
+  await expect(page.getByLabel("Name or username")).toBeDisabled();
+  await page.getByRole("link", { name: "Exit contributor mode" }).click();
+  await expect(page).toHaveURL(/\/graph/);
+  await expect(page).not.toHaveURL(/kingthorin/);
+  await noError(page);
+});
+
+test("contributor mode: History lists only their commits; an unknown name is not found", async ({ page }) => {
+  await page.goto("kingthorin/history");
+  await expect(page.getByRole("combobox").first()).toBeVisible();
+  await expect(page.getByLabel(/author/i)).toHaveCount(0);
+  await page.goto("no-such-person-xyz");
+  await expect(page.getByText(/not found/i).first()).toBeVisible();
+});
+
+test("overview: the contributor mode box opens a person's profile and rejects an unknown name", async ({ page }) => {
+  await page.goto("");
+  await page.getByLabel("Contributor mode").fill("no-such-person-xyz");
+  await page.getByRole("button", { name: "View their work" }).click();
+  await expect(page.getByRole("alert")).toContainText("No contributor found");
+  await page.getByLabel("Contributor mode").fill("kingthorin");
+  await page.getByRole("button", { name: "View their work" }).click();
+  await expect(page).toHaveURL(/\/kingthorin$/);
+  await expect(page.getByText("Most changed modules")).toBeVisible();
+});
+
+test("profile chart: tooltip, click opens a six-month Timeline, Shift+drag selects a range", async ({ page }) => {
+  await page.goto("kingthorin");
+  const chart = page.getByRole("img", { name: /Module changes per month/ });
+  await chart.scrollIntoViewIfNeeded();
+  const box = (await chart.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2);
+  await expect(page.getByText(/by everyone/)).toBeVisible();
+  await page.keyboard.down("Shift");
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height / 2);        // outside the selection: clears it, stays here
+  await expect(page).toHaveURL(/\/kingthorin$/);
+  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height / 2);        // now a plain click: six months
+  await expect(page).toHaveURL(/\/kingthorin\/timeline\?from=\d{4}-\d{2}&to=\d{4}-\d{2}/);
+  await expect(page.getByRole("heading", { name: /Timeline/i }).first()).toBeVisible();
+});

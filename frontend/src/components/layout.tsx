@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import Palette from "./palette";
 import { prettyUrl } from "../lib/routes";
+import { useScope } from "../lib/scope";
 
 const MenuIcon = () => (
   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" /></svg>
@@ -175,11 +176,18 @@ export function Layout({ children }: { children: React.ReactNode }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const canWiden = WIDE_PAGES.includes(useLocation().pathname);
+  const loc = useLocation(), scope = useScope();
+  const canWiden = WIDE_PAGES.includes(loc.pathname);
   return (
     <div className="min-h-screen bg-zap-lightest text-slate-900 font-sans">
       <Nav />
       <Palette open={palette} onClose={() => setPalette(false)} />
+      {scope && (
+        <div role="status" className="bg-indigo-50 border-b border-indigo-200 text-sm text-indigo-900 px-4 py-1.5 flex flex-wrap items-center gap-x-3">
+          <span>Showing only the work of <b>{scope.display}</b>.</span>
+          <a className="inline-flex items-center gap-1.5 font-semibold text-indigo-700 hover:underline" href={`${import.meta.env.BASE_URL}${loc.pathname.replace(/^\//, "")}${loc.search}`}><svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" /><path d="M16 17l5-5-5-5M21 12H9" /></svg>Exit contributor mode</a>
+        </div>
+      )}
       <main className={`p-4 md:p-6 max-w-6xl mx-auto ${wide && canWiden ? "min-[1352px]:max-w-none" : ""}`}>
         {canWiden && (
           <div className="hidden min-[1352px]:flex justify-end -mt-2 mb-2">

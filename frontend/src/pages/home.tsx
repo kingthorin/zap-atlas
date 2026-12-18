@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui";
 import { Commit, Milestone, Story, Timeline, loadAddons, loadCommits, loadDocs, loadHistoryIndex, loadManifest, loadMilestones, loadModules, loadRepos, loadStories, loadTimeline, loadCoreWindows, CoreWindows } from "../lib/data";
 import OnThisDay from "../components/on-this-day";
 import { idPath } from "../lib/routes";
+import { resolveScope } from "../lib/scope";
 
 const day = (iso: string) => iso.slice(0, 10);
 const nf = (n: number) => n.toLocaleString();
@@ -75,8 +76,39 @@ export default function Home() {
       {extra && <div className="grid grid-cols-1 lg:grid-cols-2 gap-6"><Activity tl={extra.tl} /><Latest extra={extra} newest={newest} /></div>}
       {extra && <Featured stories={extra.stories} />}
 
+      <ContributorEntry />
       <div className="flex justify-end"><HatTip /></div>
     </div>
+  );
+}
+
+/** Opens the site scoped to one person (/name); the name may be any of their known names. */
+function ContributorEntry() {
+  const [name, setName] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
+  const go = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const v = name.trim();
+    if (!v) return;
+    setBusy(true); setMsg("");
+    const found = await resolveScope(v).catch(() => null);
+    setBusy(false);
+    if (!found) return setMsg(`No contributor found for "${v}". Try a GitHub username or a git author name.`);
+    window.location.assign(`${import.meta.env.BASE_URL}${encodeURIComponent(found.slug)}`);   // a full load: the scope sets the router's base path
+  };
+  return (
+    <Card>
+      <CardContent className="!p-3">
+        <form onSubmit={go} className="flex flex-wrap items-center justify-center gap-2 text-sm">
+          <img src={`${import.meta.env.BASE_URL}zap-icon.png`} alt="" width={24} height={24} />
+          <label htmlFor="contributor-name" className="font-semibold">Contributor mode</label>
+          <input id="contributor-name" value={name} onChange={e => setName(e.target.value)} placeholder="ex: psiinon"
+            className="border border-slate-300 rounded px-2.5 py-1 text-sm bg-white w-56" />
+          <button type="submit" disabled={busy || !name.trim()} className="px-3 py-1 rounded-md bg-indigo-600 text-white text-sm font-semibold border border-indigo-700 hover:bg-indigo-700 disabled:opacity-50">View their work</button>
+          <span className="text-slate-600">Show the whole site focused on one person's involvement.</span>
+        </form>
+        {msg && <p role="alert" className="mt-2 text-sm text-red-700 text-center">{msg}</p>}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -139,9 +171,9 @@ function Activity({ tl }: { tl: Timeline }) {
       <CardContent>
         <Link to="/timeline" className="block text-zap-orange-dark" aria-label={`Commits per month, ${pts[0][0]} to ${pts[pts.length - 1][0]}, ${nf(total)} in all, peak ${nf(max)} in a month. Open the Timeline.`}>
           <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img" aria-hidden="true">
-            <polygon points={`${x(pts[0][0])},${H - 16} ${line} ${x(pts[pts.length - 1][0])},${H - 16}`} fill="currentColor" fillOpacity={0.2} />
+            <polygon points={`${x(pts[0][0])},${H - 16} ${line} ${x(pts[pts.length - 1][0])},${H - 16}`} fill="currentColor" className="[fill-opacity:0.4] dark:[fill-opacity:0.2]" />
             <polyline points={line} fill="none" stroke="currentColor" strokeWidth={1.5} />
-            <line x1={P} x2={W - P} y1={H - 16} y2={H - 16} stroke="currentColor" strokeOpacity={0.3} />
+            <line x1={P} x2={W - P} y1={H - 16} y2={H - 16} className="stroke-slate-400" strokeWidth={1} />
           </svg>
         </Link>
         <div className="flex justify-between text-xs text-slate-500" aria-hidden="true"><span>{pts[0][0].slice(0, 4)}</span><span>{pts[pts.length - 1][0].slice(0, 4)}</span></div>

@@ -12,6 +12,7 @@ import { filePathOf, loadAuthorModules } from "../../lib/data";
 import NodeDrawer from "./node-drawer";
 import Sweep, { isBot } from "../../components/sweep";
 import { idPath, qv } from "../../lib/routes";
+import { useScope } from "../../lib/scope";
 
 const REPO_COLOR: Record<string, string> = { zaproxy: "#4389ff", "zap-extensions": "#e08e00", "zap-core-help": "#2f9e6f", "zap-hud": "#8e5bd0", zest: "#d94f70", "browser-extension": "#14a3b8" };
 const EVIDENCE = ["resolved", "documented", "inferred", "syntactic"];
@@ -473,6 +474,7 @@ export default function CodeGraphView() {
   const fromParam = monthParam("from"), toParam = monthParam("to");
   const win = useMemo(() => (fromParam && toParam ? { from: fromParam, to: toParam } : null), [fromParam, toParam]);   // the URL is the state, so Back restores a cleared period
   const winBots = params.get("bots") === "1";
+  const scope = useScope();                                    // contributor mode: only modules this person changed stay lit, whatever the period
   const setWinBots = (v: boolean) => put({ bots: v ? "1" : "" });
   const [winCommits, setWinCommits] = useState<Map<string, number> | null>(null);   // module -> commits in the window; null: no window or not loaded
   const [activity, setActivity] = useState<Record<string, ModuleActivity>>({});
@@ -604,20 +606,22 @@ export default function CodeGraphView() {
   }, [langRows]);
 
   useEffect(() => {
-    if (!win) { setWinCommits(null); return; }
+    if (!win && !scope) { setWinCommits(null); return; }
     let live = true;
-    const y0 = +win.from.slice(0, 4), y1 = +win.to.slice(0, 4);
+    const range = win ?? { from: "2010-01", to: `${new Date().getFullYear()}-12` };
+    const mine = scope ? new Set(scope.names.map(n => n.toLowerCase())) : null;
+    const y0 = +range.from.slice(0, 4), y1 = +range.to.slice(0, 4);
     Promise.all(Array.from({ length: Math.max(0, y1 - y0 + 1) }, (_, i) => loadAuthorModules(y0 + i))).then(parts => {
       if (!live) return;
       const by = new Map<string, number>();
       for (const part of parts) for (const [m, rows] of Object.entries(part)) {
-        if (m < win.from || m > win.to) continue;
-        for (const [who, mod, n] of rows) if (winBots || !isBot(who)) by.set(mod, (by.get(mod) ?? 0) + n);
+        if (m < range.from || m > range.to) continue;
+        for (const [who, mod, n] of rows) if (mine ? mine.has(who.toLowerCase()) : (winBots || !isBot(who))) by.set(mod, (by.get(mod) ?? 0) + n);
       }
       setWinCommits(by);
     });
     return () => { live = false; };
-  }, [win, winBots]);
+  }, [win, winBots, scope]);
 
   useEffect(() => {
     loadModuleGraph().then(setData).catch(e => setError(e.message));
@@ -1153,7 +1157,7 @@ export default function CodeGraphView() {
                 <label className="flex items-center gap-1 text-xs">from <input type="month" className="border border-slate-300 rounded px-1 py-0.5 bg-white" value={win.from} min={months.min} max={months.max} onChange={e => setEnd("from", e.target.value)} /></label>
                 <label className="flex items-center gap-1 text-xs">to <input type="month" className="border border-slate-300 rounded px-1 py-0.5 bg-white" value={win.to} min={months.min} max={months.max} onChange={e => setEnd("to", e.target.value)} /></label>
               </>)}
-              {win && <span className="text-xs text-slate-600">{winCommits ? `${winCommits.size} modules with commits; the rest are faded` : "Loading…"}</span>}
+              {(win || scope) && <span className="text-xs text-slate-600">{winCommits ? `${winCommits.size} modules with commits${scope ? ` by ${scope.display}` : ""}; the rest are faded` : "Loading…"}</span>}
               {win && <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={winBots} onChange={e => setWinBots(e.target.checked)} />Include bots</label>}
               <span className="text-xs text-slate-500">The slider under the graph picks the month shown within it.</span>
             </div>

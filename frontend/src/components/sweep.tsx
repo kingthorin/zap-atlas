@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useScope } from "../lib/scope";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { AuthorMonths, loadAuthorModules, loadContributorAliases } from "../lib/data";
@@ -118,20 +119,24 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
   useEffect(() => { try { localStorage.setItem(NAME_MAP_KEY, nameMapText); } catch { /* storage unavailable: the mapping lasts for this visit */ } }, [nameMapText]);
   // The name text and its mode are in the URL (?who=, ?whomode=only), so History can open the sweep on its authors; a change replaces the entry.
   const [urlParams, setUrlParams] = useSearchParams();
-  const [pin, setPin] = useState(urlParams.get("who") ?? "");
-  const [pinMode, setPinMode] = useState<"always" | "only">(urlParams.get("whomode") === "only" ? "only" : "always");
+  const scope = useScope();                              // contributor mode: only this person, and the choice is fixed
+  const whoParam = (q: URLSearchParams) => scope ? scope.names.join(", ") : q.get("who") ?? "";
+  const modeParam = (q: URLSearchParams): "always" | "only" => scope || q.get("whomode") === "only" ? "only" : "always";
+  const [pin, setPin] = useState(whoParam(urlParams));
+  const [pinMode, setPinMode] = useState<"always" | "only">(modeParam(urlParams));
   useEffect(() => {
+    if (scope) return;                                    // the name is in the address already
     setUrlParams(prev => {
       const q = new URLSearchParams(prev);
       pin ? q.set("who", pin) : q.delete("who");
       pin && pinMode === "only" ? q.set("whomode", "only") : q.delete("whomode");
       return q.toString() === prev.toString() ? prev : q;
     }, { replace: true });
-  }, [pin, pinMode, setUrlParams]);   // add the matching people to the top 8, or show only them
+  }, [pin, pinMode, setUrlParams, scope]);   // add the matching people to the top 8, or show only them
   useEffect(() => {                                     // a tour or trail step changes the address: follow it
-    setPin(urlParams.get("who") ?? "");
-    setPinMode(urlParams.get("whomode") === "only" ? "only" : "always");
-  }, [urlParams]);
+    setPin(whoParam(urlParams));
+    setPinMode(modeParam(urlParams));
+  }, [urlParams]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [data, setData] = useState<AuthorMonths>({});
   const [rowW, setRowW] = useState(0);
   const [view, setView] = useState(0);                      // bumped when the graph moves, so a paused frame is drawn again
@@ -474,12 +479,12 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
         </button>
         <label className="flex items-center gap-1"><input type="checkbox" checked={bots} onChange={e => setBots(e.target.checked)} />Include bots</label>
         <span className="flex items-center gap-1">
-          <select aria-label="How to use the name text" value={pinMode} onChange={e => setPinMode(e.target.value as "always" | "only")}
+          <select aria-label="How to use the name text" disabled={!!scope} value={pinMode} onChange={e => setPinMode(e.target.value as "always" | "only")}
             className="border border-slate-300 rounded px-2.5 py-1 text-sm bg-white">
             <option value="always">Always show</option>
             <option value="only">Only show</option>
           </select>
-          <input aria-label="Name or username" value={pin} onChange={e => { setEngaged(true); setPin(e.target.value); }} placeholder="names, separated by commas"
+          <input aria-label="Name or username" disabled={!!scope} value={pin} onChange={e => { setEngaged(true); setPin(e.target.value); }} placeholder="names, separated by commas"
             className="border border-slate-300 rounded px-2.5 py-1 text-sm bg-white w-48" />
         </span>
       </div>

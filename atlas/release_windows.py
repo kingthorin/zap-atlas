@@ -1,8 +1,9 @@
 """Commits and top contributors between consecutive releases of a repository, for the Releases page.
 
 core_release_windows.json (the name predates the other repositories) maps the id of a core, HUD, Zest, browser-extension or zap-extensions release to {"n": commits dated after the previous release's
-date up to and including this release's date, "top": [[author name, commits], ...] (at most 3)}. The first release
-covers everything before it. Published author names only, never emails; bots and "(no author)" are left out of "top".
+date up to and including this release's date, "top": [[author name, commits], ...] (at most 3), "by": {author name: commits}}.
+The first release covers everything before it. "top" and "by" count commits the person wrote: merge commits belong to whoever clicked merge, so they are
+left out, and so are bots and "(no author)". Published author names only, never emails.
 """
 from __future__ import annotations
 
@@ -27,9 +28,9 @@ def build_core_windows(milestones: list[dict], commits: list[dict]) -> dict[str,
     for m in milestones:
         if m["kind"] != "addon-release":
             series.setdefault((m.get("repository") or "zaproxy", m["kind"]), []).append(m)
-    by_repo: dict[str, list[tuple[str, str]]] = {}
+    by_repo: dict[str, list[tuple[str, str, bool]]] = {}
     for c in commits:
-        by_repo.setdefault(c["repository"], []).append((c["committer_date"], c["author_name"]))
+        by_repo.setdefault(c["repository"], []).append((c["committer_date"], c["author_name"], len(c.get("parents") or []) > 1))
     out: dict[str, dict] = {}
     for (repo, _kind), releases in series.items():
         dated = sorted(by_repo.get(repo, []))
@@ -39,10 +40,11 @@ def build_core_windows(milestones: list[dict], commits: list[dict]) -> dict[str,
             n = 0
             while i < len(dated) and dated[i][0] <= m["date"]:
                 n += 1
-                if not _bot(dated[i][1]):
+                if not dated[i][2] and not _bot(dated[i][1]):
                     names[dated[i][1]] += 1
                 i += 1
-            out[m["id"]] = {"n": n, "top": [[k, v] for k, v in sorted(names.items(), key=lambda kv: (-kv[1], kv[0]))[:3]]}
+            ranked = sorted(names.items(), key=lambda kv: (-kv[1], kv[0]))
+            out[m["id"]] = {"n": n, "top": [[k, v] for k, v in ranked[:3]], "by": dict(ranked)}
     return out
 
 

@@ -7,6 +7,7 @@ import { isBot } from "../components/sweep";
 import { EraBars, Heatmap, HeatmapLegend } from "../components/activity";
 import { Loading, ErrorBox } from "../components/ui";
 import { idPath, qv } from "../lib/routes";
+import { useScope } from "../lib/scope";
 
 const PAGE = 100;
 
@@ -60,7 +61,8 @@ export default function History() {
     setParams(next, { replace: true });
   };
   const [names, setNames] = useState<Map<string, string>>(new Map());
-  const authors = params.getAll("author").map(a => names.get(a) ?? a);   // a git name in the URL stands for the person it belongs to
+  const scope = useScope();                   // contributor mode: only their commits, and the author filter is fixed
+  const authors = scope ? [scope.display] : params.getAll("author").map(a => names.get(a) ?? a);   // a git name in the URL stands for the person it belongs to
   useEffect(() => {
     loadContributorAliases().then(a => setNames(new Map(a.people.flatMap(p => p.names.map(n => [n, p.display] as [string, string]))))).catch(() => {});
   }, []);
@@ -195,7 +197,7 @@ export default function History() {
         <span className="text-slate-600">Showing {label}{addon && addons.length ? `, ${addons.find(a => a.id === `addon:${addon}`)?.name ?? addon}` : ""}</span>
       </div>
       {barMonths && <EraBars repo={repo} months={barMonths} releases={coreReleases} addonReleases={addonDates} from={from} to={to} onRange={(f, t) => setRange(f, t)} />}
-      <AuthorFilter choices={authorChoices} aliases={names} chosen={authors} onChange={setAuthors} bots={bots} onBots={setBots} />
+      {!scope && <AuthorFilter choices={authorChoices} aliases={names} chosen={authors} onChange={setAuthors} bots={bots} onBots={setBots} />}
       {!loading && commits.length > 0 && (
         <div className="space-y-2">
           <Heatmap counts={perDay} day={day} onPick={setDay} from={`${from}-01`} to={lastDay(to)} />

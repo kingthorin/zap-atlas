@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { scopedTimeline, useScope } from "../lib/scope";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { scaleUtc } from "d3-scale";
 import { select } from "d3-selection";
@@ -32,6 +33,7 @@ const storyDate = (d?: string) => d ? new Date(`${d.length === 4 ? d + "-01-01" 
 const slugOf = (id: string) => id.split(":").pop()!;
 
 export default function TimelinePage() {
+  const scope = useScope(), scopeNames = new Set((scope?.names ?? []).map(n => n.toLowerCase()));
   const [tl, setTl] = useState<Timeline | null>(null);
   const [modTl, setModTl] = useState<ModuleTimeline>({});
   const [team, setTeam] = useState<CoreTeam | null>(null);
@@ -59,7 +61,7 @@ export default function TimelinePage() {
   const zoomRef = useRef<ZoomBehavior<SVGRectElement, unknown> | null>(null);
 
   useEffect(() => {
-    loadTimeline().then(setTl).catch(e => setError(e.message));
+    (scope ? scopedTimeline(scope) : loadTimeline()).then(setTl).catch(e => setError(e.message));
     Promise.all([loadModuleTimeline(), loadSectionTimeline()]).then(([m, s]) => setModTl({ ...m, ...s })).catch(() => loadModuleTimeline().then(setModTl).catch(() => {}));
     loadCoreTeam().then(setTeam).catch(() => {});
     loadMilestones().then(setMilestones).catch(() => {});
@@ -114,6 +116,14 @@ export default function TimelinePage() {
     zoomRef.current = z;
     select(overlay.current).call(z);
   }, [base]);
+
+  useEffect(() => {                                              // ?from=YYYY-MM&to=YYYY-MM opens zoomed to that range
+    const f = params.get("from") ?? "", t2 = params.get("to") ?? "";
+    if (!base || !zoomRef.current || !/^\d{4}-\d{2}$/.test(f) || !/^\d{4}-\d{2}$/.test(t2) || t2 < f) return;
+    const x0 = base(monthStart(f)), x1 = base(monthEnd(t2));
+    const k = Math.min(600, (W - MR - ML) / (x1 - x0));
+    if (overlay.current) select(overlay.current).call(zoomRef.current.transform, zoomIdentity.translate(ML - k * x0, 0).scale(k));
+  }, [base]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const call = useCallback((fn: (sel: any, z: ZoomBehavior<SVGRectElement, unknown>) => void) => {
     if (overlay.current && zoomRef.current) fn(select(overlay.current), zoomRef.current);
@@ -174,7 +184,7 @@ export default function TimelinePage() {
     for (const repo of repos) for (const y of visibleYears) {
       if (detail[repo]?.[y] || !Object.keys(tl[repo]).some(m => m.startsWith(y))) continue;
       loadCommits(repo, y).then(cs => {
-        const rows = cs.map(c => ({ w: utcMonday.floor(new Date(c.committer_date)).getTime(), a: c.author_name, add: c.additions ?? 0, del: c.deletions ?? 0 }));
+        const rows = cs.filter(c => !scope || scopeNames.has(c.author_name.toLowerCase())).map(c => ({ w: utcMonday.floor(new Date(c.committer_date)).getTime(), a: c.author_name, add: c.additions ?? 0, del: c.deletions ?? 0 }));
         setDetail(d => ({ ...d, [repo]: { ...d[repo], [y]: rows } }));
       }).catch(() => setDetail(d => ({ ...d, [repo]: { ...d[repo], [y]: [] } })));
     }
