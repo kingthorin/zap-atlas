@@ -49,10 +49,11 @@ export default function Diagnosis() {
   const view = useMemo(() => {
     if (!data) return null;
     const { graph, authors } = data;
-    const dependents = new Map<string, number>(), optionally = new Map<string, number>(), linked = new Map<string, Set<string>>();
+    const dependents = new Map<string, number>(), optionally = new Map<string, number>(), hardOut = new Set<string>(), optOut = new Map<string, number>(), linked = new Map<string, Set<string>>();
     for (const [s, t, type] of graph.edges) {
       if (type === "DEPENDS_ON") dependents.set(graph.nodes[t], (dependents.get(graph.nodes[t]) ?? 0) + 1);
-      if (type === "OPTIONAL_DEPENDS_ON") optionally.set(graph.nodes[t], (optionally.get(graph.nodes[t]) ?? 0) + 1);
+      if (type === "DEPENDS_ON") hardOut.add(graph.nodes[s]);
+      if (type === "OPTIONAL_DEPENDS_ON") { optionally.set(graph.nodes[t], (optionally.get(graph.nodes[t]) ?? 0) + 1); optOut.set(graph.nodes[s], (optOut.get(graph.nodes[s]) ?? 0) + 1); }
       if (type !== "DEPENDS_ON" && type !== "OPTIONAL_DEPENDS_ON" && s !== t) {
         (linked.get(graph.nodes[s]) ?? linked.set(graph.nodes[s], new Set()).get(graph.nodes[s])!).add(graph.nodes[t]);
         (linked.get(graph.nodes[t]) ?? linked.set(graph.nodes[t], new Set()).get(graph.nodes[t])!).add(graph.nodes[s]);
@@ -69,7 +70,9 @@ export default function Diagnosis() {
       const total = [...m.values()].reduce((a, b) => a + b, 0), [who, n] = [...m.entries()].sort((a, b) => b[1] - a[1])[0];
       return { mod, who, n, total, share: n / total, people: m.size };
     }).filter(o => o.total >= OWNER_MIN && o.share >= OWNER_SHARE).sort((a, b) => b.total - a.total || a.mod.localeCompare(b.mod));
-    return { cycles: cycles(graph), leaned: top(dependents), optionally, connected: top(new Map([...linked].map(([k, v]) => [k, v.size]))), owners };
+    const byCount = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const onlyOptionalIn = byCount(new Map([...optionally].filter(([id]) => !dependents.has(id)))), onlyOptionalOut = byCount(new Map([...optOut].filter(([id]) => !hardOut.has(id))));
+    return { onlyOptionalIn, onlyOptionalOut, cycles: cycles(graph), leaned: top(dependents), optionally, connected: top(new Map([...linked].map(([k, v]) => [k, v.size]))), owners };
   }, [data]);
   if (error) return <ErrorBox message={error} />;
   if (!view || !data) return <Loading />;
@@ -100,6 +103,18 @@ export default function Diagnosis() {
           <h2 className="text-lg font-semibold">Most connected</h2>
           <p className="text-xs text-slate-600">Modules linked by code (calls, imports, inheritance) to the most other modules.</p>
           {list(view.connected, "modules")}
+        </section>
+      </div>
+      <div className="grid gap-5 md:grid-cols-2">
+        <section className="space-y-1">
+          <h2 className="text-lg font-semibold">Only optionally depended on</h2>
+          <p className="text-xs text-slate-600">Add-ons that others use only through an extension, so no add-on needs them to load.</p>
+          {view.onlyOptionalIn.length === 0 ? <p className="text-sm text-slate-600">None.</p> : list(view.onlyOptionalIn, "optional dependents")}
+        </section>
+        <section className="space-y-1">
+          <h2 className="text-lg font-semibold">Only optional dependencies</h2>
+          <p className="text-xs text-slate-600">Add-ons whose own dependencies on other add-ons are all optional (they always need core).</p>
+          {view.onlyOptionalOut.length === 0 ? <p className="text-sm text-slate-600">None.</p> : list(view.onlyOptionalOut, "optional dependencies")}
         </section>
       </div>
       <section className="space-y-1">

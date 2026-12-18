@@ -1368,6 +1368,8 @@ test("source: the Diagnosis tab lists cycles, central modules and modules mostly
   await page.goto("source?tab=diagnosis");
   await expect(page.getByRole("heading", { name: "Dependency cycles between add-ons" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Most depended on" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Only optionally depended on" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Only optional dependencies" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Mostly one person" })).toBeVisible();
   await expect(page.getByRole("list").filter({ has: page.getByRole("link", { name: /commonlib/ }) }).first()).toBeVisible();
   await page.getByRole("link", { name: /commonlib/ }).first().click();
