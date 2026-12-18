@@ -181,7 +181,7 @@ export default function Profile() {
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
-          <CardHeader><Title to="/history">Latest commits by {scope.display} (merges left out)</Title></CardHeader>
+          <CardHeader><Title to="/history">Latest commits by {scope.display}</Title><p className="text-sm text-slate-600">Merge commits are left out.</p></CardHeader>
           <CardContent>{recent.length ? <ul className="text-sm space-y-1">
             {recent.map(c => <li key={c.id}><Link className="text-indigo-600 hover:underline" to={`/commit/${c.repository}/${c.sha}?y=${c.committer_date.slice(0, 4)}`}>{c.subject}</Link> <span className="text-slate-500">{c.repository}, {c.committer_date.slice(0, 10)}</span></li>)}
           </ul> : <p className="text-sm text-slate-600">Loading…</p>}</CardContent>
