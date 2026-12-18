@@ -95,6 +95,29 @@ const hashOf = (k: string) => [...k].reduce((h, c) => (h * 31 + c.charCodeAt(0))
 
 /** Every add-on needs ZAP core, though no build file says so, so counts and depth treat core as a dependency of each add-on module. */
 const CORE_MODULE = "module:zaproxy:zap";
+const EXT = (id: string) => `module:zap-extensions:addOns/${id}`;
+/** Guided tours: each step sets the Graph's view through the address (the keys below are cleared first), with a sentence on what to look at. */
+const TOUR_KEYS = ["view", "edges", "size", "colour", "sel", "focus", "reach", "hops", "exp", "find", "lang", "year", "asof", "hide"];
+const TOURS: { id: string; title: string; steps: { say: string; set: Record<string, string> }[] }[] = [
+  { id: "deps", title: "How add-ons depend on each other", steps: [
+    { say: "Each arrow runs from an add-on to an add-on it depends on, and bigger nodes are depended on by more add-ons. Modules with no dependency links are left out.", set: { view: "deps" } },
+    { say: "Select a module to see its links. commonlib is the shared base: the table lists what it depends on (Out) and what depends on it (In).", set: { view: "deps", sel: EXT("commonlib") } },
+    { say: "Locked on commonlib with Dependents (all levels): everything that would be affected by a change to it, through every level, and the rest faded.", set: { view: "deps", focus: EXT("commonlib"), reach: "dependents" } },
+    { say: "Colour by longest dependency chain: the colour is how many add-ons are stacked below each one, so the deepest ones are the most exposed to change underneath them.", set: { view: "deps", colour: "layer" } },
+  ] },
+  { id: "optional", title: "Optional dependencies", steps: [
+    { say: "Colour by how it is depended on: blue add-ons are needed by hard dependencies, purple by both kinds, orange only optionally, and grey by nothing.", set: { view: "deps", colour: "kind" } },
+    { say: "ascanrules needs commonlib, network and oast, but uses custompayloads only through one extension, so that link is dashed (optional).", set: { view: "deps", colour: "kind", sel: EXT("ascanrules") } },
+    { say: "spider is only ever depended on optionally: none of the add-ons that use it need it to load.", set: { view: "deps", colour: "kind", sel: EXT("spider") } },
+  ] },
+  { id: "recent", title: "Where the work is happening", steps: [
+    { say: "Colour by recent commits: the darker the colour, the more commits in the last 12 months.", set: { colour: "churn", size: "commits" } },
+    { say: "Colour by last activity: how many days before the newest commit each module was last changed (0 to 180).", set: { colour: "recency" } },
+    { say: "Colour by main language shows what each module is mostly made of.", set: { colour: "language" } },
+  ] },
+];
+const TOUR_BTN = "flex items-center gap-1.5 px-3 py-1 rounded-md bg-indigo-600 text-white text-sm font-semibold border border-indigo-700 hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600";
+const TOUR_CLEAR = Object.fromEntries(TOUR_KEYS.map(k => [k, ""]));
 const isAddOnModule = (id: string) => id.startsWith("module:zap-extensions:addOns/") || id === "module:zap-hud:src";
 
 const repoOf = (id: string) => id.split(":")[1];
@@ -350,6 +373,21 @@ export default function CodeGraphView() {
   }, { replace });
   const sel = params.get("sel") ?? "";
   const setSel = (v: string, replace = false) => update({ sel: v }, replace);
+  const tour = TOURS.find(t => t.id === params.get("tour")), tourStep = tour ? Math.min(Math.max(0, +(params.get("step") ?? 0) || 0), tour.steps.length - 1) : 0;
+  const goTour = (id: string, step: number) => {
+    const t = TOURS.find(x => x.id === id);
+    if (t) update({ ...TOUR_CLEAR, ...t.steps[step].set, tour: id, step: step ? String(step) : "" });
+  };
+  useEffect(() => {      // Esc ends the tour, unless it is meant for a field or a list that is open
+    if (!tour) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.key === "Escape" && !e.defaultPrevented && !(el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))) update({ tour: "", step: "" });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tour?.id]);
   const setSelRef = useRef(setSel);          // the canvas handlers are set up once; they must see the current address, not the one at set-up
   setSelRef.current = setSel;
   const [expanded, setExpanded] = useState<string[]>([]);
@@ -915,6 +953,30 @@ export default function CodeGraphView() {
           Modules as nodes, sized by how many edges they have and placed by a force layout, so tightly coupled modules sit together.
           Lines join modules with calls, imports, inheritance, API use, or add-on dependencies between them. "Add-on dependencies" keeps only those edges, as arrows from an add-on to what it depends on, and drops modules with none. Click a module to see its neighbours, and expand it to see its types.
         </p>
+      </div>
+      <div className="text-sm space-y-1" role="region" aria-label="Guided tours">
+        {!tour ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-slate-600">Guided tours:</span>
+            {TOURS.map(t => <button key={t.id} className={chip(false)} onClick={() => goTour(t.id, 0)}>{t.title}</button>)}
+          </div>
+        ) : (
+          <div className="rounded border border-slate-300 bg-white px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="font-semibold">{tour.title} · step {tourStep + 1} of {tour.steps.length}</span>
+            <span className="text-slate-700 flex-1 min-w-[16rem]">{tour.steps[tourStep].say}</span>
+            <span className="flex gap-2">
+              <button className={TOUR_BTN} disabled={tourStep === 0} onClick={() => goTour(tour.id, tourStep - 1)}>
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 010 11H11" /></svg>Back
+              </button>
+              <button className={TOUR_BTN} disabled={tourStep === tour.steps.length - 1} onClick={() => goTour(tour.id, tourStep + 1)}>
+                Next<svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 000 11H13" /></svg>
+              </button>
+              <button className={TOUR_BTN} title="End the tour (Esc)" onClick={() => update({ tour: "", step: "" })}>
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" /></svg>End tour
+              </button>
+            </span>
+          </div>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <div className="flex gap-1" role="group" aria-label="View">

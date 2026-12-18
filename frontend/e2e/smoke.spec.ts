@@ -1405,3 +1405,29 @@ test("optional dependencies: listed on the add-on page, a separate edge type in 
   await expect(opt).toHaveAttribute("aria-pressed", "false");
   await noError(page);
 });
+
+test("graph: a guided tour steps through views and the steps are in the URL", async ({ page }) => {
+  await page.goto("graph");
+  await page.waitForSelector("canvas");
+  await page.getByRole("button", { name: "Optional dependencies" }).click();
+  await expect(page).toHaveURL(/tour=optional/);
+  await expect(page).toHaveURL(/colour=kind/);
+  await expect(page.getByText(/step 1 of 3/)).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page).toHaveURL(/step=1/);
+  await expect(page).toHaveURL(/sel=module:zap-extensions:addOns\/ascanrules/);
+  await expect(page.getByText(/step 2 of 3/)).toBeVisible();
+  await page.reload();
+  await page.waitForSelector("canvas");
+  await expect(page.getByText(/step 2 of 3/)).toBeVisible();
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByText(/step 1 of 3/)).toBeVisible();
+  await page.getByRole("button", { name: "End tour" }).click();
+  await expect(page.getByRole("button", { name: "How add-ons depend on each other" })).toBeVisible();
+  await page.getByRole("button", { name: "Optional dependencies" }).click();
+  await expect(page.getByText(/step 1 of 3/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText(/step 1 of 3/)).toHaveCount(0);
+  await expect(page).not.toHaveURL(/tour=/);
+  await noError(page);
+});
