@@ -1431,3 +1431,17 @@ test("graph: a guided tour steps through views and the steps are in the URL", as
   await expect(page).not.toHaveURL(/tour=/);
   await noError(page);
 });
+
+test("graph: ending a tour restores the page as it was before the tour", async ({ page }) => {
+  await page.goto("graph?colour=churn&lang=Java");
+  await page.waitForSelector("canvas");
+  await page.getByRole("button", { name: "Optional dependencies" }).click();
+  await expect(page).toHaveURL(/colour=kind/);
+  await expect(page).not.toHaveURL(/lang=Java/);
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/colour=churn/);
+  await expect(page).toHaveURL(/lang=Java/);
+  await expect(page).not.toHaveURL(/tour=|view=deps/);
+  await noError(page);
+});

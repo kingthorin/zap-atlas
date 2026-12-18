@@ -374,6 +374,17 @@ export default function CodeGraphView() {
   const sel = params.get("sel") ?? "";
   const setSel = (v: string, replace = false) => update({ sel: v }, replace);
   const tour = TOURS.find(t => t.id === params.get("tour")), tourStep = tour ? Math.min(Math.max(0, +(params.get("step") ?? 0) || 0), tour.steps.length - 1) : 0;
+  // Ending a tour puts the address back as it was when the tour began (kept for the tab, so a reload mid-tour still restores it).
+  const startTour = (id: string) => {
+    const q = new URLSearchParams(params); q.delete("tour"); q.delete("step");
+    try { sessionStorage.setItem("atlas.tourOrigin", q.toString()); } catch { /* storage unavailable: the tour just ends in place */ }
+    goTour(id, 0);
+  };
+  const endTour = () => {
+    let saved: string | null = null;
+    try { saved = sessionStorage.getItem("atlas.tourOrigin"); sessionStorage.removeItem("atlas.tourOrigin"); } catch { /* ignore */ }
+    if (saved === null) update({ tour: "", step: "" }); else setParams(new URLSearchParams(saved), { replace: true });
+  };
   const goTour = (id: string, step: number) => {
     const t = TOURS.find(x => x.id === id);
     if (t) update({ ...TOUR_CLEAR, ...t.steps[step].set, tour: id, step: step ? String(step) : "" });
@@ -382,7 +393,7 @@ export default function CodeGraphView() {
     if (!tour) return;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
-      if (e.key === "Escape" && !e.defaultPrevented && !(el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))) update({ tour: "", step: "" });
+      if (e.key === "Escape" && !e.defaultPrevented && !(el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))) endTour();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -958,7 +969,7 @@ export default function CodeGraphView() {
         {!tour ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-slate-600">Guided tours:</span>
-            {TOURS.map(t => <button key={t.id} className={chip(false)} onClick={() => goTour(t.id, 0)}>{t.title}</button>)}
+            {TOURS.map(t => <button key={t.id} className={chip(false)} onClick={() => startTour(t.id)}>{t.title}</button>)}
           </div>
         ) : (
           <div className="rounded border border-slate-300 bg-white px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -971,7 +982,7 @@ export default function CodeGraphView() {
               <button className={TOUR_BTN} disabled={tourStep === tour.steps.length - 1} onClick={() => goTour(tour.id, tourStep + 1)}>
                 Next<svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 000 11H13" /></svg>
               </button>
-              <button className={TOUR_BTN} title="End the tour (Esc)" onClick={() => update({ tour: "", step: "" })}>
+              <button className={TOUR_BTN} title="End the tour (Esc)" onClick={endTour}>
                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" /></svg>End tour
               </button>
             </span>
