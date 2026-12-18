@@ -1197,7 +1197,7 @@ test("timeline: clicking a burst of commits opens the graph on its months", asyn
 
 test("extension points: pick a core type and see the add-ons that extend it, grouped by status", async ({ page }) => {
   await page.goto("source?tab=points");
-  await page.getByLabel("Filter").fill("ExtensionAdaptor");
+  await page.getByLabel("Filter", { exact: true }).fill("ExtensionAdaptor");
   await page.getByLabel("Extension point", { exact: true }).selectOption("symbol:zaproxy:org.parosproxy.paros.extension.ExtensionAdaptor");
   await expect(page.getByRole("heading", { name: "ExtensionAdaptor", level: 2 })).toBeVisible();
   await page.goto("source?repo=zap-extensions&mod=addOns/automation&tab=points");               // a module: what it builds on
