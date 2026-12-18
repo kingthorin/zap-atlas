@@ -801,9 +801,9 @@ test("full width is offered on wide screens for data pages only", async ({ page 
 test("graph: the sweep shows who committed in a month, and plays and pauses", async ({ page }) => {
   await page.goto("graph");
   await page.waitForSelector("canvas");
-  const minYear = +(await page.getByRole("slider").first().getAttribute("min"))!;          // the Year slider starts at the first active year
+  const minYear = (+(await page.getByLabel("Period").locator("option").nth(1).getAttribute("value"))!);          // the Period list starts at the first active year
   const month = page.getByRole("slider", { name: "Month" });
-  await expect(month).toHaveAttribute("aria-valuetext", /^2010-(0[89]|1)/);                  // starts at the first contribution, not at January
+  await expect(month).toHaveAttribute("aria-valuetext", /^20(2[5-9]|[3-9]\d)-/);               // starts at the end (the latest month), which shows the graph as it is today
   await expect(page.getByLabel("Speed").locator("option", { hasText: "1.5x" })).toHaveCount(1);
   await month.evaluate((el: HTMLInputElement, v) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, String(v));
@@ -984,7 +984,7 @@ test("module graph expands a module into its types and collapses it again", asyn
   await expect(summary).toHaveText(plain);
 });
 
-test("module graph: evidence filter, size and colour modes, and the year slider", async ({ page }) => {
+test("module graph: evidence filter, size and colour modes, and the period", async ({ page }) => {
   await page.goto("graph");
   const summary = page.getByText(/\d+ modules.*linked pairs/);
   const all = (await summary.textContent())!;
@@ -995,41 +995,34 @@ test("module graph: evidence filter, size and colour modes, and the year slider"
   await page.getByLabel("Size by").selectOption("lines");
   await page.getByLabel("Colour by").selectOption("recency");
   await expect(page.getByText(/days since the last commit: 180\+/)).toBeVisible();
-  const slider = page.getByRole("slider", { name: /Year/ });
-  await expect(page.getByText("any year")).toBeVisible();
-  await slider.fill("2014");
-  await expect(page.getByText("active in 2014")).toBeVisible();
-  const box = (await slider.boundingBox())!;                       // a click on the track moves the thumb, and a drag keeps going
-  await page.mouse.click(box.x + box.width * 0.8, box.y + box.height / 2);
-  await expect(page).toHaveURL(/year=\d{4}/);
-  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height / 2, { steps: 10 });
-  await page.mouse.up();
-  expect(+(await slider.inputValue())).toBeLessThan(+(await slider.getAttribute("max"))! - 3);
+  const period = page.getByLabel("Period");
+  await expect(period).toHaveValue("any");
+  await period.selectOption("2014");
+  await expect(page).toHaveURL(/from=2014-01&to=2014-12/);
+  await expect(page.getByText(/\d+ modules with commits; the rest are faded/)).toBeVisible();
   await page.getByLabel("Select a module").selectOption({ label: "automation" });
   await expect(page.getByText(/\d+ commits · [\d,]+ lines changed · first \d{4}-/)).toBeVisible();
 });
 
-test("graph as-of slider is kept in the URL and clears back to today", async ({ page }) => {
+test("graph: the time slider is the as-of cursor, kept in the URL, limited to the period, and clears at the end", async ({ page }) => {
   await page.goto("graph?asof=2013-01");
-  const slider = page.getByRole("slider", { name: /As of/ });
-  await expect(page.getByText("existing by 2013-01")).toBeVisible();
-  await expect(slider).toHaveAttribute("aria-valuetext", "Modules that existed by 2013-01");
-  await slider.fill("0");
+  const slider = page.getByRole("slider", { name: "Month" });
+  await expect(slider).toHaveAttribute("aria-valuetext", "2013-01");
+  await slider.fill(String(+(await slider.getAttribute("min"))!));
   await expect(page).toHaveURL(/asof=\d{4}-\d{2}/);
-  const box = (await slider.boundingBox())!;                       // clicking the track moves the thumb, and a drag keeps going
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(page).toHaveURL(/asof=\d{4}-\d{2}/);
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.9, box.y + box.height / 2, { steps: 10 });
-  await page.mouse.up();
-  const dragged = await slider.inputValue();
-  expect(+dragged).toBeGreaterThan(+(await slider.getAttribute("max"))! / 2);
   await slider.press("End");
   await expect(page).not.toHaveURL(/asof=/);
-  await expect(page.getByText("today", { exact: true })).toBeVisible();
+  await page.getByLabel("Period").selectOption("2020");
+  await expect(slider).toHaveAttribute("aria-valuetext", "2020-12");               // the cursor stays inside the period, at its end
+  await expect.poll(async () => +(await slider.getAttribute("max"))! - +(await slider.getAttribute("min"))!).toBe(11);
+  await slider.fill(String(+(await slider.getAttribute("min"))!));
+  await expect(page).toHaveURL(/asof=2020-01/);
+  await page.getByLabel("Period").selectOption("2021");
+  await expect(page).not.toHaveURL(/asof=/);                                         // choosing a new period starts the cursor at its end
+  await page.getByLabel("Period").selectOption("custom");
+  await expect(page.getByLabel("from")).toBeVisible();
+  await page.getByLabel("Period").selectOption("any");
+  await expect(page).not.toHaveURL(/from=|to=/);
   await noError(page);
 });
 
@@ -1139,11 +1132,12 @@ test("timeline range opens the graph with a month window", async ({ page }) => {
   await page.getByRole("link", { name: "Open this range in the Graph" }).waitFor();
   await page.goto("graph?from=2024-01&to=2024-03");
   await page.waitForSelector("canvas");
-  const win = page.getByRole("group", { name: "Month window" });
-  await expect(win).toContainText("Window 2024-01 to 2024-03");
-  await expect(win).toContainText(/\d+ modules with commits/);
-  await win.getByRole("button", { name: "Clear window" }).click();
-  await expect(win).toHaveCount(0);
+  const period = page.getByRole("group", { name: "Time" });
+  await expect(page.getByLabel("Period")).toHaveValue("custom");
+  await expect(page.getByLabel("from")).toHaveValue("2024-01");
+  await expect(period).toContainText(/\d+ modules with commits/);
+  await page.getByLabel("Period").selectOption("any");
+  await expect(period).not.toContainText("modules with commits");
 });
 
 test("graph: filters, size, colour and view are in the URL and survive a reload", async ({ page }) => {
@@ -1198,7 +1192,7 @@ test("timeline: clicking a burst of commits opens the graph on its months", asyn
   expect(at).not.toBeNull();
   await page.mouse.click(at!.x, at!.y);
   await expect(page).toHaveURL(/\/graph\?from=\d{4}-\d\d&to=\d{4}-\d\d/);
-  await expect(page.getByRole("group", { name: "Month window" })).toContainText(/Window \d{4}-\d\d to \d{4}-\d\d/);
+  await expect(page.getByRole("group", { name: "Time" })).toContainText(/\d+ modules with commits/);
 });
 
 test("extension points: pick a core type and see the add-ons that extend it, grouped by status", async ({ page }) => {
@@ -1283,7 +1277,7 @@ test("graph: selection and expansion are in the URL, so Back and Forward step th
 test("graph: sweep adheres to the focused subgraph", async ({ page }) => {
   await page.goto("graph");
   await page.waitForSelector("canvas");
-  const minYear = +(await page.getByRole("slider").first().getAttribute("min"))!;
+  const minYear = (+(await page.getByLabel("Period").locator("option").nth(1).getAttribute("value"))!);
   const month = page.getByRole("slider", { name: "Month" });
   await month.evaluate((el: HTMLInputElement, v) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, String(v));
@@ -1303,13 +1297,11 @@ test("graph: sweep month range adapts to the focused module", async ({ page }) =
   await page.goto("graph");
   await page.waitForSelector("canvas");
   const month = page.getByRole("slider", { name: "Month" });
-  await expect(month).toHaveAttribute("aria-valuetext", /^2010-(0[89]|1)/);
   const globalMin = +(await month.getAttribute("min"))!;
   await page.getByLabel("Select a module").selectOption({ label: "ascanrules" });
   await page.getByRole("group", { name: "Focus mode" }).getByRole("button", { name: "Lock focus" }).click();
-  // The slider's min and current value should jump to the first month ascanrules had a commit (somewhere in 2014)
+  // The slider's minimum should jump to the first month ascanrules had a commit (somewhere in 2014)
   await expect.poll(async () => +(await month.getAttribute("min"))!, { timeout: 10000 }).toBeGreaterThan(globalMin);
-  await expect(month).toHaveAttribute("aria-valuetext", /^2014-/);
   const focusedMin = +(await month.getAttribute("min"))!;
   await page.keyboard.press("f");
   // Unlocking restores the full range
@@ -1457,4 +1449,55 @@ test("graph: Esc closes the search pop-up first and leaves the tour running", as
   await expect(page.getByText(/step 1 of 3/)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByText(/step 1 of 3/)).toHaveCount(0);
+});
+
+test("graph: a trail of captured views, with notes and dates, is in the URL and can be walked through", async ({ page }) => {
+  const common = "module:zap-extensions:addOns/commonlib", asc = "module:zap-extensions:addOns/ascanrules";
+  await page.goto("graph?colour=churn&sel=" + encodeURIComponent(common));
+  await page.waitForSelector("canvas");
+  await page.getByRole("button", { name: "Add to trail" }).click();
+  await page.getByLabel("Note for step 1").fill("The shared base");
+  await expect(page.getByText("Your trail (1 of 10 steps)")).toBeVisible();
+  const trail = new URL(page.url()).searchParams.get("trail")!;
+  await expect(trail).toContain("colour=churn");
+  await page.goto("graph?asof=2024-01&sel=" + encodeURIComponent(asc) + "&trail=" + encodeURIComponent(trail));
+  await page.waitForSelector("canvas");
+  await page.getByRole("button", { name: "Add to trail" }).click();
+  await expect(page).toHaveURL(/trail=.*asof%3D2024-01/);
+  await page.getByLabel("Note for step 2").fill("Uses it, with optional extras");
+  await page.getByRole("button", { name: "Move step 2 up" }).click();
+  await page.getByRole("button", { name: "Walk through" }).click();
+  await expect(page.getByText(/Your trail · step 1 of 2/)).toBeVisible();
+  await expect(page).toHaveURL(/asof=2024-01/);
+  await expect(page.getByText("Uses it, with optional extras")).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByText("The shared base")).toBeVisible();
+  await expect(page).toHaveURL(/colour=churn/);
+  await expect(page).not.toHaveURL(/asof=/);
+  await page.getByRole("button", { name: "End tour" }).click();
+  await expect(page.getByLabel("Note for step 2")).toHaveValue("The shared base");
+  await page.getByRole("button", { name: "Remove step 2" }).click();
+  await expect(page.getByText("Your trail (1 of 10 steps)")).toBeVisible();
+  await page.getByRole("button", { name: "Clear trail" }).click();
+  await expect(page.getByRole("region", { name: "Your trail" })).toHaveCount(0);
+  await noError(page);
+});
+
+test("graph: Add this view to my trail appears only once the view has something to capture", async ({ page }) => {
+  await page.goto("graph");
+  await page.waitForSelector("canvas");
+  await expect(page.getByRole("button", { name: "Add this view to my trail" })).toHaveCount(0);
+  await page.getByLabel("Colour by").selectOption("churn");
+  await expect(page.getByRole("button", { name: "Add this view to my trail" })).toBeVisible();
+});
+
+test("graph: a built-in tour can be copied into the trail and edited", async ({ page }) => {
+  await page.goto("graph");
+  await page.waitForSelector("canvas");
+  await page.getByRole("button", { name: "Optional dependencies" }).click();
+  await page.getByRole("button", { name: "Edit a copy" }).click();
+  await expect(page.getByText("Your trail (3 of 10 steps)")).toBeVisible();
+  await expect(page).not.toHaveURL(/tour=/);
+  await expect(page.getByLabel("Note for step 1")).toHaveValue(/Colour by how it is depended on/);
+  await noError(page);
 });

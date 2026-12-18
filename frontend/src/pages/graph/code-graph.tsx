@@ -97,26 +97,44 @@ const hashOf = (k: string) => [...k].reduce((h, c) => (h * 31 + c.charCodeAt(0))
 const CORE_MODULE = "module:zaproxy:zap";
 const EXT = (id: string) => `module:zap-extensions:addOns/${id}`;
 /** Guided tours: each step sets the Graph's view through the address (the keys below are cleared first), with a sentence on what to look at. */
-const TOUR_KEYS = ["view", "edges", "size", "colour", "sel", "focus", "reach", "hops", "exp", "find", "lang", "year", "asof", "hide"];
-const TOURS: { id: string; title: string; steps: { say: string; set: Record<string, string> }[] }[] = [
+const TOUR_KEYS = ["view", "edges", "size", "colour", "sel", "focus", "reach", "hops", "exp", "find", "lang", "asof", "hide", "from", "to", "who", "whomode"];
+const TOURS: { id: string; title: string; steps: Step[] }[] = [
   { id: "deps", title: "How add-ons depend on each other", steps: [
-    { say: "Each arrow runs from an add-on to an add-on it depends on, and bigger nodes are depended on by more add-ons. Modules with no dependency links are left out.", set: { view: "deps" } },
-    { say: "Select a module to see its links. commonlib is the shared base: the table lists what it depends on (Out) and what depends on it (In).", set: { view: "deps", sel: EXT("commonlib") } },
-    { say: "Locked on commonlib with Dependents (all levels): everything that would be affected by a change to it, through every level, and the rest faded.", set: { view: "deps", focus: EXT("commonlib"), reach: "dependents" } },
-    { say: "Colour by longest dependency chain: the colour is how many add-ons are stacked below each one, so the deepest ones are the most exposed to change underneath them.", set: { view: "deps", colour: "layer" } },
+    { note: "Each arrow runs from an add-on to an add-on it depends on, and bigger nodes are depended on by more add-ons. Modules with no dependency links are left out.", set: { view: "deps" } },
+    { note: "Select a module to see its links. commonlib is the shared base: the table lists what it depends on (Out) and what depends on it (In).", set: { view: "deps", sel: EXT("commonlib") } },
+    { note: "Locked on commonlib with Dependents (all levels): everything that would be affected by a change to it, through every level, and the rest faded.", set: { view: "deps", focus: EXT("commonlib"), reach: "dependents" } },
+    { note: "Colour by longest dependency chain: the colour is how many add-ons are stacked below each one, so the deepest ones are the most exposed to change underneath them.", set: { view: "deps", colour: "layer" } },
   ] },
   { id: "optional", title: "Optional dependencies", steps: [
-    { say: "Colour by how it is depended on: blue add-ons are needed by hard dependencies, purple by both kinds, orange only optionally, and grey by nothing.", set: { view: "deps", colour: "kind" } },
-    { say: "ascanrules needs commonlib, network and oast, but uses custompayloads only through one extension, so that link is dashed (optional).", set: { view: "deps", colour: "kind", sel: EXT("ascanrules") } },
-    { say: "spider is only ever depended on optionally: none of the add-ons that use it need it to load.", set: { view: "deps", colour: "kind", sel: EXT("spider") } },
+    { note: "Colour by how it is depended on: blue add-ons are needed by hard dependencies, purple by both kinds, orange only optionally, and grey by nothing.", set: { view: "deps", colour: "kind" } },
+    { note: "ascanrules needs commonlib, network and oast, but uses custompayloads only through one extension, so that link is dashed (optional).", set: { view: "deps", colour: "kind", sel: EXT("ascanrules") } },
+    { note: "spider is only ever depended on optionally: none of the add-ons that use it need it to load.", set: { view: "deps", colour: "kind", sel: EXT("spider") } },
   ] },
   { id: "recent", title: "Where the work is happening", steps: [
-    { say: "Colour by recent commits: the darker the colour, the more commits in the last 12 months.", set: { colour: "churn", size: "commits" } },
-    { say: "Colour by last activity: how many days before the newest commit each module was last changed (0 to 180).", set: { colour: "recency" } },
-    { say: "Colour by main language shows what each module is mostly made of.", set: { colour: "language" } },
+    { note: "Colour by recent commits: the darker the colour, the more commits in the last 12 months.", set: { colour: "churn", size: "commits" } },
+    { note: "Colour by last activity: how many days before the newest commit each module was last changed (0 to 180).", set: { colour: "recency" } },
+    { note: "Colour by main language shows what each module is mostly made of.", set: { colour: "language" } },
   ] },
 ];
 const TOUR_BTN = "flex items-center gap-1.5 px-3 py-1 rounded-md bg-indigo-600 text-white text-sm font-semibold border border-indigo-700 hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600";
+const TRAIL_MAX = 10, NOTE_MAX = 300;
+/** One step of a tour or a trail: the view to show (address parameters from TOUR_KEYS) and a note on what to look at. */
+type Step = { note: string; set: Record<string, string> };
+const esc = (t: string) => t.replace(/[%|;&=]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
+/** A trail is in the address as `trail=<key>=<value>&<key>=<value>;<note>|...`, with only `% | ; & =` escaped inside values, so a link stays readable and carries the whole trail. */
+const trailParam = (steps: Step[]) => steps.map(x => Object.entries(x.set).map(([k, v]) => `${k}=${esc(v)}`).join("&") + (x.note ? ";" + esc(x.note) : "")).join("|");
+const decode = (t: string) => { try { return decodeURIComponent(t); } catch { return ""; } };   // a damaged piece is dropped
+const parseTrail = (raw: string): Step[] => raw.split("|").filter(Boolean).slice(0, TRAIL_MAX).map(part => {
+  const i = part.indexOf(";"), set: Record<string, string> = {};
+  for (const kv of (i < 0 ? part : part.slice(0, i)).split("&")) { const j = kv.indexOf("="), k = kv.slice(0, j); if (j > 0 && TOUR_KEYS.includes(k)) set[k] = decode(kv.slice(j + 1)); }
+  return { note: i < 0 ? "" : decode(part.slice(i + 1)).slice(0, NOTE_MAX), set };
+});
+/** A short description of a step's view, for a step with no note and for the trail editor. */
+function describeStep(set: Record<string, string>): string {
+  const parts = [set.sel ? labelOf(set.sel) : "", set.focus ? `focus on ${labelOf(set.focus)}` : "", set.view === "deps" ? "add-on dependencies" : "", set.colour ? `colour: ${set.colour}` : "",
+    set.lang ? `language ${set.lang}` : "", set.from && set.to ? `${set.from} to ${set.to}` : "", set.asof ? `as of ${set.asof}` : "", set.exp ? "expanded" : "", set.who ? `${set.whomode === "only" ? "only" : "including"} ${set.who}` : "", set.find ? `find "${set.find}"` : ""];
+  return parts.filter(Boolean).join(", ") || "whole graph";
+}
 const TOUR_CLEAR = Object.fromEntries(TOUR_KEYS.map(k => [k, ""]));
 const isAddOnModule = (id: string) => id.startsWith("module:zap-extensions:addOns/") || id === "module:zap-hud:src";
 
@@ -373,20 +391,35 @@ export default function CodeGraphView() {
   }, { replace });
   const sel = params.get("sel") ?? "";
   const setSel = (v: string, replace = false) => update({ sel: v }, replace);
-  const tour = TOURS.find(t => t.id === params.get("tour")), tourStep = tour ? Math.min(Math.max(0, +(params.get("step") ?? 0) || 0), tour.steps.length - 1) : 0;
+  const trailRaw = params.get("trail") ?? "";
+  const trail = useMemo(() => parseTrail(trailRaw), [trailRaw]);
+  const setTrail = (steps: Step[]) => put({ trail: trailParam(steps) });
+  const captureView = (): Record<string, string> => Object.fromEntries(TOUR_KEYS.map(k => [k, params.get(k) ?? ""]).filter(([, v]) => v));
+  const canCapture = TOUR_KEYS.some(k => params.get(k));      // on the plain default view there is nothing to capture
+  const addStep = () => { if (trail.length < TRAIL_MAX) setTrail([...trail, { note: "", set: captureView() }]); };
+  const tours = useMemo(() => [...TOURS, ...(trail.length ? [{ id: "trail", title: "Your trail", steps: trail }] : [])], [trail]);
+  const [copied, setCopied] = useState(false);
+  const copyTrail = () => {
+    const u = new URL(window.location.href); u.search = new URLSearchParams({ trail: trailParam(trail) }).toString();
+    navigator.clipboard?.writeText(u.toString()).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2000); }, () => {});
+  };
+  const tour = tours.find(t => t.id === params.get("tour")), tourStep = tour ? Math.min(Math.max(0, +(params.get("step") ?? 0) || 0), tour.steps.length - 1) : 0;
   // Ending a tour puts the address back as it was when the tour began (kept for the tab, so a reload mid-tour still restores it).
   const startTour = (id: string) => {
     const q = new URLSearchParams(params); q.delete("tour"); q.delete("step");
     try { sessionStorage.setItem("atlas.tourOrigin", q.toString()); } catch { /* storage unavailable: the tour just ends in place */ }
     goTour(id, 0);
   };
-  const endTour = () => {
+  const leaveTour = (extra: Record<string, string> = {}) => {      // back to the address from before the tour (or, with no record of it, this one without the tour), plus `extra`
     let saved: string | null = null;
     try { saved = sessionStorage.getItem("atlas.tourOrigin"); sessionStorage.removeItem("atlas.tourOrigin"); } catch { /* ignore */ }
-    if (saved === null) update({ tour: "", step: "" }); else setParams(new URLSearchParams(saved), { replace: true });
+    const q = new URLSearchParams(saved ?? params); if (saved === null) { q.delete("tour"); q.delete("step"); }
+    for (const [k, v] of Object.entries(extra)) v ? q.set(k, v) : q.delete(k);
+    setParams(q, { replace: true });
   };
+  const endTour = () => leaveTour();
   const goTour = (id: string, step: number) => {
-    const t = TOURS.find(x => x.id === id);
+    const t = tours.find(x => x.id === id);
     if (t) update({ ...TOUR_CLEAR, ...t.steps[step].set, tour: id, step: step ? String(step) : "" });
   };
   useEffect(() => {      // Esc ends the tour, unless it is meant for a field or a list that is open
@@ -432,24 +465,13 @@ export default function CodeGraphView() {
   const setLang = (v: string) => put({ lang: v });
   const find = params.get("find") ?? "";
   const setFind = (v: string) => put({ find: v });
-  const year = /^\d{4}$/.test(params.get("year") ?? "") ? +params.get("year")! : null;    // null: every year
-  const setYear = (v: number | null) => put({ year: v == null ? "" : String(v) });
-  // Like the as-of slider below: it follows the pointer through its own value, and the address catches up when it pauses.
-  const [yearDraft, setYearDraft] = useState<number | null>(null);
-  const yearTimer = useRef(0);
-  useEffect(() => { setYearDraft(null); }, [year]);
-  useEffect(() => () => window.clearTimeout(yearTimer.current), []);
-  const asof = /^\d{4}-\d{2}$/.test(params.get("asof") ?? "") ? params.get("asof")! : "";      // "" : today; otherwise fade modules whose first commit is later than this month
-  const setAsof = (v: string) => put({ asof: v });
-  // The slider follows the pointer through its own value; the address and the graph catch up when it pauses, so a drag is not interrupted by a re-render.
-  const [asofDraft, setAsofDraft] = useState<number | null>(null);
-  const asofTimer = useRef(0);
-  useEffect(() => { setAsofDraft(null); }, [asof]);
-  useEffect(() => () => window.clearTimeout(asofTimer.current), []);
-  // A window of months from the link (?from=YYYY-MM&to=YYYY-MM), e.g. from the Timeline: modules with no commits in it are faded.
+  // Time has two parts. The period (?from=&to=, months) is the stretch being looked at: modules with no commits in it are faded. The cursor (?asof=,
+  // a month inside the period; empty is its end) is the moment shown: modules whose first commit is later are faded. The sweep below the graph moves the cursor.
+  const asof = /^\d{4}-\d{2}$/.test(params.get("asof") ?? "") ? params.get("asof")! : "";
+  const setAsof = useCallback((v: string) => setParams(prev => { const q = new URLSearchParams(prev); v ? q.set("asof", v) : q.delete("asof"); return q.toString() === prev.toString() ? prev : q; }, { replace: true }), [setParams]);
   const monthParam = (k: string) => (/^\d{4}-\d{2}$/.test(params.get(k) ?? "") ? params.get(k)! : "");
   const fromParam = monthParam("from"), toParam = monthParam("to");
-  const win = useMemo(() => (fromParam && toParam ? { from: fromParam, to: toParam } : null), [fromParam, toParam]);   // the URL is the state, so Back restores a cleared window
+  const win = useMemo(() => (fromParam && toParam ? { from: fromParam, to: toParam } : null), [fromParam, toParam]);   // the URL is the state, so Back restores a cleared period
   const winBots = params.get("bots") === "1";
   const setWinBots = (v: boolean) => put({ bots: v ? "1" : "" });
   const [winCommits, setWinCommits] = useState<Map<string, number> | null>(null);   // module -> commits in the window; null: no window or not loaded
@@ -611,7 +633,7 @@ export default function CodeGraphView() {
       : { pairs: [] as Pair[], childParent: new Map<string, string>(), kinds: new Map<string, Kind>() }),
     [data, types, effectiveEvidence, expanded, modes, detail, indexes]);
   const styleRef = useRef<any>({});
-  styleRef.current = { optionalOn, newest, churn, layers, dependents, sizeBy, colourBy, year, asof, winCommits, activity, years, maxOf, typeParent, kinds, fileActivity, maxFile, lang, langs, hiddenRepos };
+  styleRef.current = { optionalOn, newest, churn, layers, dependents, sizeBy, colourBy, asof, winCommits, activity, years, maxOf, typeParent, kinds, fileActivity, maxFile, lang, langs, hiddenRepos };
   const graph = useMemo(
     () => (data ? buildGraph(data.nodes, pairs, typeParent, kinds, positions.current, positions.current.size === 0, view === "deps") : null),
     [data, pairs, typeParent, kinds, view]);
@@ -632,8 +654,7 @@ export default function CodeGraphView() {
     if (st.lang && owner.startsWith("module:") && (st.langs.share.get(owner)?.get(st.lang) ?? 0) < LANG_SHARE) return true;
     if (st.winCommits && owner.startsWith("module:") && !st.winCommits.has(owner)) return true;
     const act = actOf(n);
-    if (st.asof && act && act.first.slice(0, 7) > st.asof) return true;
-    return st.year != null && !!act && (yearOf(act.first) > st.year || yearOf(act.last) < st.year);
+    return !!st.asof && !!act && act.first.slice(0, 7) > st.asof;
   };
   const sweepColor = useCallback((id: string) => REPO_COLOR[repoOf(id)] ?? "#7e92a4", []);
   /** Size by activity, colour by recency, and fade by year, applied on top of the graph's own attributes. */
@@ -731,7 +752,7 @@ export default function CodeGraphView() {
     }
     return dist;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graph, data, reach, focusNode, focusHops, focusHideUtilities, hiddenRepos, lang, year, asof, winCommits, activity, fileActivity, langs, typeParent, kinds]);
+  }, [graph, data, reach, focusNode, focusHops, focusHideUtilities, hiddenRepos, lang, asof, winCommits, activity, fileActivity, langs, typeParent, kinds]);
   const focusRef = useRef<{ node: string; set: Map<string, number> | null }>({ node: "", set: null });
   focusRef.current = { node: focusNode, set: focusSet };
   const focusModules = useMemo(() => {
@@ -754,7 +775,8 @@ export default function CodeGraphView() {
     if (!Number.isFinite(x0)) return null;
     return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, rx: Math.max(20, (x1 - x0) / 2), ry: Math.max(20, (y1 - y0) / 2) };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusSet, hiddenRepos, lang, year, asof, winCommits]);
+    // asof is left out of the dependencies: the sweep moves it every month, and a new function each time would restart the sweep's animation
+  }, [focusSet, hiddenRepos, lang, winCommits]);
   /** Resize to the container, then zoom out just enough to leave a margin round the nodes for the sweep's contributors. */
   const fitSweep = useCallback(() => {
     const s = sigma.current;
@@ -775,7 +797,7 @@ export default function CodeGraphView() {
     const a = g.getNodeAttributes(id);
     return s.graphToViewport({ x: a.x, y: a.y });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusSet, hiddenRepos, lang, year, asof, winCommits, sel]);
+    }, [focusSet, hiddenRepos, lang, winCommits, sel]);
 
   useEffect(() => {
     if (!graph || !box.current) return;
@@ -863,7 +885,7 @@ export default function CodeGraphView() {
     return () => { camera.current = s.getCamera().getState(); watch.disconnect(); theme.disconnect(); s.kill(); under.remove(); underRef.current = null; sigma.current = null; };
   }, [graph]);
 
-  useEffect(() => { sigma.current?.refresh(); }, [sel, focusSet, sizeBy, colourBy, churn, layers, dependents, optionalOn, year, asof, winCommits, activity, fileActivity, lang, hiddenRepos, langs]);
+  useEffect(() => { sigma.current?.refresh(); }, [sel, focusSet, sizeBy, colourBy, churn, layers, dependents, optionalOn, asof, winCommits, activity, fileActivity, lang, hiddenRepos, langs]);
   // Expanded modules: "id" for types, "id~files" for files, separated by "|". The URL is the state; this brings the view in line with it.
   const expParam = params.get("exp") ?? "";
   const wanted = useMemo(() => expParam ? expParam.split("|").map(e => { const [id, m] = e.split("~"); return [id, (m === "files" ? "files" : "types") as Mode] as const; }) : [], [expParam]);
@@ -970,11 +992,12 @@ export default function CodeGraphView() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-slate-600">Guided tours:</span>
             {TOURS.map(t => <button key={t.id} className={chip(false)} onClick={() => startTour(t.id)}>{t.title}</button>)}
+            {canCapture && <button className={chip(false)} disabled={trail.length >= TRAIL_MAX} title="Add what is on screen now (selection, colours, date, expanded modules) as a step in your own trail" onClick={addStep}>Add this view to my trail</button>}
           </div>
         ) : (
           <div className="rounded border border-slate-300 bg-white px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-semibold">{tour.title} · step {tourStep + 1} of {tour.steps.length}</span>
-            <span className="text-slate-700 flex-1 min-w-[16rem]">{tour.steps[tourStep].say}</span>
+            <span className="text-slate-700 flex-1 min-w-[16rem]">{tour.steps[tourStep].note || describeStep(tour.steps[tourStep].set)}</span>
             <span className="flex gap-2">
               <button className={TOUR_BTN} disabled={tourStep === 0} onClick={() => goTour(tour.id, tourStep - 1)}>
                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 010 11H11" /></svg>Back
@@ -982,6 +1005,7 @@ export default function CodeGraphView() {
               <button className={TOUR_BTN} disabled={tourStep === tour.steps.length - 1} onClick={() => goTour(tour.id, tourStep + 1)}>
                 Next<svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 000 11H13" /></svg>
               </button>
+              {tour.id !== "trail" && <button className={chip(false)} title="Copy this tour into your trail, to change it" onClick={() => { if (!trail.length || window.confirm("Replace your trail with a copy of this tour?")) leaveTour({ trail: trailParam(tour.steps) }); }}>Edit a copy</button>}
               <button className={TOUR_BTN} title="End the tour (Esc)" onClick={endTour}>
                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" /></svg>End tour
               </button>
@@ -989,6 +1013,30 @@ export default function CodeGraphView() {
           </div>
         )}
       </div>
+      {!tour && trail.length > 0 && (
+        <div className="rounded border border-slate-300 bg-white px-3 py-2 text-sm space-y-1" role="region" aria-label="Your trail">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold">Your trail ({trail.length} of {TRAIL_MAX} steps)</span>
+            <button className={TOUR_BTN} onClick={() => startTour("trail")}>Walk through</button>
+            <button className={chip(false)} onClick={copyTrail}>{copied ? "Link copied" : "Copy link"}</button>
+            <button className={chip(false)} onClick={() => setTrail([])}>Clear trail</button>
+          </div>
+          <ol className="space-y-1">
+            {trail.map((x, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-2">
+                <span className="tabular-nums text-slate-500 w-4 text-right">{i + 1}</span>
+                <button className="text-indigo-600 hover:underline text-left" title="Show this step" onClick={() => update({ ...TOUR_CLEAR, ...x.set }, true)}>{describeStep(x.set)}</button>
+                <input className="flex-1 min-w-[12rem] border border-slate-300 rounded px-2 py-0.5 bg-white" aria-label={`Note for step ${i + 1}`} placeholder="Note (what to look at here)" maxLength={NOTE_MAX}
+                  value={x.note} onChange={e => setTrail(trail.map((y, j) => (j === i ? { ...y, note: e.target.value } : y)))} />
+                <button className={chip(false)} disabled={!canCapture} title="Replace this step's view with what is on screen now" onClick={() => setTrail(trail.map((y, j) => (j === i ? { ...y, set: captureView() } : y)))}>Use current view</button>
+                <button className={chip(false)} disabled={i === 0} aria-label={`Move step ${i + 1} up`} onClick={() => setTrail(trail.map((_, j, a) => (j === i - 1 ? a[i] : j === i ? a[i - 1] : a[j])))}>↑</button>
+                <button className={chip(false)} disabled={i === trail.length - 1} aria-label={`Move step ${i + 1} down`} onClick={() => setTrail(trail.map((_, j, a) => (j === i + 1 ? a[i] : j === i ? a[i + 1] : a[j])))}>↓</button>
+                <button className={chip(false)} aria-label={`Remove step ${i + 1}`} onClick={() => setTrail(trail.filter((_, j) => j !== i))}>✕</button>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <div className="flex gap-1" role="group" aria-label="View">
           <button aria-pressed={view === "all"} className={chip(view === "all")}
@@ -1080,39 +1128,35 @@ export default function CodeGraphView() {
             className="border border-slate-300 rounded px-2 py-1 bg-white w-44" />
           <datalist id="graph-find">{[...findMap.keys()].map(k => <option key={k} value={k} />)}</datalist>
         </label>
-        {win && (
-          <div className="flex flex-wrap items-center gap-2 text-xs" role="group" aria-label="Month window">
-            <span className="font-semibold">Window {win.from} to {win.to}</span>
-            <span className="text-slate-600">{winCommits ? `${winCommits.size} modules with commits` : "Loading…"}; the rest are faded</span>
-            <label className="flex items-center gap-1"><input type="checkbox" checked={winBots} onChange={e => setWinBots(e.target.checked)} />Include bots</label>
-            <button className={chip(false)} onClick={() => setParams(p => { const q = new URLSearchParams(p); q.delete("from"); q.delete("to"); return q; })}>Clear window</button>
-          </div>
-        )}
-        {years && (() => {
-          const pos = yearDraft ?? year ?? years.max + 1;
-          const shown = pos > years.max ? null : pos;
+        {years && months && (() => {
+          const full = win && win.from.endsWith("-01") && win.to === `${win.from.slice(0, 4)}-12` ? win.from.slice(0, 4) : "";
+          const period = !win ? "any" : full || "custom";
+          const choose = (v: string) => {
+            if (v === "any") put({ from: "", to: "", asof: "", bots: "" });
+            else if (v === "custom") put(full ? { to: `${full}-06`, asof: "" } : { from: win?.from ?? monthName(monthIdx(months.max) - 5), to: win?.to ?? months.max, asof: "" });   // a whole year is the year choice, so a custom range from it starts as its first half
+            else put({ from: `${v}-01`, to: `${v}-12`, asof: "" });
+          };
+          const setEnd = (k: "from" | "to", v: string) => {
+            if (!/^\d{4}-\d{2}$/.test(v) || !win) return;
+            put(k === "from" ? { from: v, to: v > win.to ? v : win.to, asof: "" } : { to: v, from: v < win.from ? v : win.from, asof: "" });
+          };
           return (
-            <label className="flex items-center gap-2">Year
-              <input type="range" min={years.min} max={years.max + 1} value={pos}
-                onChange={e => { const n = +e.target.value; setYearDraft(n); window.clearTimeout(yearTimer.current);
-                  yearTimer.current = window.setTimeout(() => setYear(n > years.max ? null : n), 150); }}
-                aria-valuetext={shown == null ? "Any year" : `Active in ${shown}`} />
-              <span className="w-28 shrink-0 whitespace-nowrap tabular-nums text-slate-600">{shown == null ? "any year" : `active in ${shown}`}</span>
-            </label>
-          );
-        })()}
-        {months && (() => {
-          const span = monthIdx(months.max) - monthIdx(months.min) + 1;           // the last position is "today"
-          const pos = asofDraft ?? (asof ? monthIdx(asof) - monthIdx(months.min) : span);
-          const shown = pos >= span ? "" : monthName(monthIdx(months.min) + pos);
-          return (
-            <label className="flex items-center gap-2">As of
-              <input type="range" min={0} max={span} value={pos}
-                onChange={e => { const n = +e.target.value; setAsofDraft(n); window.clearTimeout(asofTimer.current);
-                  asofTimer.current = window.setTimeout(() => setAsof(n >= span ? "" : monthName(monthIdx(months.min) + n)), 150); }}
-                aria-valuetext={shown ? `Modules that existed by ${shown}` : "Today"} />
-              <span className="w-40 shrink-0 whitespace-nowrap tabular-nums text-slate-600">{shown ? `existing by ${shown}` : "today"}</span>
-            </label>
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Time">
+              <label className="flex items-center gap-2">Period
+                <select className="border border-slate-300 rounded px-2 py-1 bg-white" value={period} onChange={e => choose(e.target.value)}>
+                  <option value="any">any time</option>
+                  {Array.from({ length: years.max - years.min + 1 }, (_, k) => years.min + k).map(y => <option key={y} value={y}>{y}</option>)}
+                  <option value="custom">custom range</option>
+                </select>
+              </label>
+              {win && period === "custom" && (<>
+                <label className="flex items-center gap-1 text-xs">from <input type="month" className="border border-slate-300 rounded px-1 py-0.5 bg-white" value={win.from} min={months.min} max={months.max} onChange={e => setEnd("from", e.target.value)} /></label>
+                <label className="flex items-center gap-1 text-xs">to <input type="month" className="border border-slate-300 rounded px-1 py-0.5 bg-white" value={win.to} min={months.min} max={months.max} onChange={e => setEnd("to", e.target.value)} /></label>
+              </>)}
+              {win && <span className="text-xs text-slate-600">{winCommits ? `${winCommits.size} modules with commits; the rest are faded` : "Loading…"}</span>}
+              {win && <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={winBots} onChange={e => setWinBots(e.target.checked)} />Include bots</label>}
+              <span className="text-xs text-slate-500">The slider under the graph picks the month shown within it.</span>
+            </div>
           );
         })()}
         {colourBy === "language" && (
@@ -1166,16 +1210,20 @@ export default function CodeGraphView() {
               <span key={r}><span className="inline-block w-2.5 h-2.5 rounded-full mr-1 align-middle" style={{ background: c }} />{r}</span>)}
             <span>{graph.order - typeParent.size} modules{counts.length > 0 && <> + {counts.map(([l, n]) => `${n} ${l}`).join(", ")}</>} · {graph.size} linked pairs</span>
           </div>
-          {years && <Sweep host={host} side={side} fit={fitSweep} onView={onView} snapshot={sweepSnapshot} bounds={nodeBounds} minYear={years.min} maxYear={years.max} label={short} nodePosition={sweepPosition} colorOf={sweepColor} focusModules={focusModules} window={win} />}
+          {years && <Sweep host={host} side={side} fit={fitSweep} onView={onView} snapshot={sweepSnapshot} bounds={nodeBounds} minYear={years.min} maxYear={years.max} label={short} nodePosition={sweepPosition} colorOf={sweepColor} focusModules={focusModules} window={win} cursor={asof} onCursor={setAsof} />}
         </div>
         <aside aria-live="polite" className="rounded-xl border border-slate-200 bg-white p-3 text-sm lg:max-h-[calc(60vh+2.5rem)] overflow-y-auto">
           {!sel ? <p className="text-slate-500 italic">Select a module in the graph or the list to see what it is linked to. Expand a module to see its most connected types, or its files and directories.</p> : (<>
             <div className="flex items-start justify-between gap-2">
               <h2 className="font-semibold break-all">{labelOf(sel)}</h2>
+              <span className="flex flex-wrap justify-end gap-1">
               <button aria-pressed={focusNode === sel} className={chip(focusNode === sel)}
                 onClick={() => setFocusNode(f => (f === sel ? "" : sel))}>
                 {focusNode === sel ? "Unlock" : "Focus"}
               </button>
+              <button className={chip(false)} disabled={trail.length >= TRAIL_MAX}
+                title={trail.length >= TRAIL_MAX ? `A trail holds up to ${TRAIL_MAX} steps` : "Add the current view, with this selection, as a step in your trail"} onClick={addStep}>Add to trail</button>
+              </span>
             </div>
             {isChild ? (
               <div className="text-xs text-slate-500 mb-2 space-y-1">
@@ -1219,7 +1267,7 @@ export default function CodeGraphView() {
           </>)}
         </aside>
       </div>
-      <p className="text-xs text-slate-400">Edge counts are resolved, inferred, and syntactic edges together. Hover a row for its edge types. Expanded modules show their {TOP_TYPES} most connected types; the rest stay inside the module node. Year fades modules whose first commit is later, or last commit earlier, than the chosen year Activity counts file changes under the module\'s current path only, so history from before a module moved there (most zap-extensions add-ons were reorganised in 2019) is not included, and a module with no commits in between still counts as active.</p>
+      <p className="text-xs text-slate-400">Edge counts are resolved, inferred, and syntactic edges together. Hover a row for its edge types. Expanded modules show their {TOP_TYPES} most connected types; the rest stay inside the module node. Period fades modules with no commits in it, and the time slider under the graph fades modules whose first commit is later than its month. Activity counts file changes under the module\'s current path only, so history from before a module moved there (most zap-extensions add-ons were reorganised in 2019) is not included, and a module with no commits in between still counts as active.</p>
     </div>
   );
 }

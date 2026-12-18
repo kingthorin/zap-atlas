@@ -91,10 +91,12 @@ export interface SweepProps {
   focusModules?: Set<string> | null;                              // when focus mode is active, only include commits to these modules
   window?: { from: string; to: string } | null;                  // "YYYY-MM" bounds: play only within these months
   minYear: number; maxYear: number;
+  cursor: string;                                                 // "YYYY-MM" the graph is shown as of, or "" for the end; the month slider here is that cursor
+  onCursor: (month: string) => void;
 }
 
 /** Plays through the months: the people who committed in a month swoop in, send pulses to the modules they touched, and leave. */
-export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodePosition, colorOf, label, focusModules, window: win, minYear, maxYear }: SweepProps) {
+export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodePosition, colorOf, label, focusModules, window: win, minYear, maxYear, cursor, onCursor }: SweepProps) {
   const now = new Date();
   const defaultLast = Math.min((maxYear - minYear) * 12 + 11, (now.getUTCFullYear() - minYear) * 12 + now.getUTCMonth());
   const [first, setFirst] = useState(0);                       // the first month that has any contribution
@@ -126,6 +128,10 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
       return q.toString() === prev.toString() ? prev : q;
     }, { replace: true });
   }, [pin, pinMode, setUrlParams]);   // add the matching people to the top 8, or show only them
+  useEffect(() => {                                     // a tour or trail step changes the address: follow it
+    setPin(urlParams.get("who") ?? "");
+    setPinMode(urlParams.get("whomode") === "only" ? "only" : "always");
+  }, [urlParams]);
   const [data, setData] = useState<AuthorMonths>({});
   const [rowW, setRowW] = useState(0);
   const [view, setView] = useState(0);                      // bumped when the graph moves, so a paused frame is drawn again
@@ -134,6 +140,21 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
   const shownMonth = useRef("");
   const held = useRef(false);                              // the paused frame is the generic still frame, not a moment of a run
   const month = `${minYear + Math.floor(idx / 12)}-${String(idx % 12 + 1).padStart(2, "0")}`;
+  const monthIdxOf = (m: string) => (+m.slice(0, 4) - minYear) * 12 + (+m.slice(5, 7) - 1);
+  const monthOf = (i: number) => `${minYear + Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, "0")}`;
+  const cursorRef = useRef(cursor);
+  cursorRef.current = cursor;
+  // The slider is the graph's cursor: moving it (or playing) writes the month out, and a cursor changed elsewhere (a link, Back, the period) moves the slider.
+  // The end of the range is written as "" (no month), which is what the graph treats as showing everything.
+  useEffect(() => {
+    if (!engaged && !playing) return;
+    const m = idx >= last ? "" : month;
+    if (m !== cursorRef.current) onCursor(m);
+  }, [idx, engaged, playing, last, month]);          // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (playing) return;
+    setIdx(cursor ? Math.min(last, Math.max(first, monthIdxOf(cursor))) : last);
+  }, [cursor]);                                      // eslint-disable-line react-hooks/exhaustive-deps
   const year = +month.slice(0, 4);
 
   useEffect(() => { let live = true; loadAuthorModules(year).then(d => live && setData(d)); return () => { live = false; }; }, [year]);
@@ -159,7 +180,9 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
       if (win) { lo = Math.max(lo, toIdx(win.from)); hi = Math.min(hi, toIdx(win.to)); if (lo > hi) { lo = toIdx(win.from); hi = Math.max(lo, toIdx(win.to)); } }   // play only inside the window
       setFirst(lo);
       setLast(hi);
-      setIdx(c => Math.min(hi, Math.max(lo, c)));
+      const cur = cursorRef.current, at = cur ? monthIdxOf(cur) : hi;
+      if (cur && (at < lo || at > hi)) onCursor(at > hi ? "" : monthOf(lo));      // the period moved past the cursor
+      setIdx(Math.min(hi, Math.max(lo, at)));
     })();
     return () => { live = false; };
   }, [minYear, maxYear, defaultLast, focusModules, win?.from, win?.to]);
@@ -421,7 +444,7 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
       {host && createPortal(<canvas ref={canvas} aria-hidden="true" className="absolute inset-0 pointer-events-none" />, host)}
       {outside && side && createPortal(names, side)}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-semibold">Sweep through time</span>
+        <span className="font-semibold" title="The slider sets the month the graph is shown as of: modules that did not exist yet are faded. Play moves it forward and shows who committed.">Time: sweep</span>
         <button className="flex items-center gap-1.5 px-3 py-1 rounded-md bg-indigo-600 text-white text-sm font-semibold border border-indigo-700 hover:bg-indigo-700"
           aria-pressed={playing} onClick={() => { setEngaged(true); if (!playing && idx >= last) setIdx(first); setPlaying(p => !p); }}>
           {playing
@@ -452,19 +475,19 @@ export default function Sweep({ host, side, fit, onView, snapshot, bounds, nodeP
         <label className="flex items-center gap-1"><input type="checkbox" checked={bots} onChange={e => setBots(e.target.checked)} />Include bots</label>
         <span className="flex items-center gap-1">
           <select aria-label="How to use the name text" value={pinMode} onChange={e => setPinMode(e.target.value as "always" | "only")}
-            className="border border-slate-300 rounded px-1 py-0.5 bg-white">
+            className="border border-slate-300 rounded px-2.5 py-1 text-sm bg-white">
             <option value="always">Always show</option>
             <option value="only">Only show</option>
           </select>
           <input aria-label="Name or username" value={pin} onChange={e => { setEngaged(true); setPin(e.target.value); }} placeholder="names, separated by commas"
-            className="border border-slate-300 rounded px-1.5 py-0.5 bg-white w-48" />
+            className="border border-slate-300 rounded px-2.5 py-1 text-sm bg-white w-48" />
         </span>
       </div>
       <details>
         <summary className="cursor-pointer">Name mapping{nameMap.size ? ` (${nameMap.size} names)` : ""}</summary>
         <label className="block mt-1">One rule per line: the names on the left (any case) are treated as one person and shown as the name on the right, or as the first name when there is no <code>=</code>. Added to the shared list in <code>contributors/aliases.json</code>, and saved in this browser only.
           <textarea aria-label="Name mapping" value={nameMapText} onChange={e => setNameMapText(e.target.value)} rows={3} spellCheck={false}
-            placeholder="kingthorin, Rick M, Rick Mitchell = kingthorin (Rick M)"
+            placeholder="ex: kingthorin, Rick M, Rick Mitchell = kingthorin (Rick M)"
             className="mt-1 block w-full max-w-xl border border-slate-300 rounded px-1.5 py-1 bg-white font-mono" />
         </label>
       </details>
