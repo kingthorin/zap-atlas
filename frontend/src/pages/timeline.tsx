@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { scopedTimeline, useScope } from "../lib/scope";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { scaleUtc } from "d3-scale";
 import { select } from "d3-selection";
 import { zoom as d3zoom, zoomIdentity, ZoomBehavior, ZoomTransform } from "d3-zoom";
 import { utcMonday } from "d3-time";
+import { contributorHref, knownContributors, slugOf as nameSlug } from "../lib/scope";
 import { CoreTeam, Milestone, ModuleTimeline, Story, Timeline, loadCommits, loadCoreTeam, loadMilestones, loadModuleTimeline, loadRepos, loadSectionTimeline, loadStories, historyLink, loadTimeline } from "../lib/data";
 import { Loading, ErrorBox } from "../components/ui";
 import { idPath } from "../lib/routes";
@@ -37,6 +38,16 @@ export default function TimelinePage() {
   const [tl, setTl] = useState<Timeline | null>(null);
   const [modTl, setModTl] = useState<ModuleTimeline>({});
   const [team, setTeam] = useState<CoreTeam | null>(null);
+  const { hash } = useLocation();
+  const anchorReady = !!tl && !!team;                                              // a lane or the core team lane exists once the data is in
+  useEffect(() => {                                                                  // an address like /timeline#core_team scrolls to that part of the chart
+    if (!hash || !anchorReady) return;
+    const el = document.getElementById(decodeURIComponent(hash.slice(1)));
+    if (el) requestAnimationFrame(() => el.scrollIntoView({ block: "center" }));
+  }, [hash, anchorReady]);
+  const [known, setKnown] = useState<Set<string>>(new Set());                     // credited people who also have commits, so a profile exists for them
+  useEffect(() => { knownContributors().then(setKnown).catch(() => {}); }, []);
+  const profileOf = (name: string) => (known.has(nameSlug(name)) ? contributorHref(name) : null);
   const [showTeam, setShowTeam] = useState(true);
   const [focus, setFocus] = useState("");                       // module id, or "" for all activity
   const [milestones, setMilestones] = useState<Milestone[]>([]);
@@ -266,7 +277,7 @@ export default function TimelinePage() {
       if (!who || !box0) return setTip(null);
       const iv = who.intervals.find(([a, b]) => Date.parse(a) <= at && at < (b ? Date.parse(b) : Infinity))!;
       const r0 = box0.getBoundingClientRect();
-      return setTip({ x: e.clientX - r0.left, y: e.clientY - r0.top, text: `${who.name} · in the credits' core team from ${iv[0]} ${iv[1] ? `to ${iv[1]}` : "to now"}` });
+      return setTip({ x: e.clientX - r0.left, y: e.clientY - r0.top, text: `${who.name} · in the credits' core team from ${iv[0]} ${iv[1] ? `to ${iv[1]}` : "to now"}${profileOf(who.name) ? " · click for their contributor mode" : ""}` });
     }
     if (lane < 0 || lane >= repos.length) return setTip(null);
     const { bars: lb, mode } = laneData[lane];
@@ -294,6 +305,13 @@ export default function TimelinePage() {
     if (!ctm) return;
     const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
     const lane = Math.floor((pt.y - TOP - STORY_H) / LANE_H);
+    if (showTeam && team && pt.y >= lanesBottom + TEAM_HEAD) {                      // a core team bar: open that person's contributor mode
+      const row = Math.floor((pt.y - lanesBottom - TEAM_HEAD) / TEAM_ROW), t = x.invert(pt.x).getTime();
+      const who = team.people.find(p => teamRows.rows.get(p.name) === row && p.intervals.some(([a, b]) => Date.parse(a) <= t && t < (b ? Date.parse(b) : Infinity)));
+      const href = who && profileOf(who.name);
+      if (href) window.location.assign(href);
+      return;
+    }
     if (lane < 0 || lane >= repos.length) return;
     const at = x.invert(pt.x).getTime();
     if (pt.y < TOP + STORY_H + lane * LANE_H + LANE_H - 26 + 5) {                  // a burst of commits: open the Graph on its months
@@ -397,7 +415,7 @@ export default function TimelinePage() {
               const vis = all.filter(b => inView(b.x0, b.x1));
               const max = Math.max(1, ...vis.map(b => b.v));
               return (
-                <g key={repo} pointerEvents="none" opacity={focus && repo !== focusRepo ? 0.25 : 1}>
+                <g key={repo} id={repo} pointerEvents="none" opacity={focus && repo !== focusRepo ? 0.25 : 1}>
                   <line x1={ML} x2={W - MR} y1={top + h + 4} y2={top + h + 4} stroke="currentColor" strokeOpacity={0.8} className="text-slate-500" />
                   {vis.map(b => {
                     const bh = Math.max(1, (b.v / max) * h);
@@ -419,7 +437,7 @@ export default function TimelinePage() {
           {repos.map((repo, i) => (
             <text key={repo} x={8} y={TOP + STORY_H + i * LANE_H + 22} fontSize="12" fontWeight="bold" fill="currentColor" className="text-slate-700">{repo}</text>
           ))}
-          <text x={8} y={TOP + 14} fontSize="12" fontWeight="bold" fill="currentColor" className="text-slate-700">Stories</text>
+          <text id="stories" x={8} y={TOP + 14} fontSize="12" fontWeight="bold" fill="currentColor" className="text-slate-700">Stories</text>
           <g clipPath="url(#plot)">
             {repos.map((repo, i) => releases.filter(m => m.repository === repo).map(m => {
               const top = TOP + STORY_H + i * LANE_H, mx = x(new Date(m.date));
@@ -449,7 +467,7 @@ export default function TimelinePage() {
             );
           })}
           {showTeam && team && (
-            <g>
+            <g id="core_team">
               <text x={8} y={lanesBottom + 16} fontSize="12" fontWeight="bold" fill="currentColor" className="text-slate-700">Core team</text>
               <text x={8} y={lanesBottom + 30} fontSize="9" fill="currentColor" className="text-slate-500">from the credits page</text>
               <g clipPath="url(#plot)">
@@ -499,7 +517,7 @@ export default function TimelinePage() {
             <table className="text-sm border-collapse" aria-label="Core team members and the periods they were listed">
               <thead><tr className="text-left text-slate-500 border-b border-slate-200"><th className="pr-4 pb-1">Member</th><th className="pb-1">Listed</th></tr></thead>
               <tbody className="divide-y divide-slate-100">
-                {team.people.map(p => <tr key={p.name}><td className="pr-4">{p.name}</td><td>{p.intervals.map(([a, b]) => `${a} to ${b ?? "now"}`).join("; ")}</td></tr>)}
+                {team.people.map(p => <tr key={p.name}><td className="pr-4">{profileOf(p.name) ? <a className="text-indigo-600 hover:underline" href={profileOf(p.name)!}>{p.name}</a> : p.name}</td><td>{p.intervals.map(([a, b]) => `${a} to ${b ?? "now"}`).join("; ")}</td></tr>)}
               </tbody>
             </table>
           </div>

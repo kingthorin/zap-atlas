@@ -22,5 +22,7 @@ export default defineConfig({
       },
     },
   },
+  // The dev server's pre-bundled dependencies (react, d3-*) get source maps that declare no sources; browsers warn about each one on every page.
+  optimizeDeps: { esbuildOptions: { sourcemap: false } },
   server: { port: 5173, open: false },
 });

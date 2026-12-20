@@ -1521,7 +1521,7 @@ test("contributor mode: /kingthorin is a profile, links keep the name, and Exit 
 });
 
 test("contributor mode: header links open pages on the person's active period", async ({ page }) => {
-  await page.goto("/kingthorin");
+  await page.goto("kingthorin");
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   for (const name of ["Graph", "Timeline", "History", "Releases"]) {
     await expect(nav.getByRole("link", { name })).toHaveAttribute("href", /\/kingthorin\/[a-z]+\?.*from=\d{4}-\d{2}/);
@@ -1530,16 +1530,36 @@ test("contributor mode: header links open pages on the person's active period", 
 });
 
 test("contributor mode: Stories lists only stories citing their commits, and the profile has a card", async ({ page }) => {
-  await page.goto("/kingthorin");
+  await page.goto("kingthorin");
   await expect(page.getByText("Stories citing their commits")).toBeVisible();
   await expect(page.locator("a[href*='/kingthorin/stories/']").first()).toBeVisible();
-  await page.goto("/kingthorin/stories");
+  await page.goto("kingthorin/stories");
   await expect(page.getByText(/^Only stories that cite commits by kingthorin/)).toBeVisible();
   const cards = page.locator("a[href*='/stories/']");
   await expect(cards.first()).toBeVisible();
   const scoped = await cards.count();
-  await page.goto("/stories");
+  await page.goto("stories");
   await expect(cards.nth(scoped)).toBeVisible();                                // the unscoped list has more cards
+});
+
+test("timeline: core team members with commits link to contributor mode", async ({ page }) => {
+  await page.goto("timeline");
+  await page.getByText("Table: core team from the credits page").click();
+  const table = page.getByRole("table", { name: "Core team members and the periods they were listed" });
+  const link = table.getByRole("link", { name: "Simon Bennetts" });
+  await expect(link).toBeVisible();
+  await expect(table.getByRole("link", { name: "Axel Neumann" })).toHaveCount(0);   // credited, but no commits under that name
+  await link.click();
+  await expect(page.getByRole("status")).toContainText("Showing only the work of");
+});
+
+test("timeline: #core_team and #<repository> anchors scroll to that part of the chart", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  for (const id of ["core_team", "zaproxy", "stories"]) {
+    await page.goto(`timeline#${id}`);
+    await expect(page.locator(`svg [id="${id}"]`)).toBeAttached();
+    await expect.poll(async () => page.locator(`svg [id="${id}"]`).evaluate(el => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; })).toBe(true);
+  }
 });
 
 test("contributor mode: History lists only their commits; an unknown name is not found", async ({ page }) => {

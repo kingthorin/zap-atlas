@@ -8,7 +8,7 @@ export interface Scope { slug: string; display: string; names: string[] }
 export const RESERVED = new Set(["repositories", "history", "timeline", "graph", "source", "lineage", "search", "stories", "commit", "addon", "module",
   "extension-points", "releases", "release", "doc", "symbol", "data", "assets"]);
 
-const slugOf = (s: string) => s.trim().toLowerCase().replace(/\s+/g, "-");
+export const slugOf = (s: string) => s.trim().toLowerCase().replace(/\s+/g, "-");
 export const ScopeContext = createContext<Scope | null>(null);
 export const useScope = () => useContext(ScopeContext);
 
@@ -64,3 +64,16 @@ export async function scopePeriod(scope: Scope): Promise<{ first: string; last: 
   months.sort();
   return { first: months[0], last: months[months.length - 1], repo: byRepo.sort((a, b) => b[1] - a[1])[0][0] };
 }
+
+/** The address slugs that open a contributor profile: every curated name and every git author name. A credited person with no commits has none. */
+export async function knownContributors(): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const p of (await loadContributorAliases()).people) for (const n of [p.display, ...p.names]) out.add(slugOf(n));
+  const years = new Set<number>();
+  for (const ys of Object.values(await loadHistoryIndex())) for (const y of Object.keys(ys)) years.add(+y);
+  for (const y of years) for (const rows of Object.values(await loadAuthorModules(y))) for (const [who] of rows) out.add(slugOf(who));
+  return out;
+}
+
+/** A full-page address into contributor mode for this name (the mode is chosen when the site loads). */
+export const contributorHref = (name: string) => `${import.meta.env.BASE_URL}${encodeURIComponent(slugOf(name))}`;
