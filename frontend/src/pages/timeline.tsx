@@ -42,8 +42,11 @@ export default function TimelinePage() {
   const anchorReady = !!tl && !!team;                                              // a lane or the core team lane exists once the data is in
   useEffect(() => {                                                                  // an address like /timeline#core_team scrolls to that part of the chart
     if (!hash || !anchorReady) return;
-    const el = document.getElementById(decodeURIComponent(hash.slice(1)));
-    if (el) requestAnimationFrame(() => el.scrollIntoView({ block: "center" }));
+    const id = decodeURIComponent(hash.slice(1));
+    const go = () => document.getElementById(id)?.scrollIntoView({ block: "center" });
+    go();
+    const again = window.setTimeout(go, 400);                                        // the page can still be settling (fonts, tables, the chart's size), which moves the target
+    return () => window.clearTimeout(again);
   }, [hash, anchorReady]);
   const [known, setKnown] = useState<Set<string>>(new Set());                     // credited people who also have commits, so a profile exists for them
   useEffect(() => { knownContributors().then(setKnown).catch(() => {}); }, []);
