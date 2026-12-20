@@ -84,12 +84,12 @@ function ReleaseStrip({ label, core, selected, onPick }: { label: string; core: 
         <g className="text-slate-500" fill="currentColor" fontSize="11">
           {years.map(d => (
             <g key={d.getTime()}>
-              <line x1={x(d)} x2={x(d)} y1={6} y2={STRIP_H - 16} stroke="currentColor" strokeOpacity={0.15} />
+              <line x1={x(d)} x2={x(d)} y1={6} y2={STRIP_H - 16} stroke="currentColor" strokeOpacity={0.45} />
               <text x={x(d) + 3} y={STRIP_H - 3}>{d.getUTCFullYear()}</text>
             </g>
           ))}
         </g>
-        <line x1={SML} x2={SW - SMR} y1={STRIP_H - 18} y2={STRIP_H - 18} stroke="currentColor" strokeOpacity={0.3} className="text-slate-400" />
+        <line x1={SML} x2={SW - SMR} y1={STRIP_H - 18} y2={STRIP_H - 18} stroke="currentColor" strokeWidth={1.5} className="text-slate-500" />
         {core.map(m => {
           const cx = x(new Date(m.date)), on = selected === m.id || tip?.id === m.id, h = major(m) ? 30 : 18;
           return (

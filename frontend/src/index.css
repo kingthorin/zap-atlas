@@ -24,6 +24,13 @@
 
 /* Dark theme: remaps the light slate/indigo utilities used by the components. */
 .dark { color-scheme: dark; }
+/* The "less" end of the contribution heat maps: a light grey in light mode, a dim one in dark mode, so empty days never read as white. */
+.heat-0 { background-color: #b4c0cf; }
+.dark .heat-0 { background-color: #64748b; }
+.dark .heat-1 { background-color: #35609f; }
+.dark .heat-2 { background-color: #3f78cf; }
+.dark .heat-3 { background-color: #6aa9f7; }
+.dark .heat-4 { background-color: #aebccf; }
 .dark .bg-white { background-color: #1e293b; }
 .dark .bg-slate-50 { background-color: #0f172a; }
 .dark .hover\:bg-slate-50:hover { background-color: #263349; }
