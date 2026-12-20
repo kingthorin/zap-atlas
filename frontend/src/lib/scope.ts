@@ -51,3 +51,16 @@ export async function scopedTimeline(scope: Scope): Promise<Timeline> {
   }
   return out;
 }
+
+/** The months a person was active (first and last) and the repository they changed most, for the header links in contributor mode. */
+export async function scopePeriod(scope: Scope): Promise<{ first: string; last: string; repo: string } | null> {
+  const tl = await scopedTimeline(scope), months: string[] = [], byRepo: [string, number][] = [];
+  for (const [repo, ms] of Object.entries(tl)) {
+    let n = 0;
+    for (const [m, c] of Object.entries(ms)) { months.push(m); n += c[0]; }
+    byRepo.push([repo, n]);
+  }
+  if (!months.length) return null;
+  months.sort();
+  return { first: months[0], last: months[months.length - 1], repo: byRepo.sort((a, b) => b[1] - a[1])[0][0] };
+}

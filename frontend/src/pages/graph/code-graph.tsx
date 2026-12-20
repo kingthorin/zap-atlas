@@ -419,6 +419,8 @@ export default function CodeGraphView() {
     setParams(q, { replace: true });
   };
   const endTour = () => leaveTour();
+  const endTourRef = useRef(endTour);        // the Esc handler is set up once per tour; it must end the tour with the current address, not the one when the tour began
+  endTourRef.current = endTour;
   const goTour = (id: string, step: number) => {
     const t = tours.find(x => x.id === id);
     if (t) update({ ...TOUR_CLEAR, ...t.steps[step].set, tour: id, step: step ? String(step) : "" });
@@ -427,7 +429,7 @@ export default function CodeGraphView() {
     if (!tour) return;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
-      if (e.key === "Escape" && !e.defaultPrevented && !(el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) && !document.querySelector('[role="dialog"]')) endTour();   // the search pop-up closes first
+      if (e.key === "Escape" && !e.defaultPrevented && !(el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) && !document.querySelector('[role="dialog"]')) endTourRef.current();   // the search pop-up closes first
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

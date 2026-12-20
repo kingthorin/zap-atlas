@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { NAV } from "../components/layout";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui";
-import { AuthorMonths, Commit, CoreWindows, Milestone, loadAuthorModules, loadCommits, loadCoreWindows, loadHistoryIndex, loadMilestones } from "../lib/data";
+import { AuthorMonths, Commit, CoreWindows, Milestone, Story, loadAuthorModules, loadCommits, loadCoreWindows, loadHistoryIndex, loadMilestones, loadStories, storyShare } from "../lib/data";
 import { useScope } from "../lib/scope";
 import { qv, routeForEntity } from "../lib/routes";
 
@@ -33,6 +33,7 @@ export default function Profile() {
   const scope = useScope()!;
   const [years, setYears] = useState<Record<string, AuthorMonths> | null>(null);
   const [recent, setRecent] = useState<Commit[]>([]);
+  const [tales, setTales] = useState<{ s: Story; n: number }[]>([]);
   const [releases, setReleases] = useState<{ m: Milestone; n: number }[]>([]);
   const navigate = useNavigate();
   const [hover, setHover] = useState<{ i: number; px: number } | null>(null);          // the month under the pointer and where to put the tip
@@ -50,6 +51,7 @@ export default function Profile() {
       const all = await Promise.all(Object.entries(ix).flatMap(([repo, y]) => newest.filter(n => y[n]).map(n => loadCommits(repo, n))));
       if (live) setRecent(all.flat().filter(c => mine.has(c.author_name.toLowerCase()) && c.parents.length < 2).sort((a, b) => b.committer_date.localeCompare(a.committer_date)).slice(0, 10));
     }).catch(() => {});
+    loadStories().then(all => live && setTales(all.map(s => ({ s, n: storyShare(s, scope.names) })).filter(t => t.n).sort((a, b) => b.n - a.n))).catch(() => {});
     Promise.all([loadMilestones(), loadCoreWindows()]).then(([ms, w]: [Milestone[], CoreWindows]) => {
       if (!live) return;
       const found = ms.flatMap(m => { const by = w[m.id]?.by ?? {}; const n = Object.entries(by).filter(([who]) => mine.has(who.toLowerCase())).reduce((a, [, c]) => a + c, 0); return n ? [{ m, n }] : []; });
@@ -102,9 +104,9 @@ export default function Profile() {
         </p>
         <p className="mt-2 flex flex-wrap gap-3 text-sm">
           <Link className="text-indigo-600 hover:underline" to={`/graph?from=${first}&to=${to}`}>Graph</Link>
-          <Link className="text-indigo-600 hover:underline" to="/timeline">Timeline</Link>
-          <Link className="text-indigo-600 hover:underline" to={`/history?repo=zap-extensions&from=${first}&to=${to}&author=${qv(scope.names[0])}`}>History</Link>
-          <Link className="text-indigo-600 hover:underline" to="/releases">Releases</Link>
+          <Link className="text-indigo-600 hover:underline" to={`/timeline?from=${first}&to=${to}`}>Timeline</Link>
+          <Link className="text-indigo-600 hover:underline" to={`/history?repo=${stats.repo[0]?.[0] ?? "zap-extensions"}&from=${first}&to=${to}&author=${qv(scope.names[0])}`}>History</Link>
+          <Link className="text-indigo-600 hover:underline" to={`/releases?from=${first}-01&to=${+to.slice(5) === 12 ? +to.slice(0, 4) + 1 : to.slice(0, 4)}-${String(+to.slice(5) === 12 ? 1 : +to.slice(5) + 1).padStart(2, "0")}-01`}>Releases</Link>
         </p>
       </div>
 
@@ -193,6 +195,12 @@ export default function Profile() {
           </ul> : <p className="text-sm text-slate-600">No release window lists commits they wrote.</p>}</CardContent>
         </Card>
       </div>
+      <Card>
+        <CardHeader><Title to="/stories">Stories citing their commits</Title></CardHeader>
+        <CardContent>{tales.length ? <ul className="text-sm space-y-1">
+          {tales.map(({ s, n }) => <li key={s.id}><Link className="text-indigo-600 hover:underline" to={routeForEntity(s.id) ?? "/stories"}>{s.title}</Link> <span className="text-slate-500">{n} {n === 1 ? "commit" : "commits"}</span></li>)}
+        </ul> : <p className="text-sm text-slate-600">No story cites their commits.</p>}</CardContent>
+      </Card>
     </div>
   );
 }

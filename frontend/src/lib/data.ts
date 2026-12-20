@@ -11,7 +11,7 @@ export interface AddOn { id: string; module: string; name: string; status: strin
 export interface Symbol { id: string; repository: string; file: string; qualified_name: string; kind: string; signature: string; start_line: number; end_line: number; resolution: string; annotations?: string[] }
 export interface Relationship { source: string; target: string; type: string; repository: string; evidence_type: string; source_file?: string; source_line?: number }
 export interface Doc { id: string; repository: string; module?: string; commit_count?: number; last_changed?: string | null; commits?: string[]; path: string; title: string; headings: string[]; anchors: string[] }
-export interface Story { id: string; status?: string; group?: string; date?: string; title: string; description: string; narrative?: string; narrative_sources?: { label: string; url: string }[]; chapters: any[]; entities: string[]; commits: string[]; documents: string[] }
+export interface Story { id: string; status?: string; group?: string; date?: string; title: string; description: string; narrative?: string; narrative_sources?: { label: string; url: string }[]; chapters: any[]; entities: string[]; commits: string[]; documents: string[]; authors?: Record<string, number> }
 export interface Manifest { schema_version: string; generator_version: string; generated_at: string; sources: any[]; inventory: any[]; coverage: any; chunks: string[] }
 
 const DATA_DIR = import.meta.env.DEV ? "/data" : (import.meta.env.BASE_URL || "/") + "data";
@@ -365,4 +365,10 @@ let dbSchemaCache: Promise<DbSchema[]> | null = null;
 export function loadDbSchemas(): Promise<DbSchema[]> {
   if (!dbSchemaCache) dbSchemaCache = fetchText(`${DATA_DIR}/db_schema.json`).then(t => JSON.parse(t).schemas as DbSchema[]);
   return dbSchemaCache;
+}
+
+/** Commits a person wrote for a story (0 when none): `authors` maps git author names to the story's cited commits. */
+export function storyShare(story: Story, names: string[]): number {
+  const mine = new Set(names.map(n => n.toLowerCase()));
+  return Object.entries(story.authors ?? {}).reduce((a, [who, n]) => a + (mine.has(who.toLowerCase()) ? n : 0), 0);
 }

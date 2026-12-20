@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
-import { Story, loadStories } from "../lib/data";
+import { Story, loadStories, storyShare } from "../lib/data";
+import { useScope } from "../lib/scope";
 import { safeHttps } from "../lib/routes";
 import { Loading, ErrorBox } from "../components/ui";
 
@@ -17,7 +18,7 @@ const isDraft = (s: Story) => s.status !== "reviewed";
 function filtered(stories: Story[], p: URLSearchParams) {
   const group = p.get("group") ?? "", status = p.get("status") ?? "";
   return stories.filter(s => (!group || s.group === group) && (!status || (status === "draft") === isDraft(s)))
-    .sort(COMPARE[p.get("sort") ?? ""] ?? COMPARE["date-asc"]);
+    .sort(COMPARE[p.get("sort") ?? ""] ?? COMPARE["date-desc"]);
 }
 
 function Badge({ status }: { status?: string }) {
@@ -86,12 +87,14 @@ const chip = (on: boolean) =>
   `px-3 py-1 rounded text-sm border ${on ? "bg-zap-orange-deep text-white border-zap-orange-deep" : "bg-white text-slate-700 border-slate-300"}`;
 
 export default function Stories() {
-  const { stories, error } = useStories();
+  const { stories: allStories, error } = useStories();
+  const scope = useScope();
+  const stories = allStories && scope ? allStories.filter(s => storyShare(s, scope.names) > 0) : allStories;   // contributor mode: only stories citing their commits
   const [params, setParams] = useSearchParams();
   const group = params.get("group") ?? "";
   if (error) return <ErrorBox message={error} />;
   if (!stories) return <Loading />;
-  const sort = params.get("sort") ?? "date-asc";
+  const sort = params.get("sort") ?? "date-desc";
   const status = params.get("status") ?? "";
   const setParam = (k: string, v: string) => {
     const next = new URLSearchParams(params);
@@ -116,9 +119,9 @@ export default function Stories() {
           </button>
         ))}
         <label className="ml-auto text-sm text-slate-600">Sort{" "}
-          <select className="border border-slate-300 rounded px-2 py-1 bg-white" value={sort} onChange={e => setParam("sort", e.target.value === "date-asc" ? "" : e.target.value)}>
-            <option value="date-asc">Date, oldest first</option>
+          <select className="border border-slate-300 rounded px-2 py-1 bg-white" value={sort} onChange={e => setParam("sort", e.target.value === "date-desc" ? "" : e.target.value)}>
             <option value="date-desc">Date, newest first</option>
+            <option value="date-asc">Date, oldest first</option>
             <option value="az">Title A to Z</option>
             <option value="za">Title Z to A</option>
           </select>
@@ -130,7 +133,8 @@ export default function Stories() {
           <button key={id} aria-pressed={status === id} className={chip(status === id)} onClick={() => setParam("status", id)}>{label} ({n})</button>
         ))}
       </div>
-      {stories.length === 0 && <p className="text-sm italic text-slate-500">No stories yet.</p>}
+      {scope && <p className="text-sm text-slate-600">Only stories that cite commits by {scope.display}.</p>}
+      {stories.length === 0 && <p className="text-sm italic text-slate-500">{scope ? "No story cites their commits." : "No stories yet."}</p>}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {items.map((story: any) => (
           <Link key={story.id} to={`/stories/${slugOf(story.id)}${qs ? `?${qs}` : ""}`} state={{ fromList: true }} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm hover:border-indigo-400">

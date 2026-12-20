@@ -462,14 +462,15 @@ test("stories are one flat list tagged by group, sortable and filterable", async
   const meta = page.locator("a[href*='/stories/'] div.text-xs");
   const dates = async () => (await meta.allTextContents()).map(t => t.match(/\d{4}(-\d\d){0,2}/)![0]);
   const titles = async () => (await page.locator("a[href*='/stories/'] h3").allTextContents()).map(t => t.replace(/draft$/i, ""));
-  const asc = await dates();
-  expect(asc.length).toBeGreaterThan(30);
-  expect([...asc].sort()).toEqual(asc);
+  const desc = await dates();                                                   // newest first is the default
+  expect(desc.length).toBeGreaterThan(30);
+  expect([...desc].sort().reverse()).toEqual(desc);
+  const asc = [...desc].reverse();
   const tags = new Set((await meta.allTextContents()).map(t => t.split(/\d{4}/)[0]));
   expect(tags).toEqual(new Set(["Student project", "Feature", "History"]));
   const sel = page.getByLabel("Sort");
-  await sel.selectOption("date-desc");
-  expect(await dates()).toEqual([...asc].reverse());
+  await sel.selectOption("date-asc");
+  expect(await dates()).toEqual(asc);
   await sel.selectOption("az");
   const az = await titles();
   expect(az).toEqual([...az].sort((a, b) => a.localeCompare(b)));
@@ -1431,6 +1432,7 @@ test("graph: ending a tour restores the page as it was before the tour", async (
   await expect(page).toHaveURL(/colour=kind/);
   await expect(page).not.toHaveURL(/lang=Java/);
   await page.getByRole("button", { name: "Next" }).click();
+  await expect(page).toHaveURL(/step=1/);                  // the tour has settled on its second step, so the key handler is in place
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/colour=churn/);
   await expect(page).toHaveURL(/lang=Java/);
@@ -1516,6 +1518,28 @@ test("contributor mode: /kingthorin is a profile, links keep the name, and Exit 
   await expect(page).toHaveURL(/\/graph/);
   await expect(page).not.toHaveURL(/kingthorin/);
   await noError(page);
+});
+
+test("contributor mode: header links open pages on the person's active period", async ({ page }) => {
+  await page.goto("/kingthorin");
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  for (const name of ["Graph", "Timeline", "History", "Releases"]) {
+    await expect(nav.getByRole("link", { name })).toHaveAttribute("href", /\/kingthorin\/[a-z]+\?.*from=\d{4}-\d{2}/);
+  }
+  await expect(nav.getByRole("link", { name: "History" })).toHaveAttribute("href", /repo=/);
+});
+
+test("contributor mode: Stories lists only stories citing their commits, and the profile has a card", async ({ page }) => {
+  await page.goto("/kingthorin");
+  await expect(page.getByText("Stories citing their commits")).toBeVisible();
+  await expect(page.locator("a[href*='/kingthorin/stories/']").first()).toBeVisible();
+  await page.goto("/kingthorin/stories");
+  await expect(page.getByText(/^Only stories that cite commits by kingthorin/)).toBeVisible();
+  const cards = page.locator("a[href*='/stories/']");
+  await expect(cards.first()).toBeVisible();
+  const scoped = await cards.count();
+  await page.goto("/stories");
+  await expect(cards.nth(scoped)).toBeVisible();                                // the unscoped list has more cards
 });
 
 test("contributor mode: History lists only their commits; an unknown name is not found", async ({ page }) => {

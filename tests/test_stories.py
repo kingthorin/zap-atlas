@@ -124,3 +124,16 @@ def test_narrative_sources_are_labelled_https_links(tmp_path):
     (d / "a.json").write_text(json.dumps({**base, "narrative_sources": good}))
     with pytest.raises(ValueError, match="needs a narrative"):
         load_stories(d)
+
+
+def test_story_authors_count_cited_commits_by_author_and_leave_merges_out():
+    from atlas.manifest import _tag_story_authors
+    commits = [
+        {"id": "commit:r:a", "author_name": "Ann", "parents": ["commit:r:z"]},
+        {"id": "commit:r:b", "author_name": "Ann", "parents": []},
+        {"id": "commit:r:m", "author_name": "Bob", "parents": ["commit:r:a", "commit:r:b"]},
+    ]
+    stories = [{"commits": ["commit:r:a", "commit:r:b", "commit:r:m", "commit:r:missing"]}, {"commits": []}]
+    _tag_story_authors(stories, commits)
+    assert stories[0]["authors"] == {"Ann": 2}
+    assert stories[1]["authors"] == {}

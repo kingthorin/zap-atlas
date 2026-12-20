@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import Palette from "./palette";
 import { prettyUrl } from "../lib/routes";
-import { useScope } from "../lib/scope";
+import { scopePeriod, useScope } from "../lib/scope";
 
 const MenuIcon = () => (
   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" /></svg>
@@ -139,13 +139,28 @@ export function Nav() {
 }
 
 function NavLinks({ pathname }: { pathname: string }) {
+  const scope = useScope();
+  const [period, setPeriod] = useState<{ first: string; last: string; repo: string } | null>(null);
+  useEffect(() => { if (scope) scopePeriod(scope).then(setPeriod); }, [scope]);
+  // In contributor mode the header links open each page on the person's active period (Releases takes dates, with an exclusive end; History also needs a repository).
+  const target = (to: string) => {
+    if (!scope || !period) return to;
+    const { first, last, repo } = period;
+    if (to === "/graph" || to === "/timeline") return `${to}?from=${first}&to=${last}`;
+    if (to === "/history") return `${to}?repo=${repo}&from=${first}&to=${last}`;
+    if (to === "/releases") {
+      const y = +last.slice(0, 4), m = +last.slice(5);
+      return `${to}?from=${first}-01&to=${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}-01`;
+    }
+    return to;
+  };
   return (
     <>
       {NAV.map(n => {
         const Icon: any = n.icon;
         const active = pathname === n.to;
         return (
-          <Link key={n.to} to={n.to} className="site-nav-link" title={n.to === "/search" ? "Search (Ctrl or Cmd + K)" : undefined} aria-current={active ? "page" : undefined}>
+          <Link key={n.to} to={target(n.to)} className="site-nav-link" title={n.to === "/search" ? "Search (Ctrl or Cmd + K)" : undefined} aria-current={active ? "page" : undefined}>
             <Icon /> {n.label}
           </Link>
         );

@@ -232,6 +232,7 @@ class AtlasGenerator:
                 index.setdefault(repo, {}).setdefault(year, {})[kind] = len(rows)
         (output_dir / HISTORY_INDEX).write_text(jsonfmt.dumps(index), encoding="utf-8")
         names.append(HISTORY_INDEX)
+        _tag_story_authors(self.rows[CHUNK_STORIES], self.rows[CHUNK_COMMITS])
         names.append(write_timeline(output_dir, self.rows[CHUNK_COMMITS]))
         names.append(write_core_windows(output_dir, self.rows[CHUNK_MILESTONES], self.rows[CHUNK_COMMITS]))
         if self.core_team:
@@ -516,3 +517,15 @@ class AtlasGenerator:
             fingerprint=self.fingerprint,
         )
 
+
+
+def _tag_story_authors(stories: list[dict], commits: list[dict]) -> None:
+    """Give each story ``authors``: who wrote the commits it cites (author name -> commits, merge commits left out), so contributor mode can find a person's stories."""
+    by_id = {c["id"]: c for c in commits}
+    for story in stories:
+        counts: dict[str, int] = {}
+        for cid in story.get("commits") or []:
+            c = by_id.get(cid)
+            if c and len(c.get("parents") or []) < 2:
+                counts[c["author_name"]] = counts.get(c["author_name"], 0) + 1
+        story["authors"] = counts
