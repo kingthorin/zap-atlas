@@ -31,6 +31,16 @@
 .dark .heat-2 { background-color: #3f78cf; }
 .dark .heat-3 { background-color: #6aa9f7; }
 .dark .heat-4 { background-color: #aebccf; }
+/* The dependency matrix: row and column bands, the diagonal and the marks. The site's dark mode is the .dark class, which Tailwind's dark: variants do not follow here. */
+.mx-band { fill: #eaf3ff; }
+.dark .mx-band { fill: transparent; }
+.mx-grid { stroke: #b4c0cf; }
+.dark .mx-grid { stroke: #475569; }
+.mx-cross { fill: #ffa400; fill-opacity: 0.22; }
+.mx-diag { fill: #94a3b8; }
+.dark .mx-diag { fill: #475569; }
+.mx-mark { fill: #00549e; }
+.dark .mx-mark { fill: #8fbdf5; }
 .dark .bg-white { background-color: #1e293b; }
 .dark .bg-slate-50 { background-color: #0f172a; }
 .dark .hover\:bg-slate-50:hover { background-color: #263349; }

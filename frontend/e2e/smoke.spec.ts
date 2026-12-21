@@ -102,6 +102,28 @@ test("releases, repositories and commits link into History", async ({ page }) =>
   await noError(page);
 });
 
+test("graph: the Matrix view marks dependencies, shows a pair's details and lists cycles", async ({ page }) => {
+  await page.goto("graph");
+  await page.getByRole("tab", { name: "Matrix" }).click();
+  await expect(page).toHaveURL(/tab=matrix/);
+  const svg = page.getByRole("group", { name: /^Dependency matrix of \d+ modules/ });
+  await expect(svg).toBeVisible();
+  await expect(page.getByText(/\d+ modules shown/)).toBeVisible();
+  await expect(page.getByText("No cycles among modules with these link types.")).toBeVisible();   // add-on dependencies are layered
+  await page.getByLabel("imports").click();                                                       // code imports between modules loop back
+  await expect(page.getByLabel("imports")).toBeChecked();
+  await expect(page.getByText("No cycles among modules with these link types.")).toHaveCount(0);
+  await expect(page).toHaveURL(/mtypes=/);
+  await page.getByLabel("imports").click();
+  await expect(page).not.toHaveURL(/mtypes=/);
+  await page.goto("graph?tab=matrix&mcell=module:zap-extensions:addOns/spider>module:zap-extensions:addOns/commonlib");
+  const pair = page.getByRole("region", { name: "Selected link" });
+  await expect(pair).toContainText("spider (zap-extensions) depends on commonlib (zap-extensions)");
+  await expect(pair.getByRole("link", { name: "Open commonlib" })).toBeVisible();
+  await page.getByText("Table: links between modules").click();
+  await expect(page.getByRole("table", { name: "Links between modules" }).getByRole("row").nth(1)).toBeVisible();
+});
+
 test("graph: the Database view draws the core tables and a table shows its columns and links", async ({ page }) => {
   await page.goto("graph");
   await page.getByRole("tab", { name: "Database" }).click();
