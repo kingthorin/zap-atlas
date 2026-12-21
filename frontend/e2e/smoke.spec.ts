@@ -1548,7 +1548,9 @@ test("timeline: core team members with commits link to contributor mode", async 
   const table = page.getByRole("table", { name: "Core team members and the periods they were listed" });
   const link = table.getByRole("link", { name: "Simon Bennetts" });
   await expect(link).toBeVisible();
-  await expect(table.getByRole("link", { name: "Axel Neumann" })).toHaveCount(0);   // credited, but no commits under that name
+  await expect(table.getByRole("link", { name: "Axel Neumann" })).toBeVisible();   // credited under another name in git: a curated alias links them
+  await expect(table.getByRole("link", { name: "Kevin Wall" })).toHaveCount(0);    // aliased, but no commits yet under any of their names
+  await expect(table.getByRole("link", { name: "Raul Siles" })).toHaveCount(0);    // credited, but no commits under that name
   await link.click();
   await expect(page.getByRole("status")).toContainText("Showing only the work of");
 });

@@ -19,17 +19,28 @@ export function firstSegment(pathname = window.location.pathname): string {
   return decodeURIComponent(rest.split("/")[1] ?? "");
 }
 
-/** Who the first address segment names: a person in the curated alias list (any of their names or their display), or any git author name. Null when nobody. */
+let authorSlugsCache: Promise<Set<string>> | null = null;
+/** Slugs of every git author name that has changes in the data; a curated person with none of their names here has no profile to show. */
+function authorSlugs(): Promise<Set<string>> {
+  return (authorSlugsCache ??= (async () => {
+    const out = new Set<string>(), years = new Set<number>();
+    for (const ys of Object.values(await loadHistoryIndex())) for (const y of Object.keys(ys)) years.add(+y);
+    for (const y of years) for (const rows of Object.values(await loadAuthorModules(y))) for (const [who] of rows) out.add(slugOf(who));
+    return out;
+  })());
+}
+
+/** Who the first address segment names: a person in the curated alias list (any of their names or their display) who has commits, or any git author name. Null when nobody. */
 export async function resolveScope(segment: string): Promise<Scope | null> {
   const key = slugOf(segment);
   if (!key || RESERVED.has(key)) return null;
-  const aliases = await loadContributorAliases();
+  const aliases = await loadContributorAliases(), authors = await authorSlugs();
   for (const p of aliases.people) {
-    if ([p.display, ...p.names].some(n => slugOf(n) === key)) return { slug: segment, display: p.display, names: p.names };
+    const all = [p.display, ...p.names];
+    if (all.some(n => slugOf(n) === key) && all.some(n => authors.has(slugOf(n)))) return { slug: segment, display: p.display, names: p.names };
   }
-  const years = new Set<number>();
-  for (const ys of Object.values(await loadHistoryIndex())) for (const y of Object.keys(ys)) years.add(+y);
-  for (const y of [...years].sort((a, b) => b - a)) {
+  if (!authors.has(key)) return null;
+  for (const y of [...new Set(Object.values(await loadHistoryIndex()).flatMap(ys => Object.keys(ys).map(Number)))].sort((x, z) => z - x)) {
     for (const rows of Object.values(await loadAuthorModules(y))) {
       const hit = rows.find(([who]) => slugOf(who) === key);
       if (hit) return { slug: segment, display: hit[0], names: [hit[0]] };
@@ -67,11 +78,11 @@ export async function scopePeriod(scope: Scope): Promise<{ first: string; last: 
 
 /** The address slugs that open a contributor profile: every curated name and every git author name. A credited person with no commits has none. */
 export async function knownContributors(): Promise<Set<string>> {
-  const out = new Set<string>();
-  for (const p of (await loadContributorAliases()).people) for (const n of [p.display, ...p.names]) out.add(slugOf(n));
-  const years = new Set<number>();
-  for (const ys of Object.values(await loadHistoryIndex())) for (const y of Object.keys(ys)) years.add(+y);
-  for (const y of years) for (const rows of Object.values(await loadAuthorModules(y))) for (const [who] of rows) out.add(slugOf(who));
+  const out = new Set(await authorSlugs());
+  for (const p of (await loadContributorAliases()).people) {
+    const all = [p.display, ...p.names];
+    if (all.some(n => out.has(slugOf(n)))) for (const n of all) out.add(slugOf(n));        // a person with commits under any of their names
+  }
   return out;
 }
 
