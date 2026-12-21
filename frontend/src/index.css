@@ -36,6 +36,7 @@
 .dark .mx-band { fill: transparent; }
 .mx-grid { stroke: #b4c0cf; }
 .dark .mx-grid { stroke: #475569; }
+.mx-orange { color: #9a3412; } .dark .mx-orange { color: #fdba74; }
 .mx-cross { fill: #ffa400; fill-opacity: 0.22; }
 .mx-diag { fill: #94a3b8; }
 .dark .mx-diag { fill: #475569; }

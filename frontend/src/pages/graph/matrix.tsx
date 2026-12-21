@@ -151,7 +151,7 @@ export default function Matrix() {
       <div ref={head} className="sticky z-20 -mx-4 md:-mx-6 px-4 md:px-6 py-2 space-y-2 bg-zap-lightest border-b border-slate-200" style={{ top: "var(--hdr, 64px)" }}>
       <p className="text-slate-600">
         A dependency matrix: each row depends on the columns where it has a mark.{max > 1 && " The darker the mark, the more references."} With the modules in layers, dependencies come first, so
-        a layered design keeps every mark on one side of the diagonal. <span className="text-zap-orange-dark font-semibold">Orange marks</span> are modules that depend on each other in a loop (a cycle).
+        a layered design keeps every mark on one side of the diagonal. <span className="mx-orange font-semibold">Orange marks</span> are modules that depend on each other in a loop (a cycle).
         Click a mark to show its details below the matrix. Faded italic names have a blank row (they depend on nothing shown) or a blank column (nothing shown depends on them).
       </p>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
