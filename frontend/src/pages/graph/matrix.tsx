@@ -3,38 +3,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ModuleGraph, loadModuleGraph } from "../../lib/data";
 import { Loading, ErrorBox } from "../../components/ui";
 import { routeForEntity } from "../../lib/routes";
+import { Cell, SORTS, TYPES, analyse, labelOf, plural, repoOf, typesFrom, typesParam } from "./deps";
 
-const TYPES = ["DEPENDS_ON", "OPTIONAL_DEPENDS_ON", "IMPORTS", "CALLS", "EXTENDS", "IMPLEMENTS", "USES_API", "REFERENCES", "BUNDLES"];
-const DEFAULT_TYPES = ["DEPENDS_ON", "OPTIONAL_DEPENDS_ON"];
-const SORTS: [string, string][] = [["depth", "Layers (dependencies first)"], ["name", "Name"], ["degree", "Most links"]];
 const CELL = 11;
-
-/** A short name for a module: the add-on folder for zap-extensions, the repository for the others. */
-const labelOf = (id: string) => {
-  const [, repo, ...rest] = id.split(":"), path = rest.join(":");
-  return repo === "zap-extensions" ? path.replace(/^addOns\//, "") : repo;
-};
-const repoOf = (id: string) => id.split(":")[1];
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-
-interface Cell { count: number; by: Record<string, number> }
-
-/** Strongly connected components (Tarjan): a component of two or more modules is a dependency cycle. */
-function components(n: number, out: number[][]): number[] {
-  const index = Array<number>(n).fill(-1), low = Array<number>(n).fill(0), on = Array<boolean>(n).fill(false), comp = Array<number>(n).fill(-1);
-  const stack: number[] = [];
-  let i = 0, c = 0;
-  const visit = (v: number) => {
-    index[v] = low[v] = i++; stack.push(v); on[v] = true;
-    for (const w of out[v]) {
-      if (index[w] < 0) { visit(w); low[v] = Math.min(low[v], low[w]); }
-      else if (on[w]) low[v] = Math.min(low[v], index[w]);
-    }
-    if (low[v] === index[v]) { let w: number; do { w = stack.pop()!; on[w] = false; comp[w] = c; } while (w !== v); c++; }
-  };
-  for (let v = 0; v < n; v++) if (index[v] < 0) visit(v);
-  return comp;
-}
 
 /** A dependency structure matrix: a row depends on a column. With modules in layer order, a layered design fills one side of the diagonal and a cycle shows as cells on the other. */
 export default function Matrix() {
@@ -59,7 +30,7 @@ export default function Matrix() {
   }, []);
   useEffect(() => { loadModuleGraph().then(setGraph).catch(e => setError(String(e?.message ?? e))); }, []);
 
-  const types = useMemo(() => new Set((params.get("mtypes") ?? DEFAULT_TYPES.join(",")).split(",").filter(t => TYPES.includes(t))), [params]);
+  const types = useMemo(() => typesFrom(params.get("mtypes")), [params]);
   const sort = SORTS.some(([id]) => id === params.get("msort")) ? params.get("msort")! : "depth";
   const all = params.get("mall") === "1";
   const picked = params.get("mcell") ?? "";
@@ -67,36 +38,7 @@ export default function Matrix() {
 
   const m = useMemo(() => {
     if (!graph) return null;
-    const n = graph.nodes.length, cells = new Map<number, Cell>(), out: number[][] = Array.from({ length: n }, () => []);
-    const total = Array<number>(n).fill(0);
-    for (const [s, t, type, count] of graph.edges) {
-      if (!types.has(type) || s === t) continue;
-      const key = s * n + t, cell = cells.get(key) ?? { count: 0, by: {} };
-      if (!cells.has(key)) { cells.set(key, cell); out[s].push(t); }
-      cell.count += count; cell.by[type] = (cell.by[type] ?? 0) + count;
-      total[s] += count; total[t] += count;
-    }
-    const comp = components(n, out), size = new Map<number, number>();
-    for (const c of comp) size.set(c, (size.get(c) ?? 0) + 1);
-    const cyclic = (v: number) => (size.get(comp[v]) ?? 0) > 1;
-    const depth = new Map<number, number>();                                 // layers of the condensed graph: 0 for a component that depends on nothing else
-    const layer = (c: number): number => {
-      if (depth.has(c)) return depth.get(c)!;
-      depth.set(c, 0);
-      let d = 0;
-      for (let v = 0; v < n; v++) if (comp[v] === c) for (const w of out[v]) if (comp[w] !== c) d = Math.max(d, layer(comp[w]) + 1);
-      depth.set(c, d);
-      return d;
-    };
-    const linked = (v: number) => total[v] > 0;
-    const order = graph.nodes.map((_, v) => v).filter(v => all || linked(v));
-    const byName = (a: number, b: number) => repoOf(graph.nodes[a]).localeCompare(repoOf(graph.nodes[b])) || labelOf(graph.nodes[a]).localeCompare(labelOf(graph.nodes[b]));
-    if (sort === "name") order.sort(byName);
-    else if (sort === "degree") order.sort((a, b) => total[b] - total[a] || byName(a, b));
-    else order.sort((a, b) => layer(comp[a]) - layer(comp[b]) || comp[a] - comp[b] || byName(a, b));
-    const cycles = [...size.entries()].filter(([, k]) => k > 1).map(([c]) => graph.nodes.map((_, v) => v).filter(v => comp[v] === c)).sort((a, b) => b.length - a.length);
-    const max = Math.max(1, ...[...cells.values()].map(c => c.count));
-    return { n, cells, order, cyclic, comp, cycles, max, total, hidden: graph.nodes.length - order.length };
+    return analyse(graph, types, sort, all);
   }, [graph, types, sort, all]);
 
   if (error) return <ErrorBox message={error} />;
@@ -138,7 +80,7 @@ export default function Matrix() {
   const toggleType = (t: string) => {
     const next = new Set(types); next.has(t) ? next.delete(t) : next.add(t);
     const list = TYPES.filter(x => next.has(x));
-    put({ mtypes: list.join(",") === DEFAULT_TYPES.join(",") ? "" : list.length ? list.join(",") : "none" });
+    put({ mtypes: typesParam(list) });
   };
   const outs = new Set(cellList.map(([key]) => Math.floor(key / n))), ins = new Set(cellList.map(([key]) => key % n));
   const rowNote = (v: number) => outs.has(v) ? "" : `${labelOf(graph.nodes[v])} depends on no other module shown, so its row is blank`;

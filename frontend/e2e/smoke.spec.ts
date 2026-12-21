@@ -124,6 +124,29 @@ test("graph: the Matrix view marks dependencies, shows a pair's details and list
   await expect(page.getByRole("table", { name: "Links between modules" }).getByRole("row").nth(1)).toBeVisible();
 });
 
+test("graph: the Arcs view draws a module's links", async ({ page }) => {
+  await page.goto("graph");
+  await page.getByRole("tab", { name: "Arcs" }).click();
+  await expect(page).toHaveURL(/tab=arc/);
+  await expect(page.getByRole("group", { name: /^Arc diagram of \d+ modules/ })).toBeVisible();
+  await page.goto("graph?tab=arc&asel=module:zap-extensions:addOns/spider");
+  const sel = page.getByRole("region", { name: "Selected module" });
+  await expect(sel).toContainText("Depends on");
+  await expect(sel.getByRole("link", { name: "Open spider" })).toBeVisible();
+});
+
+test("graph: the Treemap view sizes modules by commits and shows one's details", async ({ page }) => {
+  await page.goto("graph");
+  await page.getByRole("tab", { name: "Treemap" }).click();
+  await expect(page).toHaveURL(/tab=treemap/);
+  await expect(page.getByRole("group", { name: /^Treemap of \d+ modules/ })).toBeVisible();
+  await page.getByLabel("Add-on status").click();
+  await expect(page).toHaveURL(/tcolor=status/);
+  await expect(page.getByLabel("Colour key").getByText("beta")).toBeVisible();
+  await page.goto("graph?tab=treemap&tsel=module:zaproxy:zap");
+  await expect(page.getByRole("region", { name: "Selected module" })).toContainText(/\d[\d,]* commits and [\d,]+ lines/);
+});
+
 test("graph: the Database view draws the core tables and a table shows its columns and links", async ({ page }) => {
   await page.goto("graph");
   await page.getByRole("tab", { name: "Database" }).click();

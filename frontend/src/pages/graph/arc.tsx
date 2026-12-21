@@ -1,0 +1,120 @@
+import { useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ModuleGraph, loadModuleGraph } from "../../lib/data";
+import { Loading, ErrorBox } from "../../components/ui";
+import { routeForEntity } from "../../lib/routes";
+import { REPO_COLOURS, SORTS, TYPES, analyse, labelOf, plural, repoOf, typesFrom, typesParam } from "./deps";
+import { useEffect } from "react";
+
+const STEP = 13;
+
+/** An arc diagram: every module on one line, one arc per dependency. Arcs above the line run toward earlier layers (the normal direction); arcs below run the other way, so they are cycles. */
+export default function Arc() {
+  const [params, setParams] = useSearchParams();
+  const [graph, setGraph] = useState<ModuleGraph | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => { loadModuleGraph().then(setGraph).catch(e => setError(String(e?.message ?? e))); }, []);
+
+  const types = useMemo(() => typesFrom(params.get("atypes")), [params]);
+  const sort = SORTS.some(([id]) => id === params.get("asort")) ? params.get("asort")! : "depth";
+  const all = params.get("aall") === "1";
+  const sel = params.get("asel") ?? "";
+  const put = (next: Record<string, string>) => setParams(prev => { const q = new URLSearchParams(prev); for (const [k, v] of Object.entries(next)) v ? q.set(k, v) : q.delete(k); return q; }, { replace: true });
+  const m = useMemo(() => graph ? analyse(graph, types, sort, all) : null, [graph, types, sort, all]);
+
+  if (error) return <ErrorBox message={error} />;
+  if (!graph || !m) return <Loading />;
+
+  const { n, cells, order } = m;
+  const at = new Map(order.map((v, k) => [v, k]));
+  const names = order.map(v => labelOf(graph.nodes[v]));
+  const repos = [...new Set(order.map(v => repoOf(graph.nodes[v])))].sort();
+  const colour = (v: number) => REPO_COLOURS[repos.indexOf(repoOf(graph.nodes[v])) % REPO_COLOURS.length];
+  const pad = 14, X = (k: number) => pad + k * STEP + STEP / 2;
+  const links = [...cells.entries()].map(([key, cell]) => ({ s: Math.floor(key / n), t: key % n, cell })).filter(l => at.has(l.s) && at.has(l.t));
+  const si = graph.nodes.indexOf(sel), selected = si >= 0 && at.has(si) ? si : -1;
+  const up = (l: { s: number; t: number }) => at.get(l.t)! < at.get(l.s)!;
+  const span = (l: { s: number; t: number }) => Math.abs(at.get(l.s)! - at.get(l.t)!) * STEP;
+  const rise = (l: { s: number; t: number }) => Math.min(span(l) / 2, 150 + span(l) / 8);
+  const above = Math.max(30, ...links.filter(up).map(rise)) + 10;
+  const below = Math.max(0, ...links.filter(l => !up(l)).map(rise));
+  const labelRoom = Math.min(190, Math.max(...names.map(s => s.length * 5.4)) + 14);
+  const base = above, W = pad * 2 + order.length * STEP, H = base + below + labelRoom + 8;
+  const arc = (l: { s: number; t: number }) => {
+    const x1 = X(at.get(l.s)!), x2 = X(at.get(l.t)!), r = span(l) / 2, ry = rise(l);
+    return `M${x1} ${base}A${r} ${ry} 0 0 ${up(l) ? 0 : 1} ${x2} ${base}`;
+  };
+  const touches = (l: { s: number; t: number }) => l.s === selected || l.t === selected;
+  const dependsOn = selected < 0 ? [] : links.filter(l => l.s === selected), dependents = selected < 0 ? [] : links.filter(l => l.t === selected);
+  const toggleType = (t: string) => {
+    const next = new Set(types); next.has(t) ? next.delete(t) : next.add(t);
+    put({ atypes: typesParam(TYPES.filter(x => next.has(x))) });
+  };
+  const how = (c: { by: Record<string, number> }) => Object.entries(c.by).map(([k, v]) => `${k.toLowerCase().replace(/_/g, " ")} ${v}`).join(", ");
+
+  return (
+    <div className="space-y-4">
+      <p className="text-slate-600">
+        An arc diagram: every module on one line and one arc per dependency, from the module that depends to the one it depends on. With the modules in layers, dependencies come first, so normal arcs run
+        leftward above the line. <span className="mx-orange font-semibold">Orange arcs</span> are modules that depend on each other in a loop (a cycle); arcs below the line run against the layers.
+        Click a module to fade the other arcs and show its details below the diagram.
+      </p>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+        <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <legend className="sr-only">Link types</legend>
+          <span className="text-slate-600">Links:</span>
+          {TYPES.map(t => (
+            <label key={t} className="inline-flex items-center gap-1 text-slate-700">
+              <input type="checkbox" checked={types.has(t)} onChange={() => toggleType(t)} />{t.toLowerCase().replace(/_/g, " ")}
+            </label>
+          ))}
+        </fieldset>
+        <label className="text-slate-600">Order{" "}
+          <select className="border border-slate-300 rounded px-2.5 py-1 bg-white text-sm" value={sort} onChange={e => put({ asort: e.target.value === "depth" ? "" : e.target.value })}>
+            {SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        <label className="inline-flex items-center gap-1 text-slate-700">
+          <input type="checkbox" checked={all} onChange={e => put({ aall: e.target.checked ? "1" : "" })} />Show modules with no links
+        </label>
+        <span className="text-slate-500">{plural(order.length, "module")} shown · {plural(links.length, "link pair")}</span>
+      </div>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600" aria-label="Repositories">
+        {repos.map((r, i) => <li key={r} className="inline-flex items-center gap-1"><span className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: REPO_COLOURS[i % REPO_COLOURS.length] }} />{r}</li>)}
+      </ul>
+      {order.length === 0 ? <p className="text-sm italic text-slate-500">No links of these types.</p> : (
+        <div className="overflow-x-auto">
+          <svg viewBox={`0 0 ${W} ${H}`} style={{ minWidth: Math.min(W, 640) }} className="block w-full h-auto select-none" role="group"
+            aria-label={`Arc diagram of ${order.length} modules and ${links.length} dependencies; the same links are in a table below`}>
+            <line x1={pad} x2={W - pad} y1={base} y2={base} className="stroke-slate-400" />
+            <g fill="none" strokeWidth={1.2}>
+              {links.map(l => {
+                const cyc = m.comp[l.s] === m.comp[l.t] && m.cyclic(l.s), on = selected < 0 || touches(l);
+                return <path key={`${l.s}>${l.t}`} d={arc(l)} className={cyc ? "stroke-orange-500" : "arc-line"} strokeOpacity={on ? (selected < 0 ? 0.55 : 0.9) : 0.06} strokeWidth={on && selected >= 0 ? 1.8 : 1.2} />;
+              })}
+            </g>
+            {order.map((v, k) => (
+              <g key={v} onClick={() => put({ asel: selected === v ? "" : graph.nodes[v] })} style={{ cursor: "pointer" }}>
+                <title>{names[k]} ({repoOf(graph.nodes[v])})</title>
+                <circle cx={X(k)} cy={base} r={selected === v ? 5.5 : 4} fill={colour(v)} stroke={selected === v ? "currentColor" : "none"} strokeWidth={1.5} />
+                <text transform={`translate(${X(k) + 3} ${base + below + 12}) rotate(90)`} fontSize="8.5" fill="currentColor" className="text-slate-700" fontWeight={selected === v ? 700 : 400}>{names[k]}</text>
+                <rect x={X(k) - STEP / 2} y={base - 8} width={STEP} height={below + labelRoom + 16} fill="transparent" />
+              </g>
+            ))}
+          </svg>
+        </div>
+      )}
+      {selected >= 0 && (
+        <div className="rounded border border-slate-300 bg-white px-3 py-2 text-sm space-y-1" role="region" aria-label="Selected module">
+          <p className="font-semibold">{labelOf(graph.nodes[selected])} <span className="font-normal text-slate-500">({repoOf(graph.nodes[selected])})</span></p>
+          <p>Depends on {dependsOn.length === 0 ? "nothing shown" : dependsOn.map(l => `${labelOf(graph.nodes[l.t])} (${how(l.cell)})`).join(", ")}.</p>
+          <p>Depended on by {dependents.length === 0 ? "nothing shown" : dependents.map(l => `${labelOf(graph.nodes[l.s])} (${how(l.cell)})`).join(", ")}.</p>
+          <p className="flex flex-wrap gap-x-4">
+            <Link className="text-indigo-600 hover:underline" to={routeForEntity(graph.nodes[selected]) ?? "/graph"}>Open {labelOf(graph.nodes[selected])}</Link>
+            <Link className="text-indigo-600 hover:underline" to={`/graph?sel=${graph.nodes[selected]}`}>Show in the Code graph</Link>
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

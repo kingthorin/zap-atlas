@@ -127,3 +127,5 @@ html[data-recording] .width-toggle { opacity: .45; pointer-events: none; }
 
 .db-link { cursor: pointer; text-decoration: underline; }
 .db-link:hover, .db-link:focus-visible { fill: #d97706; outline: none; }
+.arc-line { stroke: #00549e; } .dark .arc-line { stroke: #8fbdf5; }
+.tm-group { fill: none; stroke: #64748b; stroke-width: 1; } .dark .tm-group { stroke: #94a3b8; }
