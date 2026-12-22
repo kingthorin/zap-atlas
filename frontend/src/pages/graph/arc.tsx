@@ -3,10 +3,20 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ModuleGraph, loadModuleGraph } from "../../lib/data";
 import { Loading, ErrorBox } from "../../components/ui";
 import { routeForEntity } from "../../lib/routes";
-import { REPO_COLOURS, SORTS, TYPES, analyse, labelOf, plural, repoOf, typesFrom, typesParam } from "./deps";
+import { SORTS, fillOf, TYPES, analyse, labelOf, plural, repoOf, typesFrom, typesParam } from "./deps";
 import { useEffect } from "react";
 
 const STEP = 13;
+/** Arc colour by the strongest link type of a pair (the first in this list that the pair has); `cls` is a CSS class so both themes have a colour. */
+const KINDS: { types: string[]; cls: string; label: string }[] = [
+  { types: ["DEPENDS_ON", "OPTIONAL_DEPENDS_ON"], cls: "arc-k0", label: "declared dependency" },
+  { types: ["EXTENDS", "IMPLEMENTS"], cls: "arc-k1", label: "extends or implements" },
+  { types: ["IMPORTS"], cls: "arc-k2", label: "imports" },
+  { types: ["CALLS"], cls: "arc-k3", label: "calls" },
+  { types: ["USES_API", "REFERENCES"], cls: "arc-k4", label: "uses api or references" },
+  { types: ["BUNDLES"], cls: "arc-k5", label: "bundles" },
+];
+const kindOf = (by: Record<string, number>) => KINDS.findIndex(k => k.types.some(t => by[t]));
 
 /** An arc diagram: every module on one line, one arc per dependency. Arcs above the line run toward earlier layers (the normal direction); arcs below run the other way, so they are cycles. */
 export default function Arc() {
@@ -29,7 +39,7 @@ export default function Arc() {
   const at = new Map(order.map((v, k) => [v, k]));
   const names = order.map(v => labelOf(graph.nodes[v]));
   const repos = [...new Set(order.map(v => repoOf(graph.nodes[v])))].sort();
-  const colour = (v: number) => REPO_COLOURS[repos.indexOf(repoOf(graph.nodes[v])) % REPO_COLOURS.length];
+  const colour = (v: number) => fillOf(repoOf(graph.nodes[v]))[0];
   const pad = 14, X = (k: number) => pad + k * STEP + STEP / 2;
   const links = [...cells.entries()].map(([key, cell]) => ({ s: Math.floor(key / n), t: key % n, cell })).filter(l => at.has(l.s) && at.has(l.t));
   const si = graph.nodes.indexOf(sel), selected = si >= 0 && at.has(si) ? si : -1;
@@ -44,6 +54,8 @@ export default function Arc() {
     const x1 = X(at.get(l.s)!), x2 = X(at.get(l.t)!), r = span(l) / 2, ry = rise(l);
     return `M${x1} ${base}A${r} ${ry} 0 0 ${up(l) ? 0 : 1} ${x2} ${base}`;
   };
+  const optional = (l: { cell: { by: Record<string, number> } }) => !l.cell.by.DEPENDS_ON && !!l.cell.by.OPTIONAL_DEPENDS_ON && kindOf(l.cell.by) === 0;
+  const widthOf = (count: number) => m.max > 1 ? 1 + 2.2 * (Math.log(1 + count) / Math.log(1 + m.max)) : 1.3;
   const touches = (l: { s: number; t: number }) => l.s === selected || l.t === selected;
   const dependsOn = selected < 0 ? [] : links.filter(l => l.s === selected), dependents = selected < 0 ? [] : links.filter(l => l.t === selected);
   const toggleType = (t: string) => {
@@ -65,7 +77,9 @@ export default function Arc() {
           <span className="text-slate-600">Links:</span>
           {TYPES.map(t => (
             <label key={t} className="inline-flex items-center gap-1 text-slate-700">
-              <input type="checkbox" checked={types.has(t)} onChange={() => toggleType(t)} />{t.toLowerCase().replace(/_/g, " ")}
+              <input type="checkbox" checked={types.has(t)} onChange={() => toggleType(t)} />
+              <svg width="18" height="8" aria-hidden="true"><line x1="0" x2="18" y1="4" y2="4" strokeWidth="2.5" strokeDasharray={t === "OPTIONAL_DEPENDS_ON" ? "4 3" : undefined} className={KINDS[KINDS.findIndex(k => k.types.includes(t))].cls} /></svg>
+              {t.toLowerCase().replace(/_/g, " ")}
             </label>
           ))}
         </fieldset>
@@ -80,17 +94,24 @@ export default function Arc() {
         <span className="text-slate-500">{plural(order.length, "module")} shown · {plural(links.length, "link pair")}</span>
       </div>
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600" aria-label="Repositories">
-        {repos.map((r, i) => <li key={r} className="inline-flex items-center gap-1"><span className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: REPO_COLOURS[i % REPO_COLOURS.length] }} />{r}</li>)}
+        {repos.map(r => <li key={r} className="inline-flex items-center gap-1"><span className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: fillOf(r)[0] }} />{r}</li>)}
+      </ul>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600" aria-label="Arc key">
+        <li>A link type's arcs take its colour; a pair with several types takes the strongest (strongest first: declared dependency, extends or implements, imports, calls, uses api or references, bundles).</li>
+        <li>Dashed: only an optional dependency.</li>
+        {m.max > 1 && <li>Thicker: more references.</li>}
+        {selected >= 0 && <li className="inline-flex items-center gap-1"><svg width="22" height="8" aria-hidden="true"><line x1="0" x2="22" y1="4" y2="4" strokeWidth="2.5" className="arc-out" /></svg>the selected module depends on it<svg width="22" height="8" aria-hidden="true" className="ml-2"><line x1="0" x2="22" y1="4" y2="4" strokeWidth="2.5" className="arc-in" /></svg>it depends on the selected module</li>}
       </ul>
       {order.length === 0 ? <p className="text-sm italic text-slate-500">No links of these types.</p> : (
         <div className="overflow-x-auto">
           <svg viewBox={`0 0 ${W} ${H}`} style={{ minWidth: Math.min(W, 640) }} className="block w-full h-auto select-none" role="group"
-            aria-label={`Arc diagram of ${order.length} modules and ${links.length} dependencies; the same links are in a table below`}>
+            aria-label={`Arc diagram of ${order.length} modules and ${links.length} dependencies; select a module to list its links below`}>
             <line x1={pad} x2={W - pad} y1={base} y2={base} className="stroke-slate-400" />
             <g fill="none" strokeWidth={1.2}>
               {links.map(l => {
                 const cyc = m.comp[l.s] === m.comp[l.t] && m.cyclic(l.s), on = selected < 0 || touches(l);
-                return <path key={`${l.s}>${l.t}`} d={arc(l)} className={cyc ? "stroke-orange-500" : "arc-line"} strokeOpacity={on ? (selected < 0 ? 0.55 : 0.9) : 0.06} strokeWidth={on && selected >= 0 ? 1.8 : 1.2} />;
+                const cls = cyc ? "stroke-orange-500" : selected >= 0 && on ? (l.s === selected ? "arc-out" : "arc-in") : KINDS[kindOf(l.cell.by)]?.cls ?? "arc-k0";
+                return <path key={`${l.s}>${l.t}`} d={arc(l)} className={cls} strokeDasharray={optional(l) ? "4 3" : undefined} strokeOpacity={on ? (selected < 0 ? 0.6 : 0.95) : 0.06} strokeWidth={widthOf(l.cell.count) + (on && selected >= 0 ? 0.5 : 0)} />;
               })}
             </g>
             {order.map((v, k) => (

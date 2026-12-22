@@ -70,4 +70,10 @@ export function analyse(graph: ModuleGraph, types: Set<string>, sort: string, al
 export const typesFrom = (raw: string | null) => new Set((raw ?? DEFAULT_TYPES.join(",")).split(",").filter(t => TYPES.includes(t)));
 export const typesParam = (list: string[]) => list.join(",") === DEFAULT_TYPES.join(",") ? "" : list.length ? list.join(",") : "none";
 
-export const REPO_COLOURS = ["#2f6fbf", "#c2410c", "#0f766e", "#7e22ce", "#a16207", "#be123c", "#4d7c0f"];
+/** The code graph's repository colours, each with a text colour that reads on it (4.5:1). */
+export const REPO_FILL: Record<string, [string, string]> = {
+  zaproxy: ["#4389ff", "#0f172a"], "zap-extensions": ["#e08e00", "#0f172a"], "zap-core-help": ["#2f9e6f", "#0f172a"],
+  "zap-hud": ["#8e5bd0", "#ffffff"], zest: ["#d94f70", "#0f172a"], "browser-extension": ["#14a3b8", "#0f172a"],
+};
+export const OTHER_FILL: [string, string] = ["#7e92a4", "#0f172a"];
+export const fillOf = (repo: string) => REPO_FILL[repo] ?? OTHER_FILL;

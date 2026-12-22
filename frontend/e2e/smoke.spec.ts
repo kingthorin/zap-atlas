@@ -132,7 +132,23 @@ test("graph: the Arcs view draws a module's links", async ({ page }) => {
   await page.goto("graph?tab=arc&asel=module:zap-extensions:addOns/spider");
   const sel = page.getByRole("region", { name: "Selected module" });
   await expect(sel).toContainText("Depends on");
+  await expect(page.getByRole("list", { name: "Arc key" }).getByText("declared dependency")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Arc key" }).getByText("it depends on the selected module")).toBeVisible();
   await expect(sel.getByRole("link", { name: "Open spider" })).toBeVisible();
+});
+
+test("graph: the Chords view shows repository coupling and a repository narrows the table", async ({ page }) => {
+  await page.goto("graph");
+  await page.getByRole("tab", { name: "Chords" }).click();
+  await expect(page).toHaveURL(/tab=chord/);
+  await expect(page.getByRole("group", { name: /^Chord diagram of coupling between \d+ repositories/ })).toBeVisible();
+  const table = page.getByRole("table");
+  await expect(table.getByRole("row", { name: /^zap-extensions zaproxy / })).toBeVisible();
+  await page.goto("graph?tab=chord&csel=zap-hud");
+  await expect(page.getByRole("heading", { name: "Links between repositories involving zap-hud" })).toBeVisible();
+  await expect(page.getByRole("table").getByRole("row", { name: /^zap-extensions zaproxy / })).toHaveCount(0);
+  await page.goto("graph?tab=chord&ctypes=DEPENDS_ON,OPTIONAL_DEPENDS_ON");
+  await expect(page.getByText(/^\d+ repositories? · /)).toBeVisible();
 });
 
 test("graph: the Treemap view sizes modules by commits and shows one's details", async ({ page }) => {

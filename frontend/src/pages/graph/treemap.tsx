@@ -3,17 +3,12 @@ import { Link, useSearchParams } from "react-router-dom";
 import { AddOn, ModuleActivity, loadAddons, loadModuleActivity } from "../../lib/data";
 import { Loading, ErrorBox } from "../../components/ui";
 import { routeForEntity } from "../../lib/routes";
-import { labelOf, plural, repoOf } from "./deps";
+import { fillOf, labelOf, plural, repoOf } from "./deps";
 
 const W = 1000, H = 600, HEAD = 15;
 const SIZES: [string, string][] = [["commits", "Commits"], ["lines", "Lines (includes word lists and translations)"]];
 const COLOURS: [string, string][] = [["repo", "Repository"], ["status", "Add-on status"], ["recent", "Last change"]];
 /** Fills with the text colour that reads on each (all pass 4.5:1). */
-const REPO_FILL: Record<string, [string, string]> = {                         // the code graph's repository colours
-  zaproxy: ["#4389ff", "#0f172a"], "zap-extensions": ["#e08e00", "#0f172a"], "zap-core-help": ["#2f9e6f", "#0f172a"],
-  "zap-hud": ["#8e5bd0", "#ffffff"], zest: ["#d94f70", "#0f172a"], "browser-extension": ["#14a3b8", "#0f172a"],
-};
-const OTHER: [string, string] = ["#7e92a4", "#0f172a"];
 const STATUS: Record<string, [string, string]> = { release: ["#8fd4c9", "#0f172a"], beta: ["#e8d28a", "#0f172a"], alpha: ["#f6b48a", "#0f172a"], none: ["#cbd5e1", "#0f172a"] };
 const RECENT: [string, [string, string]][] = [["within 3 months", ["#1e4f91", "#ffffff"]], ["3 to 12 months", ["#5b92d6", "#0f172a"]], ["1 to 3 years", ["#9ec5f4", "#0f172a"]], ["3 to 6 years", ["#cfe2f8", "#0f172a"]], ["older", ["#e5e7eb", "#0f172a"]]];
 
@@ -80,9 +75,9 @@ export default function Treemap() {
   const newest = Math.max(...mods.map(m => months(m.a.last)));                // ages count back from the newest change in the data, not from today
   const bucket = (last: string) => { const age = newest - months(last); return age <= 3 ? 0 : age <= 12 ? 1 : age <= 36 ? 2 : age <= 72 ? 3 : 4; };
   const fill = (id: string, a: ModuleActivity): [string, string] =>
-    colour === "status" ? STATUS[status.get(id) ?? "none"] ?? STATUS.none : colour === "recent" ? RECENT[bucket(a.last)][1] : REPO_FILL[repoOf(id)] ?? OTHER;
+    colour === "status" ? STATUS[status.get(id) ?? "none"] ?? STATUS.none : colour === "recent" ? RECENT[bucket(a.last)][1] : fillOf(repoOf(id));
   const key: [string, string][] = colour === "status" ? [["release", STATUS.release[0]], ["beta", STATUS.beta[0]], ["alpha", STATUS.alpha[0]], ["no status (not an add-on, or none declared)", STATUS.none[0]]]
-    : colour === "recent" ? RECENT.map(([l, [f]]) => [l, f]) : repos.map(r => [r, (REPO_FILL[r] ?? OTHER)[0]]);
+    : colour === "recent" ? RECENT.map(([l, [f]]) => [l, f]) : repos.map(r => [r, fillOf(r)[0]]);
   const picked = mods.find(m => m.id === sel);
   const total = mods.reduce((s, m) => s + m.v, 0);
   const fmt = (n: number) => n.toLocaleString("en-US");
