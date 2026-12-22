@@ -72,6 +72,7 @@ export default function Arc() {
         Click a module to fade the other arcs and show its details below the diagram.
       </p>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+        <div className="space-y-1.5">
         <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <legend className="sr-only">Link types</legend>
           <span className="text-slate-600">Links:</span>
@@ -83,6 +84,9 @@ export default function Arc() {
             </label>
           ))}
         </fieldset>
+        <button type="button" className="border border-slate-500 rounded px-2.5 py-0.5 bg-white text-slate-700 hover:bg-slate-100"
+          onClick={() => put({ atypes: TYPES.every(t => types.has(t)) ? "" : typesParam(TYPES) })}>{TYPES.every(t => types.has(t)) ? "Default selection" : "Select all"}</button>
+        </div>
         <label className="text-slate-600">Order{" "}
           <select className="border border-slate-300 rounded px-2.5 py-1 bg-white text-sm" value={sort} onChange={e => put({ asort: e.target.value === "depth" ? "" : e.target.value })}>
             {SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}

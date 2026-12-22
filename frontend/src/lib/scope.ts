@@ -88,3 +88,11 @@ export async function knownContributors(): Promise<Set<string>> {
 
 /** A full-page address into contributor mode for this name (the mode is chosen when the site loads). */
 export const contributorHref = (name: string) => `${import.meta.env.BASE_URL}${encodeURIComponent(slugOf(name))}`;
+
+/** Commits per module (module id to count, all years) for one person, from the per-month author shards. Used by graph views that show only the modules they changed. */
+export async function scopedModuleCommits(scope: Scope): Promise<Map<string, number>> {
+  const mine = new Set(scope.names.map(n => n.toLowerCase())), out = new Map<string, number>(), years = new Set<number>();
+  for (const ys of Object.values(await loadHistoryIndex())) for (const y of Object.keys(ys)) years.add(+y);
+  for (const y of years) for (const rows of Object.values(await loadAuthorModules(y))) for (const [who, id, n] of rows) if (mine.has(who.toLowerCase())) out.set(id, (out.get(id) ?? 0) + n);
+  return out;
+}

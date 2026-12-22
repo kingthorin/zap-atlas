@@ -13,5 +13,6 @@ export const GRAPH_VIEWS: GraphViewDef[] = [
   { id: "arc", label: "Arcs", component: lazy(() => import("./arc")) },
   { id: "chord", label: "Chords", component: lazy(() => import("./chord")) },
   { id: "treemap", label: "Treemap", component: lazy(() => import("./treemap")) },
+  { id: "sunburst", label: "Sunburst", component: lazy(() => import("./sunburst")) },
   { id: "db", label: "Database", component: lazy(() => import("./db-schema")) },
 ];

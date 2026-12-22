@@ -125,6 +125,12 @@ test("graph: the Matrix view marks dependencies, shows a pair's details and list
 });
 
 test("graph: the Arcs view draws a module's links", async ({ page }) => {
+  await page.goto("graph?tab=arc");
+  await page.getByRole("button", { name: "Select all" }).click();
+  await expect(page.getByLabel("calls")).toBeChecked();
+  await page.getByRole("button", { name: "Default selection" }).click();
+  await expect(page.getByLabel("calls")).not.toBeChecked();
+  await expect(page).not.toHaveURL(/atypes=/);
   await page.goto("graph");
   await page.getByRole("tab", { name: "Arcs" }).click();
   await expect(page).toHaveURL(/tab=arc/);
@@ -141,13 +147,20 @@ test("graph: the Chords view shows repository coupling and a repository narrows 
   await page.goto("graph");
   await page.getByRole("tab", { name: "Chords" }).click();
   await expect(page).toHaveURL(/tab=chord/);
+  await page.getByLabel("Repository", { exact: true }).click();                                   // the view opens grouped by add-on
+  await expect(page).toHaveURL(/cgroup=repo/);
   await expect(page.getByRole("group", { name: /^Chord diagram of coupling between \d+ repositories/ })).toBeVisible();
   const table = page.getByRole("table");
   await expect(table.getByRole("row", { name: /^zap-extensions zaproxy / })).toBeVisible();
-  await page.goto("graph?tab=chord&csel=zap-hud");
+  await page.goto("graph?tab=chord&cgroup=repo&csel=zap-hud");
   await expect(page.getByRole("heading", { name: "Links between repositories involving zap-hud" })).toBeVisible();
   await expect(page.getByRole("table").getByRole("row", { name: /^zap-extensions zaproxy / })).toHaveCount(0);
-  await page.goto("graph?tab=chord&ctypes=DEPENDS_ON,OPTIONAL_DEPENDS_ON");
+  await page.keyboard.press("Escape");
+  await expect(page).not.toHaveURL(/csel=/);
+  await page.goto("graph?tab=chord&cgroup=repo&csel=zap-hud");
+  await page.getByRole("heading", { name: "Links between repositories involving zap-hud" }).click();
+  await expect(page).not.toHaveURL(/csel=/);
+  await page.goto("graph?tab=chord&cgroup=repo&ctypes=DEPENDS_ON,OPTIONAL_DEPENDS_ON");
   await expect(page.getByText(/^\d+ repositories? · /)).toBeVisible();
 });
 
@@ -158,9 +171,50 @@ test("graph: the Treemap view sizes modules by commits and shows one's details",
   await expect(page.getByRole("group", { name: /^Treemap of \d+ modules/ })).toBeVisible();
   await page.getByLabel("Add-on status").click();
   await expect(page).toHaveURL(/tcolor=status/);
-  await expect(page.getByLabel("Colour key").getByText("beta")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "beta" })).toBeVisible();
   await page.goto("graph?tab=treemap&tsel=module:zaproxy:zap");
   await expect(page.getByRole("region", { name: "Selected module" })).toContainText(/\d[\d,]* commits and [\d,]+ lines/);
+  await expect(page.getByRole("status")).toContainText(/zaproxy \(zaproxy\)/);                      // a selected cell keeps its tooltip
+  await page.getByLabel("not an add-on").click();
+  await expect(page).toHaveURL(/tstatus=release,beta,alpha/);
+  await page.goto("graph?tab=treemap&trepo=zest");
+  await expect(page.getByRole("status")).toContainText(/zest\d+ modules?/);                         // so does a selected repository
+});
+
+test("graph: the Chords view can group by add-on and keeps the busiest, pooling the rest", async ({ page }) => {
+  await page.goto("graph?tab=chord");                                                              // grouped by add-on without any choice
+  await expect(page.getByRole("group", { name: /^Chord diagram of coupling between \d+ add-ons and repositories/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Links between add-ons" })).toBeVisible();
+  await expect(page.getByRole("table").getByRole("row", { name: /other add-ons/ }).first()).toBeVisible();
+  await page.goto("graph?tab=chord&cn=30");
+  await expect(page.getByLabel("Show the busiest")).toHaveValue("30");
+});
+
+test("graph: the Sunburst view rings repositories and modules and shows one's details", async ({ page }) => {
+  await page.goto("graph");
+  await page.getByRole("tab", { name: "Sunburst" }).click();
+  await expect(page).toHaveURL(/tab=sunburst/);
+  await expect(page.getByRole("group", { name: /^Sunburst of \d+ modules in \d+ repositories/ })).toBeVisible();
+  await page.getByLabel("Add-on status").click();
+  await expect(page).toHaveURL(/ucolor=status/);
+  await page.goto("graph?tab=sunburst&usel=module:zaproxy:zap");
+  await expect(page.getByRole("region", { name: "Selected module" })).toContainText(/\d[\d,]* commits and [\d,]+ lines/);
+  await expect(page.getByRole("status")).toContainText(/zaproxy \(zaproxy\)/);                      // a selected slice keeps its tooltip
+  const all = await page.getByRole("group", { name: /^Sunburst of (\d+) modules/ }).getAttribute("aria-label");
+  await page.getByLabel("not an add-on").click();
+  await expect(page).toHaveURL(/ustatus=release,beta,alpha/);
+  await expect(page.getByRole("group", { name: /^Sunburst of \d+ modules/ })).not.toHaveAttribute("aria-label", all!);
+  await page.goto("graph?tab=sunburst&urepo=zest");
+  await expect(page.getByRole("status")).toContainText(/zest\d+ modules?/);                         // so does a selected repository
+});
+
+test("contributor mode: Sunburst and add-on Chords show only the modules the person changed", async ({ page }) => {
+  await page.goto("kingthorin/graph?tab=sunburst");
+  await expect(page.getByText(/Contributor mode: only modules they changed are shown/)).toBeVisible();
+  await expect(page.getByRole("group", { name: /^Sunburst of \d+ modules/ })).toBeVisible();
+  await page.goto("kingthorin/graph?tab=chord");
+  await expect(page.getByText(/Contributor mode: only the modules kingthorin/)).toBeVisible();
+  await expect(page.getByRole("group", { name: /^Chord diagram of coupling/ })).toBeVisible();
 });
 
 test("graph: the Database view draws the core tables and a table shows its columns and links", async ({ page }) => {
