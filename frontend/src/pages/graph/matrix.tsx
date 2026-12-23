@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ModuleGraph, loadModuleGraph } from "../../lib/data";
 import { Loading, ErrorBox } from "../../components/ui";
+import ScopeNote from "../../components/scope-note";
+import { useScope, scopedModuleCommits } from "../../lib/scope";
 import { routeForEntity } from "../../lib/routes";
-import { Cell, SORTS, TYPES, analyse, labelOf, plural, repoOf, typesFrom, typesParam } from "./deps";
+import { Cell, SORTS, TYPES, analyse, labelOf, plural, repoOf, scopedGraph, typesFrom, typesParam } from "./deps";
 
 const CELL = 11;
 
@@ -28,6 +30,9 @@ export default function Matrix() {
     set(); window.addEventListener("resize", set);
     return () => window.removeEventListener("resize", set);
   }, []);
+  const scope = useScope();                                                   // contributor mode: only the modules this person changed, and the links between them
+  const [mine, setMine] = useState<Map<string, number> | null>(null);
+  useEffect(() => { setMine(null); if (scope) scopedModuleCommits(scope).then(setMine).catch(e => setError(String(e?.message ?? e))); }, [scope]);
   useEffect(() => { loadModuleGraph().then(setGraph).catch(e => setError(String(e?.message ?? e))); }, []);
 
   const types = useMemo(() => typesFrom(params.get("mtypes")), [params]);
@@ -37,9 +42,9 @@ export default function Matrix() {
   const put = (next: Record<string, string>) => setParams(prev => { const q = new URLSearchParams(prev); for (const [k, v] of Object.entries(next)) v ? q.set(k, v) : q.delete(k); return q; }, { replace: true });
 
   const m = useMemo(() => {
-    if (!graph) return null;
-    return analyse(graph, types, sort, all);
-  }, [graph, types, sort, all]);
+    if (!graph || (scope && !mine)) return null;
+    return analyse(mine ? scopedGraph(graph, mine) : graph, types, sort, all && !scope);
+  }, [graph, types, sort, all, scope, mine]);
 
   if (error) return <ErrorBox message={error} />;
   if (!graph || !m) return <Loading />;
@@ -95,6 +100,7 @@ export default function Matrix() {
         A dependency matrix: each row depends on the columns where it has a mark.{max > 1 && " The darker the mark, the more references."} With the modules in layers, dependencies come first, so
         a layered design keeps every mark on one side of the diagonal. <span className="mx-orange font-semibold">Orange marks</span> are modules that depend on each other in a loop (a cycle).
         Click a mark to show its details below the matrix. Faded italic names have a blank row (they depend on nothing shown) or a blank column (nothing shown depends on them).
+        {scope && <ScopeNote>Only the modules {scope.display} changed, and the links between them.</ScopeNote>}
       </p>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
         <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -111,9 +117,9 @@ export default function Matrix() {
             {SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
         </label>
-        <label className="inline-flex items-center gap-1 text-slate-700">
+        {!scope && <label className="inline-flex items-center gap-1 text-slate-700">
           <input type="checkbox" checked={all} onChange={e => put({ mall: e.target.checked ? "1" : "" })} />Show modules with no links
-        </label>
+        </label>}
         <span className="text-slate-500">{plural(order.length, "module")} shown{m.hidden > 0 && <>, {m.hidden} with no links hidden</>} · {plural(cellList.length, "link pair")}</span>
       </div>
       </div>

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AddOn, ModuleActivity, loadAddons, loadModuleActivity } from "../../lib/data";
 import { Loading, ErrorBox } from "../../components/ui";
+import ScopeNote from "../../components/scope-note";
+import { useScope, scopedModuleCommits } from "../../lib/scope";
 import { routeForEntity } from "../../lib/routes";
 import { fillOf, labelOf, plural, repoOf } from "./deps";
 
@@ -48,9 +50,12 @@ export default function Treemap() {
   const [activity, setActivity] = useState<Record<string, ModuleActivity> | null>(null);
   const [addons, setAddons] = useState<AddOn[] | null>(null);
   const [error, setError] = useState("");
+  const scope = useScope();                                                   // contributor mode: the area is the person's commits per module, and modules they never changed drop out
+  const [mine, setMine] = useState<Map<string, number> | null>(null);
+  useEffect(() => { setMine(null); if (scope) scopedModuleCommits(scope).then(setMine).catch(e => setError(String(e?.message ?? e))); }, [scope]);
   useEffect(() => { Promise.all([loadModuleActivity(), loadAddons()]).then(([a, b]) => { setActivity(a); setAddons(b); }).catch(e => setError(String(e?.message ?? e))); }, []);
 
-  const size = SIZES.some(([id]) => id === params.get("tsize")) ? params.get("tsize")! as "commits" | "lines" : "commits";
+  const size = scope ? "commits" : SIZES.some(([id]) => id === params.get("tsize")) ? params.get("tsize")! as "commits" | "lines" : "commits";
   const colour = COLOURS.some(([id]) => id === params.get("tcolor")) ? params.get("tcolor")! : "repo";
   const sel = params.get("tsel") ?? "", rsel = params.get("trepo") ?? "";
   const [hover, setHover] = useState("");                                      // a module id or repository name under the pointer
@@ -59,9 +64,9 @@ export default function Treemap() {
   const put = (next: Record<string, string>) => setParams(prev => { const q = new URLSearchParams(prev); for (const [k, v] of Object.entries(next)) v ? q.set(k, v) : q.delete(k); return q; }, { replace: true });
 
   const layout = useMemo(() => {
-    if (!activity || !addons) return null;
+    if (!activity || !addons || (scope && !mine)) return null;
     const status = new Map(addons.map(a => [a.module, a.status || "alpha"]));
-    const mods = Object.entries(activity).map(([id, a]) => ({ id, a, v: a[size], repo: repoOf(id) })).filter(m => m.v > 0 && shown.has(status.get(m.id) ?? "none"));
+    const mods = Object.entries(activity).map(([id, a]) => ({ id, a, v: mine ? mine.get(id) ?? 0 : a[size], repo: repoOf(id) })).filter(m => m.v > 0 && shown.has(status.get(m.id) ?? "none"));
     const repos = [...new Set(mods.map(m => m.repo))].sort();
     const groups = squarify(repos.map(r => ({ id: r, value: mods.filter(m => m.repo === r).reduce((s, m) => s + m.v, 0) })), { x: 0, y: 0, w: W, h: H });
     const cells = new Map<string, Box>();
@@ -70,7 +75,7 @@ export default function Treemap() {
       for (const [id, b] of squarify(mods.filter(m => m.repo === r).map(m => ({ id: m.id, value: m.v })), { x: g.x + 1, y: g.y + HEAD, w: g.w - 2, h: g.h - HEAD - 1 })) cells.set(id, b);
     }
     return { mods, repos, groups, cells, status };
-  }, [activity, addons, size, shown]);
+  }, [activity, addons, size, mine, scope, shown]);
 
   if (error) return <ErrorBox message={error} />;
   if (!layout) return <Loading />;
@@ -87,11 +92,11 @@ export default function Treemap() {
   const fmt = (n: number) => n.toLocaleString("en-US");
   const tipFor = (id: string) => {
     const m = mods.find(k => k.id === id), b = cells.get(id);
-    if (m && b) return { x: b.x + b.w / 2, y: b.y + Math.min(b.h, 30), title: `${labelOf(m.id)} (${m.repo})`, lines: [`${fmt(m.a.commits)} commits, ${fmt(m.a.lines)} lines`, `last change ${m.a.last}`, `status ${status.get(m.id) ?? "none"}`] };
+    if (m && b) return { x: b.x + b.w / 2, y: b.y + Math.min(b.h, 30), title: `${labelOf(m.id)} (${m.repo})`, lines: [scope ? `${fmt(m.v)} of ${scope.display}'s commits` : `${fmt(m.a.commits)} commits, ${fmt(m.a.lines)} lines`, `last change ${m.a.last}`, `status ${status.get(m.id) ?? "none"}`] };
     const g = groups.get(id);
     if (!g) return null;
     const inRepo = mods.filter(k => k.repo === id);
-    return { x: g.x + Math.min(g.w, 120) / 2, y: g.y + 12, title: id, lines: [plural(inRepo.length, "module"), `${fmt(inRepo.reduce((n, k) => n + k.v, 0))} ${size}`] };
+    return { x: g.x + Math.min(g.w, 120) / 2, y: g.y + 12, title: id, lines: [plural(inRepo.length, "module"), `${fmt(inRepo.reduce((n, k) => n + k.v, 0))} ${scope ? "of their commits" : size}`] };
   };
   const tip = tipFor(hover) ?? tipFor(sel) ?? (rsel ? tipFor(rsel) : null);
   const toggleStatus = (id: string) => {
@@ -108,10 +113,10 @@ export default function Treemap() {
   return (
     <div className="space-y-4">
       <p className="text-slate-600">
-        Every module as a rectangle, grouped by repository. The area is the module's {size === "commits" ? "commits" : "lines"} ({fmt(total)} in all) and the colour shows {colour === "repo" ? "its repository" : colour === "status" ? "its add-on status" : "when it last changed"}. Untick a status to hide those modules. Click a repository to keep its modules lit, or a module to show its details below the treemap.
+        Every module as a rectangle, grouped by repository. The area is {scope ? `${scope.display}'s commits in the module` : `the module's ${size === "commits" ? "commits" : "lines"}`} ({fmt(total)} in all) and the colour shows {colour === "repo" ? "its repository" : colour === "status" ? "its add-on status" : "when it last changed"}. {scope && <ScopeNote>Only the modules {scope.display} changed are shown.</ScopeNote>} Untick a status to hide those modules. Click a repository to keep its modules lit, or a module to show its details below the treemap.
       </p>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-        {radio("Area", SIZES, size, "tsize", "commits")}
+        {!scope && radio("Area", SIZES, size, "tsize", "commits")}
         {radio("Colour", COLOURS, colour, "tcolor", "repo")}
         <span className="text-slate-500">{plural(mods.length, "module")}</span>
       </div>
@@ -161,8 +166,8 @@ export default function Treemap() {
       <details className="text-sm">
         <summary className="cursor-pointer text-indigo-600">Table: the largest modules</summary>
         <table className="mt-2 text-sm">
-          <thead><tr className="text-left text-slate-500"><th className="pr-4 font-normal">Module</th><th className="pr-4 font-normal">Repository</th><th className="pr-4 font-normal">Commits</th><th className="pr-4 font-normal">Lines</th><th className="font-normal">Last change</th></tr></thead>
-          <tbody>{[...mods].sort((a, b) => b.v - a.v).slice(0, 40).map(m => <tr key={m.id}><td className="pr-4"><Link className="text-indigo-600 hover:underline" to={routeForEntity(m.id) ?? "/graph"}>{labelOf(m.id)}</Link></td><td className="pr-4">{m.repo}</td><td className="pr-4 tabular-nums">{fmt(m.a.commits)}</td><td className="pr-4 tabular-nums">{fmt(m.a.lines)}</td><td>{m.a.last}</td></tr>)}</tbody>
+          <thead><tr className="text-left text-slate-500"><th className="pr-4 font-normal">Module</th><th className="pr-4 font-normal">Repository</th>{scope && <th className="pr-4 font-normal">Their commits</th>}<th className="pr-4 font-normal">Commits</th><th className="pr-4 font-normal">Lines</th><th className="font-normal">Last change</th></tr></thead>
+          <tbody>{[...mods].sort((a, b) => b.v - a.v).slice(0, 40).map(m => <tr key={m.id}><td className="pr-4"><Link className="text-indigo-600 hover:underline" to={routeForEntity(m.id) ?? "/graph"}>{labelOf(m.id)}</Link></td><td className="pr-4">{m.repo}</td>{scope && <td className="pr-4 tabular-nums">{fmt(m.v)}</td>}<td className="pr-4 tabular-nums">{fmt(m.a.commits)}</td><td className="pr-4 tabular-nums">{fmt(m.a.lines)}</td><td>{m.a.last}</td></tr>)}</tbody>
         </table>
       </details>
     </div>

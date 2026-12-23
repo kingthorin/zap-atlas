@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import Palette from "./palette";
 import { prettyUrl } from "../lib/routes";
 import { scopePeriod, useScope } from "../lib/scope";
+import { WidthContext } from "./width";
 
 const MenuIcon = () => (
   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" /></svg>
@@ -36,13 +37,6 @@ const GraphIcon = () => (
 );
 const SearchIcon = () => (
   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-);
-
-const ExpandIcon = () => (
-  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4" /></svg>
-);
-const ShrinkIcon = () => (
-  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12h7M14 12h7M7 8l4 4-4 4M17 8l-4 4 4 4" /></svg>
 );
 
 export const NAV = [
@@ -194,6 +188,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const loc = useLocation(), scope = useScope();
   const canWiden = WIDE_PAGES.includes(loc.pathname);
   return (
+    <WidthContext.Provider value={{ wide, toggle: toggleWide, canWiden }}>
     <div className="min-h-screen bg-zap-lightest text-slate-900 font-sans">
       <Nav />
       <Palette open={palette} onClose={() => setPalette(false)} />
@@ -204,17 +199,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </div>
       )}
       <main className={`p-4 md:p-6 max-w-6xl mx-auto ${wide && canWiden ? "min-[1352px]:max-w-none" : ""}`}>
-        {canWiden && (
-          <div className="hidden min-[1352px]:flex justify-end -mt-2 mb-2">
-            <button className="width-toggle flex items-center gap-1.5 px-2.5 py-1 rounded border border-indigo-300 bg-white text-sm font-semibold text-indigo-700 hover:border-indigo-500 hover:bg-indigo-50"
-              aria-pressed={wide} onClick={toggleWide}>
-              {wide ? <ShrinkIcon /> : <ExpandIcon />}
-              {wide ? "Standard width" : "Full width"}
-            </button>
-          </div>
-        )}
         {children}
       </main>
     </div>
+    </WidthContext.Provider>
   );
 }

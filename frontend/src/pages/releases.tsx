@@ -3,6 +3,7 @@ import { scaleUtc } from "d3-scale";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { CoreWindows, Milestone, Repo, githubTag, historyLink, loadCoreWindows, loadMilestones, loadRepos, shaOf } from "../lib/data";
 import { Loading, ErrorBox } from "../components/ui";
+import { TitleRow } from "../components/width";
 import { HeatmapLegend, shade } from "../components/activity";
 import { idPath } from "../lib/routes";
 import LifecycleView from "../components/lifecycle";
@@ -239,7 +240,7 @@ export default function Releases() {
 
   if (kind === "lifecycle") return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Releases</h1>
+      <TitleRow><h1 className="text-2xl font-bold">Releases</h1></TitleRow>
       <div className="flex flex-wrap gap-2" role="tablist">
         {KINDS.map(k => (
           <button key={k.id} role="tab" aria-selected={kind === k.id} onClick={() => set("kind", k.id === "core-release" ? "" : k.id)}
@@ -254,7 +255,7 @@ export default function Releases() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Releases</h1>
+      <TitleRow><h1 className="text-2xl font-bold">Releases</h1></TitleRow>
       <p className="text-slate-600">
         Release tags from the repositories, with the commit each one points at and, for ZAP releases, the release notes in the
         core help. Weekly tags are not listed. Dates are tag dates (the tagged commit's date for lightweight tags), which for

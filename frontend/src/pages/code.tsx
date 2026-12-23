@@ -6,6 +6,7 @@ import {
 } from "../lib/data";
 import { routeForEntity } from "../lib/routes";
 import { Loading, ErrorBox } from "../components/ui";
+import { TitleRow } from "../components/width";
 import ExtensionPoints from "./extension-points";
 import HelpLinks from "./help-links";
 import CodeDocsTab from "./code-docs";
@@ -357,7 +358,7 @@ export default function Code() {
   return (
     <div className="space-y-3">
       <div>
-        <h1 className="text-2xl font-bold">Source and architecture</h1>
+        <TitleRow><h1 className="text-2xl font-bold">Source and architecture</h1></TitleRow>
         <p className="text-sm text-slate-600">
           Pick a module to browse its types, files, and relationships; the other tabs show how modules and add-ons depend on each other.
           Edges are <b>resolved</b> (follow from the source), <b>inferred</b> (several candidates), or <b>syntactic</b> (read from the code, not resolved).

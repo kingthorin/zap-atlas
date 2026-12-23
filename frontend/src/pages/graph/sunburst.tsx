@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AddOn, ModuleActivity, loadAddons, loadModuleActivity } from "../../lib/data";
 import { Loading, ErrorBox } from "../../components/ui";
+import ScopeNote from "../../components/scope-note";
 import { routeForEntity } from "../../lib/routes";
 import { useScope, scopedModuleCommits } from "../../lib/scope";
 import { fillOf, labelOf, plural, repoOf } from "./deps";
@@ -89,7 +90,7 @@ export default function Sunburst() {
     <div className="space-y-4">
       <p className="text-slate-600">
         The same modules as the Treemap, in rings. The inner ring is the repositories and the outer ring is their modules; the angle is {scope ? `${scope.display}'s commits` : size === "commits" ? "commits" : "lines"} ({fmt(total)} in all).
-        {scope && " Contributor mode: only modules they changed are shown."} Untick a status to hide those modules. Click a repository to keep its modules lit, or a module to show its details below the diagram.
+        {scope && <ScopeNote>Only the modules {scope.display} changed are shown.</ScopeNote>} Untick a status to hide those modules. Click a repository to keep its modules lit, or a module to show its details below the diagram.
       </p>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         {!scope && radio("Angle", SIZES, size, "usize", "commits")}

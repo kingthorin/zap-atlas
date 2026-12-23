@@ -77,3 +77,7 @@ export const REPO_FILL: Record<string, [string, string]> = {
 };
 export const OTHER_FILL: [string, string] = ["#7e92a4", "#0f172a"];
 export const fillOf = (repo: string) => REPO_FILL[repo] ?? OTHER_FILL;
+
+/** Contributor mode: the graph with only the links between modules the person changed (`mine` is their commits per module). */
+export const scopedGraph = (graph: ModuleGraph, mine: Map<string, number>): ModuleGraph =>
+  ({ ...graph, edges: graph.edges.filter(([s, t]) => mine.has(graph.nodes[s]) && mine.has(graph.nodes[t])) });

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ModuleGraph, loadModuleGraph } from "../../lib/data";
 import { Loading, ErrorBox } from "../../components/ui";
+import ScopeNote from "../../components/scope-note";
 import { useScope, scopedModuleCommits } from "../../lib/scope";
 import { OTHER_FILL, TYPES, fillOf, labelOf, plural, repoOf } from "./deps";
 
@@ -112,7 +113,7 @@ export default function Chord() {
       <p className="text-slate-600">
         {by === "addon" ? `How the ${Math.min(top, repos.length)} most linked add-ons (and the repositories that are not add-ons) depend on each other in code; every other add-on is pooled as "other add-ons".` : "How the repositories depend on each other in code."} Each {noun} is a segment of the circle, and a ribbon joins two of them in proportion to the links between their modules (both directions together; a ribbon from a segment back to itself is links within it).
         {!linear && by === "repo" && " Widths use the square root of the link count, because zap-extensions to zaproxy alone would otherwise hide everything else."}{!linear && by === "addon" && " Widths use the square root of the link count."} Click {by === "addon" ? "an add-on" : "a repository"} to keep only its ribbons and list its links below the diagram; Escape or a click outside the diagram clears it.
-        {scope && ` Contributor mode: only the modules ${scope.display} changed, and the links between them.`}
+        {scope && <ScopeNote>Only the modules {scope.display} changed, and the links between them.</ScopeNote>}
       </p>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
         <fieldset className="inline-flex flex-wrap items-center gap-x-3"><legend className="sr-only">Group by</legend><span className="text-slate-600">Group by:</span>

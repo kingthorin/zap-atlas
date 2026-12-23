@@ -2,8 +2,10 @@ import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ModuleGraph, loadModuleGraph } from "../../lib/data";
 import { Loading, ErrorBox } from "../../components/ui";
+import ScopeNote from "../../components/scope-note";
+import { useScope, scopedModuleCommits } from "../../lib/scope";
 import { routeForEntity } from "../../lib/routes";
-import { SORTS, fillOf, TYPES, analyse, labelOf, plural, repoOf, typesFrom, typesParam } from "./deps";
+import { SORTS, fillOf, TYPES, analyse, labelOf, plural, repoOf, scopedGraph, typesFrom, typesParam } from "./deps";
 import { useEffect } from "react";
 
 const STEP = 13;
@@ -23,6 +25,9 @@ export default function Arc() {
   const [params, setParams] = useSearchParams();
   const [graph, setGraph] = useState<ModuleGraph | null>(null);
   const [error, setError] = useState("");
+  const scope = useScope();                                                   // contributor mode: only the modules this person changed, and the links between them
+  const [mine, setMine] = useState<Map<string, number> | null>(null);
+  useEffect(() => { setMine(null); if (scope) scopedModuleCommits(scope).then(setMine).catch(e => setError(String(e?.message ?? e))); }, [scope]);
   useEffect(() => { loadModuleGraph().then(setGraph).catch(e => setError(String(e?.message ?? e))); }, []);
 
   const types = useMemo(() => typesFrom(params.get("atypes")), [params]);
@@ -30,7 +35,7 @@ export default function Arc() {
   const all = params.get("aall") === "1";
   const sel = params.get("asel") ?? "";
   const put = (next: Record<string, string>) => setParams(prev => { const q = new URLSearchParams(prev); for (const [k, v] of Object.entries(next)) v ? q.set(k, v) : q.delete(k); return q; }, { replace: true });
-  const m = useMemo(() => graph ? analyse(graph, types, sort, all) : null, [graph, types, sort, all]);
+  const m = useMemo(() => graph && !(scope && !mine) ? analyse(mine ? scopedGraph(graph, mine) : graph, types, sort, all && !scope) : null, [graph, types, sort, all, scope, mine]);
 
   if (error) return <ErrorBox message={error} />;
   if (!graph || !m) return <Loading />;
@@ -70,6 +75,7 @@ export default function Arc() {
         An arc diagram: every module on one line and one arc per dependency, from the module that depends to the one it depends on. With the modules in layers, dependencies come first, so normal arcs run
         leftward above the line. <span className="mx-orange font-semibold">Orange arcs</span> are modules that depend on each other in a loop (a cycle); arcs below the line run against the layers.
         Click a module to fade the other arcs and show its details below the diagram.
+        {scope && <ScopeNote>Only the modules {scope.display} changed, and the links between them.</ScopeNote>}
       </p>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
         <div className="space-y-1.5">
@@ -92,9 +98,9 @@ export default function Arc() {
             {SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
         </label>
-        <label className="inline-flex items-center gap-1 text-slate-700">
+        {!scope && <label className="inline-flex items-center gap-1 text-slate-700">
           <input type="checkbox" checked={all} onChange={e => put({ aall: e.target.checked ? "1" : "" })} />Show modules with no links
-        </label>
+        </label>}
         <span className="text-slate-500">{plural(order.length, "module")} shown · {plural(links.length, "link pair")}</span>
       </div>
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600" aria-label="Repositories">

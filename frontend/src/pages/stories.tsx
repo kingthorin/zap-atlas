@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { Story, loadStories, storyShare } from "../lib/data";
 import { useScope } from "../lib/scope";
+import ScopeNote from "../components/scope-note";
 import { safeHttps } from "../lib/routes";
 import { Loading, ErrorBox } from "../components/ui";
 
@@ -133,7 +134,7 @@ export default function Stories() {
           <button key={id} aria-pressed={status === id} className={chip(status === id)} onClick={() => setParam("status", id)}>{label} ({n})</button>
         ))}
       </div>
-      {scope && <p className="text-sm text-slate-600">Only stories that cite commits by {scope.display}.</p>}
+      {scope && <p className="text-sm"><ScopeNote>Only stories that cite commits by {scope.display}.</ScopeNote></p>}
       {stories.length === 0 && <p className="text-sm italic text-slate-500">{scope ? "No story cites their commits." : "No stories yet."}</p>}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {items.map((story: any) => (

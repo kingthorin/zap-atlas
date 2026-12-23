@@ -8,6 +8,7 @@ import { EraBars, Heatmap, HeatmapLegend } from "../components/activity";
 import { Loading, ErrorBox } from "../components/ui";
 import { idPath, qv } from "../lib/routes";
 import { useScope } from "../lib/scope";
+import { TitleRow } from "../components/width";
 
 const PAGE = 100;
 
@@ -164,7 +165,7 @@ export default function History() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Git history explorer</h1>
+      <TitleRow><h1 className="text-2xl font-bold">Git history explorer</h1></TitleRow>
       <p className="text-slate-600">
         Full commit DAG preserved: merge parents, branches, tags, changed files,
         and renames. The DAG is not flattened into a date list.

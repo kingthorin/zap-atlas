@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { scopedTimeline, useScope } from "../lib/scope";
+import { TitleRow } from "../components/width";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { scaleUtc } from "d3-scale";
 import { select } from "d3-selection";
@@ -337,7 +338,7 @@ export default function TimelinePage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Timeline</h1>
+      <TitleRow><h1 className="text-2xl font-bold">Timeline</h1></TitleRow>
       <p className="text-slate-600">
         Activity in each repository, stacked on one time axis. Diamonds are stories (orange: student projects, blue: features, grey: project history), vertical lines are release tags (ZAP, HUD, Zest, and Browser Extension), and the small blocks under a lane count its add-on releases. Click a release block to list those releases, or click a bar to open the Graph with the modules that changed in those months highlighted. Zoom in to see weekly bars; zoom out for monthly totals.
       </p>

@@ -208,12 +208,26 @@ test("graph: the Sunburst view rings repositories and modules and shows one's de
   await expect(page.getByRole("status")).toContainText(/zest\d+ modules?/);                         // so does a selected repository
 });
 
+test("contributor mode: Matrix, Arcs and Treemap show only the modules the person changed", async ({ page }) => {
+  await page.goto("kingthorin/graph?tab=matrix");
+  await expect(page.getByText(/Contributor mode: Only the modules kingthorin/)).toBeVisible();
+  await expect(page.getByText("Show modules with no links")).toHaveCount(0);
+  await page.goto("kingthorin/graph?tab=arc");
+  await expect(page.getByText(/Contributor mode: Only the modules kingthorin/)).toBeVisible();
+  await page.goto("kingthorin/graph?tab=treemap");
+  await expect(page.getByText(/Contributor mode: Only the modules kingthorin.* changed are shown/)).toBeVisible();
+  await expect(page.getByRole("group", { name: /^Treemap of \d+ modules/ })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Lines (includes word lists and translations)" })).toHaveCount(0);
+  await page.goto("graph?tab=treemap");                                                              // unscoped: the choice is back
+  await expect(page.getByRole("radio", { name: "Lines (includes word lists and translations)" })).toBeVisible();
+});
+
 test("contributor mode: Sunburst and add-on Chords show only the modules the person changed", async ({ page }) => {
   await page.goto("kingthorin/graph?tab=sunburst");
-  await expect(page.getByText(/Contributor mode: only modules they changed are shown/)).toBeVisible();
+  await expect(page.getByText(/Contributor mode: Only the modules kingthorin.* changed are shown/)).toBeVisible();
   await expect(page.getByRole("group", { name: /^Sunburst of \d+ modules/ })).toBeVisible();
   await page.goto("kingthorin/graph?tab=chord");
-  await expect(page.getByText(/Contributor mode: only the modules kingthorin/)).toBeVisible();
+  await expect(page.getByText(/Contributor mode: Only the modules kingthorin/)).toBeVisible();
   await expect(page.getByRole("group", { name: /^Chord diagram of coupling/ })).toBeVisible();
 });
 
@@ -1729,7 +1743,7 @@ test("contributor mode: Stories lists only stories citing their commits, and the
   await expect(page.getByText("Stories citing their commits")).toBeVisible();
   await expect(page.locator("a[href*='/kingthorin/stories/']").first()).toBeVisible();
   await page.goto("kingthorin/stories");
-  await expect(page.getByText(/^Only stories that cite commits by kingthorin/)).toBeVisible();
+  await expect(page.getByText(/Contributor mode: Only stories that cite commits by kingthorin/)).toBeVisible();
   const cards = page.locator("a[href*='/stories/']");
   await expect(cards.first()).toBeVisible();
   const scoped = await cards.count();
