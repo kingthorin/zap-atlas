@@ -13,6 +13,7 @@ import NodeDrawer from "./node-drawer";
 import Sweep, { isBot } from "../../components/sweep";
 import { idPath, qv } from "../../lib/routes";
 import { useScope } from "../../lib/scope";
+import PrBox, { usePrOverlay } from "./pr-box";
 
 const REPO_COLOR: Record<string, string> = { zaproxy: "#4389ff", "zap-extensions": "#e08e00", "zap-core-help": "#2f9e6f", "zap-hud": "#8e5bd0", zest: "#d94f70", "browser-extension": "#14a3b8" };
 const EVIDENCE = ["resolved", "documented", "inferred", "syntactic"];
@@ -160,8 +161,10 @@ const fnode = (m: string, path: string) => `fnode:${repoOf(m)}:${path}`;
 const dnode = (m: string, path: string) => `dnode:${repoOf(m)}:${path}`;
 const isFileNode = (id: string) => id.startsWith("fnode:");
 const isDirNode = (id: string) => id.startsWith("dnode:");
+const EXTERNAL = "#6366f1";   // a repository outside Atlas (from a pull request address): its node and links
 const labelOf = (id: string) =>
   id.startsWith("module:") ? short(id)
+  : id.startsWith("external:") ? pathOf(id)
   : isFileNode(id) ? pathOf(id).split("/").pop()!
   : isDirNode(id) ? pathOf(id).split("/").slice(-2).join("/")
   : ownerType(id).split(":").slice(2).join(":").split(".").pop()!;
@@ -304,6 +307,7 @@ function buildGraph(nodes: string[], pairs: Pair[], typeParent: Map<string, stri
     const kind = kinds.get(id);
     const isDir = kind === "dir";
     const color = isDir ? DIR_COLOR : !isChild ? base : kind === "file" ? fileColor(base) : typeColor(base);
+    if (id.startsWith("external:")) { g.addNode(id, { ...place(id, i), size: 14, label: labelOf(id), color: EXTERNAL, forceLabel: true, zIndex: 2 }); return; }
     const size = isDir ? 3.5 : isChild ? Math.min(9, 2.5 + Math.sqrt(total.get(id) ?? 0) * 0.35) : Math.min(22, 4 + Math.sqrt(total.get(id) ?? 0) * 0.5);
     g.addNode(id, { ...place(id, i), size: isSingleProject(id) ? Math.max(size, 10) : size,   // a one-module repo stays visible among the add-ons
       label: labelOf(id), color, ...(isSingleProject(id) ? { forceLabel: true, zIndex: 1 } : {}) });
@@ -313,7 +317,7 @@ function buildGraph(nodes: string[], pairs: Pair[], typeParent: Map<string, stri
     // A pair joined only by add-on dependencies in one direction is drawn as an arrow from the dependent to its dependency.
     const oneWayDeps = Object.keys(p.types).every(k => k === "DEPENDS_ON" || k === "OPTIONAL_DEPENDS_ON") && (p.types.DEPENDS_ON || p.types.OPTIONAL_DEPENDS_ON) && (p.ab === 0) !== (p.ba === 0);
     const [from, to] = oneWayDeps && p.ba > 0 ? [p.b, p.a] : [p.a, p.b];
-    g.addEdge(from, to, { size: Math.min(6, 0.6 + Math.log10(1 + p.weight)), w: 1 + Math.log10(1 + p.weight), color: p.types.CONTAINS ? "#d5dde6" : "#9fb3c8",
+    g.addEdge(from, to, { size: Math.min(6, 0.6 + Math.log10(1 + p.weight)), w: 1 + Math.log10(1 + p.weight), color: p.a.startsWith("external:") ? EXTERNAL : p.types.CONTAINS ? "#d5dde6" : "#9fb3c8",
       ...(oneWayDeps ? { type: "arrow" } : {}), ...(p.types.OPTIONAL_DEPENDS_ON && !p.types.DEPENDS_ON ? { optional: true } : {}) });
   }
   forceAtlas2.assign(g, { iterations: first ? 1500 : 300, settings: { ...forceAtlas2.inferSettings(g), linLogMode: true, gravity: 0.6, scalingRatio: 8, edgeWeightInfluence: 1 }, getEdgeWeight: "w" });
@@ -478,6 +482,8 @@ export default function CodeGraphView() {
   const winBots = params.get("bots") === "1";
   const scope = useScope();                                    // contributor mode: only modules this person changed stay lit, whatever the period
   const setWinBots = (v: boolean) => put({ bots: v ? "1" : "" });
+  const { pr: prData, mapping: prMap } = usePrOverlay();                   // a pull request in the address: only the modules it touches stay lit
+  const prMods = prMap && prMap.modules.size > 0 ? prMap.modules : null;
   const [winCommits, setWinCommits] = useState<Map<string, number> | null>(null);   // module -> commits in the window; null: no window or not loaded
   const [activity, setActivity] = useState<Record<string, ModuleActivity>>({});
   const focusNode = params.get("focus") ?? "";                 // pinned centre node for focus mode
@@ -639,10 +645,16 @@ export default function CodeGraphView() {
       : { pairs: [] as Pair[], childParent: new Map<string, string>(), kinds: new Map<string, Kind>() }),
     [data, types, effectiveEvidence, expanded, modes, detail, indexes]);
   const styleRef = useRef<any>({});
-  styleRef.current = { optionalOn, newest, churn, layers, dependents, sizeBy, colourBy, asof, winCommits, activity, years, maxOf, typeParent, kinds, fileActivity, maxFile, lang, langs, hiddenRepos };
+  styleRef.current = { prMods, optionalOn, newest, churn, layers, dependents, sizeBy, colourBy, asof, winCommits, activity, years, maxOf, typeParent, kinds, fileActivity, maxFile, lang, langs, hiddenRepos };
+  // A repository Atlas does not hold becomes a node of its own, joined to the ZAP modules its Java code imports from.
+  const external = useMemo(() => {
+    if (!prData || !prMap || prMap.known || prMap.uses.size === 0) return null;
+    const id = `external:${prData.repo}:${prData.repo}${prData.number ? ` (PR ${prData.number})` : ""}`;
+    return { id, pairs: [...prMap.uses].map(([m, u]) => ({ a: id, b: m, weight: u.types.reduce((n, [, c]) => n + c, 0), types: { IMPORTS: u.types.length }, ab: u.types.length, ba: 0 }) as Pair) };
+  }, [prData, prMap]);
   const graph = useMemo(
-    () => (data ? buildGraph(data.nodes, pairs, typeParent, kinds, positions.current, positions.current.size === 0, view === "deps") : null),
-    [data, pairs, typeParent, kinds, view]);
+    () => (data ? buildGraph(external ? [...data.nodes, external.id] : data.nodes, external ? [...pairs, ...external.pairs] : pairs, typeParent, kinds, positions.current, positions.current.size === 0, view === "deps") : null),
+    [data, pairs, typeParent, kinds, view, external]);
 
   /** Activity of a node: a file's own, or that of the module a type or directory belongs to. */
   const actOf = (n: string): ModuleActivity | null => {
@@ -659,6 +671,7 @@ export default function CodeGraphView() {
     if (st.hiddenRepos.has(repoOf(owner))) return true;
     if (st.lang && owner.startsWith("module:") && (st.langs.share.get(owner)?.get(st.lang) ?? 0) < LANG_SHARE) return true;
     if (st.winCommits && owner.startsWith("module:") && !st.winCommits.has(owner)) return true;
+    if (st.prMods && owner.startsWith("module:") && !st.prMods.has(owner)) return true;
     const act = actOf(n);
     return !!st.asof && !!act && act.first.slice(0, 7) > st.asof;
   };
@@ -720,6 +733,7 @@ export default function CodeGraphView() {
     if (st.colourBy === "recency" && st.years && (!kind || kind === "file"))
       out = { ...out, color: (c => kind ? fileColor(c) : c)(ramp(1 - Math.min(RECENT_DAYS, daysSince(st.newest, act.last)) / RECENT_DAYS)) };
     if (isFaded(n)) out = { ...out, color: isDark() ? "#2a3548" : "#e6ecf2", label: "", zIndex: -1 };
+    else if (st.prMods?.has(st.typeParent.get(n) ?? n)) out = { ...out, forceLabel: true, zIndex: 1 };   // a module the pull request touches is always named
     return out;
   };
 
@@ -758,7 +772,7 @@ export default function CodeGraphView() {
     }
     return dist;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graph, data, reach, focusNode, focusHops, focusHideUtilities, hiddenRepos, lang, asof, winCommits, activity, fileActivity, langs, typeParent, kinds]);
+  }, [graph, data, reach, focusNode, focusHops, focusHideUtilities, hiddenRepos, lang, asof, winCommits, prMods, activity, fileActivity, langs, typeParent, kinds]);
   const focusRef = useRef<{ node: string; set: Map<string, number> | null }>({ node: "", set: null });
   focusRef.current = { node: focusNode, set: focusSet };
   const focusModules = useMemo(() => {
@@ -782,7 +796,7 @@ export default function CodeGraphView() {
     return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, rx: Math.max(20, (x1 - x0) / 2), ry: Math.max(20, (y1 - y0) / 2) };
   // eslint-disable-next-line react-hooks/exhaustive-deps
     // asof is left out of the dependencies: the sweep moves it every month, and a new function each time would restart the sweep's animation
-  }, [focusSet, hiddenRepos, lang, winCommits]);
+  }, [focusSet, hiddenRepos, lang, winCommits, prMods]);
   /** Resize to the container, then zoom out just enough to leave a margin round the nodes for the sweep's contributors. */
   const fitSweep = useCallback(() => {
     const s = sigma.current;
@@ -803,14 +817,17 @@ export default function CodeGraphView() {
     const a = g.getNodeAttributes(id);
     return s.graphToViewport({ x: a.x, y: a.y });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [focusSet, hiddenRepos, lang, winCommits, sel]);
+    }, [focusSet, hiddenRepos, lang, winCommits, prMods, sel]);
 
   useEffect(() => {
     if (!graph || !box.current) return;
     const s = new Sigma(graph, box.current, {
       zIndex: true, labelRenderedSizeThreshold: 7, defaultDrawNodeHover: drawHover, defaultDrawNodeLabel: drawLabel, labelColor: { color: isDark() ? "#e2e8f0" : "#334155" }, renderEdgeLabels: false, edgeProgramClasses: { arrow: EdgeArrowProgram },
       nodeReducer: (n, raw) => {
-        const cur = selRef.current, foc = focusRef.current, d = styleNode(n, raw);
+        const cur = selRef.current, foc = focusRef.current;
+        let d = styleNode(n, raw);
+        // With a pull request lit, faded nodes go on the layer under the links too, so the links to the repository run over them.
+        if (styleRef.current.prMods && d.zIndex === -1 && d.label === "") d = { ...d, mutedColor: d.color, color: "rgba(0,0,0,0)", muted: true };
         if (foc.set) {
           const hop = foc.set.get(n);
           if (hop === undefined) return { ...d, hidden: true };
@@ -891,7 +908,7 @@ export default function CodeGraphView() {
     return () => { camera.current = s.getCamera().getState(); watch.disconnect(); theme.disconnect(); s.kill(); under.remove(); underRef.current = null; sigma.current = null; };
   }, [graph]);
 
-  useEffect(() => { sigma.current?.refresh(); }, [sel, focusSet, sizeBy, colourBy, churn, layers, dependents, optionalOn, asof, winCommits, activity, fileActivity, lang, hiddenRepos, langs]);
+  useEffect(() => { sigma.current?.refresh(); }, [sel, focusSet, sizeBy, colourBy, churn, layers, dependents, optionalOn, asof, winCommits, prMods, activity, fileActivity, lang, hiddenRepos, langs]);
   // Expanded modules: "id" for types, "id~files" for files, separated by "|". The URL is the state; this brings the view in line with it.
   const expParam = params.get("exp") ?? "";
   const wanted = useMemo(() => expParam ? expParam.split("|").map(e => { const [id, m] = e.split("~"); return [id, (m === "files" ? "files" : "types") as Mode] as const; }) : [], [expParam]);
@@ -1202,6 +1219,7 @@ export default function CodeGraphView() {
           <TreePanel modules={modules} expanded={expanded} modes={modes} detail={detail} sel={sel} loading={loading}
             faded={id => styleRef.current.hiddenRepos.has(repoOf(id)) || (!!lang && id.startsWith("module:") && (langs.share.get(id)?.get(lang) ?? 0) < LANG_SHARE) || (!!focusSet && !focusSet.has(id))}
             onSelect={setSel} onToggle={id => (expanded.includes(id) ? collapse(id) : goExpand(id, "files"))} />
+          <PrBox compact />
         </div>
         <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
           <div className="flex">

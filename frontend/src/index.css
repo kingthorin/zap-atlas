@@ -110,12 +110,14 @@ html[data-recording] .width-toggle { opacity: .45; pointer-events: none; }
 /* Database view */
 .db-box { fill: #fff; stroke: #cbd5e1; stroke-width: 1; }
 .db-box.db-on { stroke: #d97706; stroke-width: 2.5; }
+.db-box.db-pr { stroke: #4f46e5; stroke-width: 3; }
 .db-head { fill: #e0e7ff; }
 .db-head-text { fill: #1e1b4b; }
 .db-text { fill: #1e293b; }
 .db-muted { fill: #64748b; }
 .dark .db-box { fill: #1e293b; stroke: #475569; }
 .dark .db-box.db-on { stroke: #fbbf24; }
+.dark .db-box.db-pr { stroke: #a5b4fc; }
 .dark .db-head { fill: #312e81; }
 .dark .db-head-text { fill: #e0e7ff; }
 .dark .db-text { fill: #e2e8f0; }

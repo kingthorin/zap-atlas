@@ -3,8 +3,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import { AddOn, DbColumn, DbEdge, DbSchema, DbTable, Repo, githubBlob, loadAddons, loadDbSchemas, loadRepos } from "../../lib/data";
 import { Loading, ErrorBox } from "../../components/ui";
 import { idPath, qv } from "../../lib/routes";
+import PrBox, { usePrOverlay } from "./pr-box";
 
-const ALL = "all";
+const ALL = "all", OVERLAY = "overlay";
 const W = 230, HEAD = 22, ROW = 15, GAP_X = 90, GAP_Y = 22, PAD = 12;
 let ctx: CanvasRenderingContext2D | null | undefined;
 /** Rendered text width in px: measured on a canvas (names are upper case and bold, wider than an average character), estimated if that is unavailable. */
@@ -98,27 +99,45 @@ function edgePaths(e: DbEdge, placed: Map<string, Placed>): string[] {
   });
 }
 
+/** A link between the overlaid repository's table (right of core) and a core table, routed round the tables: out of the overlay table's left side, down to a channel under the diagram, along it, then up the gap beside the core table's right side. */
+function overPaths(e: DbEdge, placed: Map<string, Placed>, mine: Set<string>, channel: number, k: number): string[] {
+  const a = placed.get(e.from), b = placed.get(e.to);
+  if (!a || !b) return [];
+  const [ext, core, extIsFrom] = mine.has(e.from) ? [a, b, true] as const : [b, a, false] as const;
+  return e.columns.map(([fromCol, toCol], j) => {
+    const ey = rowY(ext, extIsFrom ? fromCol : toCol), ty = rowY(core, extIsFrom ? toCol : fromCol);
+    const n = k * 3 + j, ex = ext.x - 8 - (n % 5) * 3, cx = core.x + core.w + 8 + (n % 5) * 3, cy = channel + (n % 12) * 5;
+    return `M${ext.x},${ey} L${ex},${ey} L${ex},${cy} L${cx},${cy} L${cx},${ty} L${core.x + core.w},${ty}`;
+  });
+}
+
 /** The Database view: ZAP's tables as an entity-relationship diagram, derived from the schema scripts and the Java classes that create the tables. */
 export default function DbSchemaView() {
   const [params, setParams] = useSearchParams();
-  const [schemas, setSchemas] = useState<DbSchema[] | null>(null);
+  const [loaded, setSchemas] = useState<DbSchema[] | null>(null);
   const [repos, setRepos] = useState<Repo[]>([]);
   const [addons, setAddons] = useState<AddOn[]>([]);
   const [error, setError] = useState("");
+  const { mapping: prMap } = usePrOverlay();                                 // a pull request in the address: the tables whose files it changes are outlined
+  const prTables = prMap && prMap.tables.size > 0 ? prMap.tables : null;
+  // A repository Atlas does not hold, whose Flyway migrations or JDO classes were read: its tables are one more schema, shown first.
+  const schemas = useMemo(() => (loaded ? (prMap?.schema ? [loaded[0], prMap.schema, ...loaded.slice(1)] : loaded) : null), [loaded, prMap]);
   useEffect(() => {
     Promise.all([loadDbSchemas(), loadRepos(), loadAddons()]).then(([s, r, a]) => { setSchemas(s); setRepos(r); setAddons(a); }).catch(e => setError(e.message));
   }, []);
 
-  const all = params.get("schema") === ALL;
-  const base = all ? undefined : schemas?.find(s => s.id === params.get("schema")) ?? schemas?.[0];
+  const overlay = params.get("schema") === OVERLAY && !!prMap?.schema;            // core and the pull request's or repository's tables only
+  const all = params.get("schema") === ALL || overlay;
+  const group = useMemo(() => (schemas ? (overlay ? [schemas[0], prMap!.schema!] : schemas) : null), [schemas, overlay, prMap]);
+  const base = all ? undefined : schemas?.find(s => s.id === params.get("schema")) ?? (prMap?.schema ? prMap.schema : schemas?.[0]);
   // A table another schema owns (an add-on pointing at a core table) is drawn as a stub with only the columns the link uses.
   // In the combined view a table is named by its database, core.ALERT and oast.ALERT, because names repeat across add-ons.
-  const named = useMemo(() => schemas?.map(s => ({ ...s, tables: s.tables.map(t => ({ ...t, name: `${s.id === "zaproxy" ? "core" : s.id.split(":").pop()}.${t.name}` })) })), [schemas]);
+  const named = useMemo(() => group?.map(s => ({ ...s, tables: s.tables.map(t => ({ ...t, name: `${s.id === "zaproxy" ? "core" : s.id.startsWith("pr:") ? s.id.split("/").pop() : s.id.split(":").pop()}.${t.name}` })) })), [group]);
   const schema = useMemo(() => {
-    if (all && schemas && named) {
+    if (all && group && named) {
       const seen = new Set<string>();
-      const edges = schemas.flatMap(s => s.edges).filter(e => { const k = `${e.from}>${e.to}`; return !seen.has(k) && seen.add(k); });
-      return { id: ALL, repository: "", title: "All schemas", tables: named.flatMap(s => s.tables), edges } as DbSchema;
+      const edges = group.flatMap(s => s.edges).filter(e => { const k = `${e.from}>${e.to}`; return !seen.has(k) && seen.add(k); });
+      return { id: overlay ? OVERLAY : ALL, repository: "", title: overlay ? "Core and overlay" : "All schemas", tables: named.flatMap(s => s.tables), edges } as DbSchema;
     }
     if (!base || !schemas) return undefined;
     const own = new Set(base.tables.map(t => t.id)), stubs = new Map<string, DbTable>();
@@ -130,7 +149,7 @@ export default function DbSchemaView() {
       stubs.set(end, { ...src, external: true, columns: src.columns.filter(c => used.has(c.name)) });
     }
     return { ...base, tables: [...base.tables, ...stubs.values()] };
-  }, [base, schemas, named, all]);
+  }, [base, schemas, group, named, all, overlay]);
   const lay = useMemo(() => (schema && named ? (all ? layoutAll(named) : layout(schema)) : null), [schema, named, all]);
   const keyOf = (t: DbTable) => t.name;
   // A bare name or an id in the address (older links) still finds its table in the combined view: core's table first, then a name only one table has.
@@ -145,7 +164,8 @@ export default function DbSchemaView() {
   });
   const choose = (id: string) => setParams(() => {
     const q = new URLSearchParams({ tab: "db" });                  // keep the container's tab, or the page falls back to the code graph
-    if (id !== schemas?.[0]?.id) q.set("schema", id);
+    if (id !== (prMap?.schema ?? schemas?.[0])?.id) q.set("schema", id);
+    if (params.get("pr")) q.set("pr", params.get("pr")!);
     return q;
   });
 
@@ -155,7 +175,10 @@ export default function DbSchemaView() {
   const repo = repos.find(r => r.name === (all ? ownerSchema(selected)?.repository : schema.repository));
   const addon = !all && schema.module ? addons.find(a => a.module === schema.module) : undefined;
   const schemaOf = (t: DbTable) => schemas!.find(x => x.tables.some(y => y.id === t.id))?.id;
-  const heading = all ? "All databases: core and add-ons" : schema.module ? `${addon?.name ?? schema.title} add-on database` : `${schema.title} database`;
+  const heading = overlay ? `Core and ${prMap!.schema!.title}` : all ? "All databases: core and add-ons" : schema.id.startsWith("pr:") ? `${schema.title} database` : schema.module ? `${addon?.name ?? schema.title} add-on database` : `${schema.title} database`;
+  const overlayIds = new Set(prMap?.schema?.tables.map(t => t.id) ?? []);   // links between the overlaid repository and core are indigo and drawn over the tables, so they do not vanish behind them
+  const isOver = (e: DbEdge) => overlayIds.has(e.from) !== overlayIds.has(e.to);
+  const overCount = schema.edges.filter(isOver).reduce((n, e) => n + e.columns.length, 0), extra = overCount ? 16 + 5 * Math.min(12, overCount) : 0;                // room for the channel the overlay links run along
   const touches = (e: DbEdge) => !!selected && (e.from === selected.id || e.to === selected.id);
   const nameOf = (id: string) => schema.tables.find(t => t.id === id)?.name ?? id;
   const related = selected ? schema.edges.filter(touches) : [];
@@ -169,22 +192,24 @@ export default function DbSchemaView() {
         <div className="flex flex-wrap items-baseline gap-3">
           <h1 className="text-2xl font-bold">{heading}</h1>
           <label className="text-sm">Schema{" "}
-            <select aria-label="Schema" className="border border-slate-300 rounded px-2 py-1 bg-white" value={all ? ALL : base!.id} onChange={e => choose(e.target.value)}>
+            <select aria-label="Schema" className="border border-slate-300 rounded px-2 py-1 bg-white" value={overlay ? OVERLAY : all ? ALL : base!.id} onChange={e => choose(e.target.value)}>
               {schemas.map(s => <option key={s.id} value={s.id}>{`${s.title} (${s.tables.length})`}</option>)}
+              {prMap?.schema && <option value={OVERLAY}>{`Core and ${prMap.schema.title} (${schemas[0].tables.length + prMap.schema.tables.length})`}</option>}
               <option value={ALL}>All (core and add-ons) ({schemas.reduce((n, s) => n + s.tables.length, 0)})</option>
             </select>
           </label>
+          <PrBox inline />
           {addon && <Link className="text-sm text-indigo-600 hover:underline" to={`/addon/${idPath(addon.id)}`}>{addon.name} add-on page</Link>}
         </div>
         <p className="text-sm text-slate-600">
-          {all ? "Every table, grouped by the add-on that creates it, with core on the left. " : null}The tables {schema.module ? "this add-on creates" : "ZAP creates"}, read from the schema scripts, migrations, and the Java classes that run <code>CREATE TABLE</code>, not from a running database.
+          {overlay ? "Core on the left and the overlaid repository's tables beside it. " : all ? "Every table, grouped by the add-on that creates it, with core on the left. " : null}The tables {overlay ? "ZAP and the overlaid repository create" : schema.id.startsWith("pr:") ? `${schema.title} defines` : schema.module ? "this add-on creates" : "ZAP creates"}, read from the schema scripts, migrations, and the Java classes that run <code>CREATE TABLE</code>, not from a running database.
           Solid lines are declared foreign keys; dashed lines are inferred from a column named like another table's key (for example <code>SOURCEHISTORYID</code> and <code>HISTORYID</code>), and the core schema declares none.
           {schema.module && " Dotted boxes are core tables the add-on's tables point at."}
           Select a table to see its columns, files, and links.
         </p>
       </div>
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white p-2">
-        <svg role="group" aria-label={`${schema.tables.length} tables and ${schema.edges.length} relationships`} viewBox={`0 0 ${lay.width} ${lay.heightPx}`} style={{ minWidth: Math.min(lay.width, 900), maxWidth: lay.width }} className="w-full h-auto select-none">
+        <svg role="group" aria-label={`${schema.tables.length} tables and ${schema.edges.length} relationships`} viewBox={`0 0 ${lay.width} ${lay.heightPx + extra}`} style={{ minWidth: Math.min(lay.width, 900), maxWidth: lay.width }} className="w-full h-auto select-none">
           {lay.clusters.map(c => (
             <g key={c.id}>
               <rect x={c.x} y={c.y} width={c.w} height={c.h} rx={8} className="db-cluster" />
@@ -192,17 +217,17 @@ export default function DbSchemaView() {
                 onKeyDown={e => { if (e.key === "Enter") choose(c.id); }}><title>Show only this database</title>{c.title}</text>
             </g>
           ))}
-          <g fill="none" strokeWidth={1.4}>
-            {schema.edges.map((e, i) => edgePaths(e, lay.placed).map((d, j) => (
-              <path key={`${i}-${j}`} d={d} className={touches(e) ? "stroke-amber-600" : "stroke-slate-400"} strokeDasharray={e.kind === "inferred" ? "5 4" : undefined}
-                strokeWidth={touches(e) ? 2.4 : 1.4} opacity={selected && !touches(e) ? 0.25 : 1}><title>{nameOf(e.from)}.{e.columns[j][0]} to {nameOf(e.to)}.{e.columns[j][1]} ({e.kind})</title></path>
+          <g fill="none" strokeWidth={1.4} pointerEvents="none">
+            {schema.edges.filter(e => isOver(e) === false).map((e, i) => edgePaths(e, lay.placed).map((d, j) => (
+              <path key={`${i}-${j}`} d={d} className={touches(e) ? "stroke-amber-600" : false ? "stroke-indigo-500" : "stroke-slate-400"} strokeDasharray={e.kind === "inferred" ? "5 4" : undefined}
+                strokeWidth={touches(e) ? 2.4 : isOver(e) ? 2 : 1.4} opacity={selected && !touches(e) ? 0.25 : 1}><title>{nameOf(e.from)}.{e.columns[j][0]} to {nameOf(e.to)}.{e.columns[j][1]} ({e.kind})</title></path>
             )))}
           </g>
           {[...lay.placed.values()].map(({ table: t, x, y, w }) => {
-            const on = selected?.id === t.id, dim = selected && !on && !related.some(e => e.from === t.id || e.to === t.id);
+            const on = selected?.id === t.id, hit = !!prTables?.has(t.id), dim = (selected && !on && !related.some(e => e.from === t.id || e.to === t.id)) || (prTables && !selected && !hit && !t.external && !overlay);
             return (
               <g key={t.id} transform={`translate(${x},${y})`} opacity={dim ? 0.4 : 1}>
-                <rect className={`db-box ${on ? "db-on" : ""} ${t.external ? "db-ext" : ""}`} width={w} height={height(t)} rx={5} />
+                <rect className={`db-box ${on ? "db-on" : ""} ${hit ? "db-pr" : ""} ${t.external ? "db-ext" : ""}`} width={w} height={height(t)} rx={5}>{hit && <title>Changed by the pull request: {prTables!.get(t.id)!.join(", ")}</title>}</rect>
                 <rect className="db-head" width={w} height={HEAD} rx={5} />
                 <text aria-hidden="true" x={8} y={15} fontSize={12} fontWeight={700} className="db-head-text">{t.name}{t.external ? "  (core)" : ""}</text>
                 {t.columns.map((c, i) => (
@@ -216,6 +241,12 @@ export default function DbSchemaView() {
               </g>
             );
           })}
+          <g fill="none" strokeWidth={1.4} pointerEvents="none">
+            {schema.edges.filter(e => isOver(e) === true).map((e, i) => overPaths(e, lay.placed, overlayIds, lay.heightPx + 8, i).map((d, j) => (
+              <path key={`${i}-${j}`} d={d} className={touches(e) ? "stroke-amber-600" : true ? "stroke-indigo-500" : "stroke-slate-400"} strokeDasharray={e.kind === "inferred" ? "5 4" : undefined}
+                strokeWidth={touches(e) ? 2.4 : isOver(e) ? 2 : 1.4} opacity={selected && !touches(e) ? 0.25 : 1}><title>{nameOf(e.from)}.{e.columns[j][0]} to {nameOf(e.to)}.{e.columns[j][1]} ({e.kind})</title></path>
+            )))}
+          </g>
         </svg>
       </div>
       <p className="text-xs text-slate-500">PK primary key, FK declared foreign key, ~FK inferred from the column name, ID generated identity.</p>
