@@ -41,6 +41,8 @@ export function usePrOverlay(): { pr: PrData | null; mapping: PrMapping | null; 
   return { pr: current ? state.pr : null, mapping: current ? state.mapping : null, error: current ? state.error : "", loading: !!ref && !(current && (state.pr || state.error)), reload: () => setTick(t => t + 1) };
 }
 
+const FORMATS = "Accepted:\nhttps://github.com/org/repo/pull/1337 (a pull request)\norg/repo#1337\norg/repo/1337\nhttps://github.com/org/repo (a whole repository)\norg/repo";
+
 /** A box above the Code graph and Database views: paste a pull request and what it touches is lit on both. */
 export default function PrBox({ compact: narrow = false, inline = false }: { compact?: boolean; inline?: boolean }) {
   const compact = narrow || inline;
@@ -56,10 +58,10 @@ export default function PrBox({ compact: narrow = false, inline = false }: { com
   const sel = params.get("sel") ?? "";
   const inner = (
       <div className="mt-2 space-y-2">
-        {!(compact && pr) && <p className="text-slate-600">Paste a GitHub pull request or repository (ex: https://github.com/org/repo/1337, org/repo#1337, or https://github.com/org/repo). For ZAP repositories it lights the modules and database tables the change touches, here and on the other tab. For any other repository it lights the ZAP modules that its Java code imports. The page asks GitHub directly from your browser and keeps the answer for an hour; nothing goes anywhere else.</p>}
+        {!(compact && pr) && <p className="text-slate-600">Paste a GitHub pull request or repository to light what it touches. Your browser asks GitHub directly and keeps the answer for an hour.</p>}
         <form className={compact ? "space-y-2" : "flex flex-wrap items-center gap-2"} onSubmit={e => { e.preventDefault(); load(); }}>
-          <label className={compact ? "block" : "flex items-center gap-2"}>Address
-            <input className={`border border-slate-500 rounded px-2 py-1 max-w-full ${compact ? "w-full block mt-1" : "w-80"}`} value={text} placeholder="ex: https://github.com/org/repo/1337" onChange={e => setText(e.target.value)} aria-invalid={bad} /></label>
+          <label className={compact ? "block" : "flex items-center gap-2"} title={FORMATS}>Address
+            <input className={`border border-slate-500 rounded px-2 py-1 max-w-full ${compact ? "w-full block mt-1" : "w-80"}`} value={text} placeholder="ex: https://github.com/org/repo/pull/1337" onChange={e => setText(e.target.value)} aria-invalid={bad} aria-description={FORMATS} /></label>
           <button type="submit" className="border border-slate-500 rounded px-2.5 py-1 bg-white hover:bg-slate-100">Show</button>
           {pr && <button type="button" className="border border-slate-500 rounded px-2.5 py-1 bg-white hover:bg-slate-100" onClick={reload}>Refresh</button>}
           {params.get("pr") && <button type="button" className="border border-slate-500 rounded px-2.5 py-1 bg-white hover:bg-slate-100" onClick={clear}>Clear</button>}
