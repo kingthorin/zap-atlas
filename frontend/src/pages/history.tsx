@@ -166,7 +166,7 @@ export default function History() {
   return (
     <div className="space-y-6">
       <TitleRow><h1 className="text-2xl font-bold">Git history explorer</h1></TitleRow>
-      <p className="text-slate-600">
+      <p className="text-sm text-slate-600">
         Full commit DAG preserved: merge parents, branches, tags, changed files,
         and renames. The DAG is not flattened into a date list.
       </p>

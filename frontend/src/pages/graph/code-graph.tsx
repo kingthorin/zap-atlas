@@ -1016,11 +1016,13 @@ export default function CodeGraphView() {
       {(!scope || tour) && (
       <div className="text-sm space-y-1" role="region" aria-label="Guided tours">
         {!tour ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-slate-600">Guided tours:</span>
+          <details className="group">
+            <summary className="cursor-pointer"><h2 className="inline text-base font-semibold">Guided tours</h2></summary>
+            <div className="flex flex-wrap items-center gap-2 mt-1">
             {TOURS.map(t => <button key={t.id} className={chip(false)} onClick={() => startTour(t.id)}>{t.title}</button>)}
             {canCapture && <button className={chip(false)} disabled={trail.length >= TRAIL_MAX} title="Add what is on screen now (selection, colours, date, expanded modules) as a step in your own trail" onClick={addStep}>Add this view to my trail</button>}
-          </div>
+            </div>
+          </details>
         ) : (
           <div className="rounded border border-slate-300 bg-white px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-semibold">{tour.title} · step {tourStep + 1} of {tour.steps.length}</span>
@@ -1066,12 +1068,14 @@ export default function CodeGraphView() {
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <div className="flex gap-1" role="group" aria-label="View">
-          <button aria-pressed={view === "all"} className={chip(view === "all")}
-            onClick={() => chooseView("all")}>All links</button>
-          <button aria-pressed={view === "deps"} className={chip(view === "deps")}
-            onClick={() => chooseView("deps")}>Add-on dependencies</button>
-        </div>
+        <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <legend className="sr-only">View</legend>
+          {([["all", "All links"], ["deps", "Add-on dependencies"]] as const).map(([v, label]) => (
+            <label key={v} className="inline-flex items-center gap-1 text-slate-700">
+              <input type="radio" name="graph-view" checked={view === v} onChange={() => chooseView(v)} />{label}
+            </label>
+          ))}
+        </fieldset>
         <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <legend className="sr-only">Edge types</legend>
           <span className="text-slate-600">Links:</span>
@@ -1111,21 +1115,18 @@ export default function CodeGraphView() {
             </button>
             {focusNode && (<>
               {focusNode.startsWith("module:") && (<>
-                <button aria-pressed={reach === "dependents"} className={chip(reach === "dependents")}
-                  title="Everything that depends on this module, through all levels"
-                  onClick={() => setReach(r => (r === "dependents" ? "near" : "dependents"))}>Dependents (all levels)</button>
-                <button aria-pressed={reach === "dependencies"} className={chip(reach === "dependencies")}
-                  title="Everything this module depends on, through all levels"
-                  onClick={() => setReach(r => (r === "dependencies" ? "near" : "dependencies"))}>Dependencies (all levels)</button>
+                <label className="inline-flex items-center gap-1 text-slate-700" title="Everything that depends on this module, through all levels">
+                  <input type="checkbox" checked={reach === "dependents"} onChange={() => setReach(r => (r === "dependents" ? "near" : "dependents"))} />Dependents (all levels)</label>
+                <label className="inline-flex items-center gap-1 text-slate-700" title="Everything this module depends on, through all levels">
+                  <input type="checkbox" checked={reach === "dependencies"} onChange={() => setReach(r => (r === "dependencies" ? "near" : "dependencies"))} />Dependencies (all levels)</label>
               </>)}
               {(reach === "near" || !focusNode.startsWith("module:")) && (<>
-              <button aria-pressed={focusHops === 1} className={chip(focusHops === 1)} onClick={() => setFocusHops(1)}>1 hop</button>
-              <button aria-pressed={focusHops === 2} className={chip(focusHops === 2)} onClick={() => setFocusHops(2)}>2 hops</button>
-              <button aria-pressed={focusHideUtilities} className={chip(focusHideUtilities)}
-                title="Hide high-degree hub nodes and syntactic-only edges"
-                onClick={() => setFocusHideUtilities(h => !h)}>Hide hubs &amp; syntactic</button>
+              <label className="inline-flex items-center gap-1 text-slate-700"><input type="radio" name="focus-hops" checked={focusHops === 1} onChange={() => setFocusHops(1)} />1 hop</label>
+              <label className="inline-flex items-center gap-1 text-slate-700"><input type="radio" name="focus-hops" checked={focusHops === 2} onChange={() => setFocusHops(2)} />2 hops</label>
+              <label className="inline-flex items-center gap-1 text-slate-700" title="Hide high-degree hub nodes and syntactic-only edges">
+                <input type="checkbox" checked={focusHideUtilities} onChange={() => setFocusHideUtilities(h => !h)} />Hide hubs &amp; syntactic</label>
               </>)}
-              <button className={chip(true)} onClick={() => setFocusNode("")}>Unlock</button>
+              <button className={chip(false)} onClick={() => setFocusNode("")}>Unlock</button>
               {focusSet && <span className="text-xs text-slate-500">{focusSet.size} in view</span>}
             </>)}
           </div>
@@ -1139,6 +1140,7 @@ export default function CodeGraphView() {
         )}
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <span className="text-slate-600">Display:</span>
         <label>Size by{" "}
           <select className="border border-slate-300 rounded px-2 py-1 bg-white" value={sizeBy} onChange={e => setSizeBy(e.target.value as SizeBy)}>
             <option value="edges">links to other modules</option><option value="dependents">add-ons that depend on it</option><option value="commits">commits</option><option value="lines">lines changed</option>

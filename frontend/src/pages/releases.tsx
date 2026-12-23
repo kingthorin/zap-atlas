@@ -256,7 +256,7 @@ export default function Releases() {
   return (
     <div className="space-y-4">
       <TitleRow><h1 className="text-2xl font-bold">Releases</h1></TitleRow>
-      <p className="text-slate-600">
+      <p className="text-sm text-slate-600">
         Release tags from the repositories, with the commit each one points at and, for ZAP releases, the release notes in the
         core help. Weekly tags are not listed. Dates are tag dates (the tagged commit's date for lightweight tags), which for
         some early releases is later than the actual release.

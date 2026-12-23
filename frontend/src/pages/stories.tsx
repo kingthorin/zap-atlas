@@ -108,7 +108,7 @@ export default function Stories() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">Curated stories</h1>
-      <p className="text-slate-600">
+      <p className="text-sm text-slate-600">
         Evidence-backed narratives that cite commits, add-ons, releases, and ZAP project pages. Stories marked
         <Badge status="draft" /> have not yet been reviewed by a maintainer. Each card is tagged with its group; use the group buttons to filter.
       </p>

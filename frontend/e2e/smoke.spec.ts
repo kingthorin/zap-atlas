@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 // Every page must load real data: no error box, no script errors, no failed data requests.
 test.beforeEach(async ({ page }) => {
@@ -12,6 +12,8 @@ const noError = async (page: any) => {
   await expect(page.getByRole("heading").first()).toBeVisible();
   await expect(page.locator(".bg-red-50")).toHaveCount(0);
 };
+
+async function openTours(page: Page) { const d = page.getByRole("region", { name: "Guided tours" }).locator("details"); if (!(await d.evaluate(e => (e as HTMLDetailsElement).open))) await d.locator("summary").click(); }
 
 test("overview shows non-zero totals", async ({ page }) => {
   await page.goto("");
@@ -1284,14 +1286,14 @@ test("module graph: the add-on dependency view keeps only dependency edges and d
   await page.getByRole("link", { name: "Show them as a network" }).click();       // the table links to the network
   await expect(page).toHaveURL(/graph\?view=deps/);
   const summary = page.getByText(/\d+ modules.*linked pairs/);
-  await expect(page.getByRole("button", { name: "Add-on dependencies", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("radio", { name: "Add-on dependencies", exact: true })).toBeChecked();
   const deps = (await summary.textContent())!;
   const count = (t: string) => Number(t.match(/(\d+) modules/)![1]);
   expect(count(deps)).toBeGreaterThan(20); expect(count(deps)).toBeLessThan(90);   // modules without a dependency edge are dropped
   await expect(page.getByRole("checkbox", { name: "DEPENDS_ON", exact: true })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "CALLS", exact: true })).not.toBeChecked();
   await expect(page.getByLabel("Size by")).toHaveValue("dependents");
-  await page.getByRole("button", { name: "All links", exact: true }).click();
+  await page.getByRole("radio", { name: "All links", exact: true }).click();
   await expect(summary).not.toHaveText(deps);
   expect(count((await summary.textContent())!)).toBeGreaterThan(80);
 });
@@ -1305,10 +1307,10 @@ test("module graph: focus mode locks a centre node, switches hops, and hides hub
   await expect(focusGroup.getByRole("button", { name: "Focused: automation" })).toBeVisible();
   const inView = focusGroup.getByText(/^\d+ in view$/);
   const oneHop = Number((await inView.textContent())!.match(/^(\d+)/)![1]);
-  await focusGroup.getByRole("button", { name: "2 hops" }).click();
+  await focusGroup.getByRole("radio", { name: "2 hops" }).click();
   const twoHops = Number((await inView.textContent())!.match(/^(\d+)/)![1]);
   expect(twoHops).toBeGreaterThanOrEqual(oneHop);
-  await focusGroup.getByRole("button", { name: "Hide hubs & syntactic" }).click();
+  await focusGroup.getByRole("checkbox", { name: "Hide hubs & syntactic" }).click();
   // the count updates after the click, so wait for it rather than reading it at once (this read was flaky on CI)
   await expect.poll(async () => Number((await inView.textContent())!.match(/^(\d+)/)![1])).toBeGreaterThan(twoHops);
   const firstNeighbour = page.locator("aside tbody tr button").first();
@@ -1328,13 +1330,13 @@ test("module graph: focus mode shows dependents and dependencies through all lev
   await focusGroup.getByRole("button", { name: "Lock focus" }).click();
   const inView = focusGroup.getByText(/^\d+ in view$/);
   const n = async () => Number((await inView.textContent())!.match(/^(\d+)/)![1]);
-  await focusGroup.getByRole("button", { name: "Dependents (all levels)" }).click();
-  await expect(focusGroup.getByRole("button", { name: "1 hop" })).toHaveCount(0);
+  await focusGroup.getByRole("checkbox", { name: "Dependents (all levels)" }).click();
+  await expect(focusGroup.getByRole("radio", { name: "1 hop" })).toHaveCount(0);
   expect(await n()).toBeGreaterThanOrEqual(1);
-  await focusGroup.getByRole("button", { name: "Dependencies (all levels)" }).click();
+  await focusGroup.getByRole("checkbox", { name: "Dependencies (all levels)" }).click();
   expect(await n()).toBeGreaterThanOrEqual(1);
-  await focusGroup.getByRole("button", { name: "Dependencies (all levels)" }).click();
-  await expect(focusGroup.getByRole("button", { name: "1 hop" })).toBeVisible();
+  await focusGroup.getByRole("checkbox", { name: "Dependencies (all levels)" }).click();
+  await expect(focusGroup.getByRole("radio", { name: "1 hop" })).toBeVisible();
 });
 
 test("timeline range opens the graph with a month window", async ({ page }) => {
@@ -1363,10 +1365,10 @@ test("graph: filters, size, colour and view are in the URL and survive a reload"
   await page.waitForSelector("canvas");
   await expect(page.getByRole("checkbox", { name: "CALLS", exact: true })).not.toBeChecked();
   await expect(page.getByLabel("Colour by")).toHaveValue("recency");
-  await page.getByRole("button", { name: "Add-on dependencies" }).click();
+  await page.getByRole("radio", { name: "Add-on dependencies" }).click();
   await expect(page).toHaveURL(/view=deps/);
   await expect(page).not.toHaveURL(/edges=/);                                     // the view's own defaults are not written
-  await page.getByRole("button", { name: "All links" }).click();
+  await page.getByRole("radio", { name: "All links" }).click();
   await expect(page).not.toHaveURL(/view=/);
 });
 
@@ -1601,7 +1603,7 @@ test("optional dependencies: listed on the add-on page, a separate edge type in 
   await page.waitForSelector("canvas");
   const opt = page.getByRole("checkbox", { name: "OPTIONAL_DEPENDS_ON", exact: true });
   await expect(opt).not.toBeChecked();                      // off in All links
-  await page.getByRole("button", { name: "Add-on dependencies" }).click();
+  await page.getByRole("radio", { name: "Add-on dependencies" }).click();
   await expect(opt).toBeChecked();                       // on in the dependencies view
   await opt.click();
   await expect(opt).not.toBeChecked();
@@ -1611,7 +1613,7 @@ test("optional dependencies: listed on the add-on page, a separate edge type in 
 test("graph: a guided tour steps through views and the steps are in the URL", async ({ page }) => {
   await page.goto("graph");
   await page.waitForSelector("canvas");
-  await page.getByRole("button", { name: "Optional dependencies" }).click();
+  await openTours(page); await page.getByRole("button", { name: "Optional dependencies" }).click();
   await expect(page).toHaveURL(/tour=optional/);
   await expect(page).toHaveURL(/colour=kind/);
   await expect(page.getByText(/step 1 of 3/)).toBeVisible();
@@ -1625,8 +1627,8 @@ test("graph: a guided tour steps through views and the steps are in the URL", as
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page.getByText(/step 1 of 3/)).toBeVisible();
   await page.getByRole("button", { name: "End tour" }).click();
-  await expect(page.getByRole("button", { name: "How add-ons depend on each other" })).toBeVisible();
-  await page.getByRole("button", { name: "Optional dependencies" }).click();
+  await openTours(page); await expect(page.getByRole("button", { name: "How add-ons depend on each other" })).toBeVisible();
+  await openTours(page); await page.getByRole("button", { name: "Optional dependencies" }).click();
   await expect(page.getByText(/step 1 of 3/)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByText(/step 1 of 3/)).toHaveCount(0);
@@ -1637,7 +1639,7 @@ test("graph: a guided tour steps through views and the steps are in the URL", as
 test("graph: ending a tour restores the page as it was before the tour", async ({ page }) => {
   await page.goto("graph?colour=churn&lang=Java");
   await page.waitForSelector("canvas");
-  await page.getByRole("button", { name: "Optional dependencies" }).click();
+  await openTours(page); await page.getByRole("button", { name: "Optional dependencies" }).click();
   await expect(page).toHaveURL(/colour=kind/);
   await expect(page).not.toHaveURL(/lang=Java/);
   await page.getByRole("button", { name: "Next" }).click();
@@ -1652,7 +1654,7 @@ test("graph: ending a tour restores the page as it was before the tour", async (
 test("graph: Esc closes the search pop-up first and leaves the tour running", async ({ page }) => {
   await page.goto("graph");
   await page.waitForSelector("canvas");
-  await page.getByRole("button", { name: "Optional dependencies" }).click();
+  await openTours(page); await page.getByRole("button", { name: "Optional dependencies" }).click();
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("dialog", { name: "Search" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -1699,13 +1701,14 @@ test("graph: Add this view to my trail appears only once the view has something 
   await page.waitForSelector("canvas");
   await expect(page.getByRole("button", { name: "Add this view to my trail" })).toHaveCount(0);
   await page.getByLabel("Colour by").selectOption("churn");
+  await openTours(page);
   await expect(page.getByRole("button", { name: "Add this view to my trail" })).toBeVisible();
 });
 
 test("graph: a built-in tour can be copied into the trail and edited", async ({ page }) => {
   await page.goto("graph");
   await page.waitForSelector("canvas");
-  await page.getByRole("button", { name: "Optional dependencies" }).click();
+  await openTours(page); await page.getByRole("button", { name: "Optional dependencies" }).click();
   await page.getByRole("button", { name: "Edit a copy" }).click();
   await expect(page.getByText("Your trail (3 of 10 steps)")).toBeVisible();
   await expect(page).not.toHaveURL(/tour=/);
