@@ -238,6 +238,11 @@ test("graph: a pull request lights the modules it touches and lists files in no 
   await expect(region).toContainText("Touches 2 modules");
   await expect(region.getByRole("list", { name: "Touched modules" }).getByRole("button", { name: "spider" })).toBeVisible();
   await expect(region).toContainText("1 file in no module");
+  const fade = page.getByRole("checkbox", { name: "Fade the other modules" });                   // the rest of the graph is shown unless asked to fade
+  await expect(fade).not.toBeChecked();
+  await fade.click();
+  await expect(page).toHaveURL(/prfade=1/);
+  await expect(fade).toBeChecked();
   await region.getByRole("button", { name: "spider" }).click();
   await expect(page).toHaveURL(/sel=module:zap-extensions:addOns\/spider/);
   await page.getByRole("button", { name: "Clear" }).click();
