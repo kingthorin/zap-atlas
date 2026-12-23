@@ -112,7 +112,7 @@ export default function Treemap() {
 
   return (
     <div className="space-y-4">
-      <p className="text-slate-600">
+      <p className="text-sm text-slate-600">
         Every module as a rectangle, grouped by repository. The area is {scope ? `${scope.display}'s commits in the module` : `the module's ${size === "commits" ? "commits" : "lines"}`} ({fmt(total)} in all) and the colour shows {colour === "repo" ? "its repository" : colour === "status" ? "its add-on status" : "when it last changed"}. {scope && <ScopeNote>Only the modules {scope.display} changed are shown.</ScopeNote>} Untick a status to hide those modules. Click a repository to keep its modules lit, or a module to show its details below the treemap.
       </p>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">

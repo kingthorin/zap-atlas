@@ -88,7 +88,7 @@ export default function Sunburst() {
 
   return (
     <div className="space-y-4">
-      <p className="text-slate-600">
+      <p className="text-sm text-slate-600">
         The same modules as the Treemap, in rings. The inner ring is the repositories and the outer ring is their modules; the angle is {scope ? `${scope.display}'s commits` : size === "commits" ? "commits" : "lines"} ({fmt(total)} in all).
         {scope && <ScopeNote>Only the modules {scope.display} changed are shown.</ScopeNote>} Untick a status to hide those modules. Click a repository to keep its modules lit, or a module to show its details below the diagram.
       </p>

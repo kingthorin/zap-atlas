@@ -110,7 +110,7 @@ export default function Chord() {
 
   return (
     <div className="space-y-4">
-      <p className="text-slate-600">
+      <p className="text-sm text-slate-600">
         {by === "addon" ? `How the ${Math.min(top, repos.length)} most linked add-ons (and the repositories that are not add-ons) depend on each other in code; every other add-on is pooled as "other add-ons".` : "How the repositories depend on each other in code."} Each {noun} is a segment of the circle, and a ribbon joins two of them in proportion to the links between their modules (both directions together; a ribbon from a segment back to itself is links within it).
         {!linear && by === "repo" && " Widths use the square root of the link count, because zap-extensions to zaproxy alone would otherwise hide everything else."}{!linear && by === "addon" && " Widths use the square root of the link count."} Click {by === "addon" ? "an add-on" : "a repository"} to keep only its ribbons and list its links below the diagram; Escape or a click outside the diagram clears it.
         {scope && <ScopeNote>Only the modules {scope.display} changed, and the links between them.</ScopeNote>}

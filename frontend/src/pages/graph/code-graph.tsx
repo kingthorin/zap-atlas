@@ -1,3 +1,4 @@
+import ScopeNote from "../../components/scope-note";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import Graph from "graphology";
@@ -827,8 +828,8 @@ export default function CodeGraphView() {
       nodeReducer: (n, raw) => {
         const cur = selRef.current, foc = focusRef.current;
         let d = styleNode(n, raw);
-        // With a pull request lit, faded nodes go on the layer under the links too, so the links to the repository run over them.
-        if (styleRef.current.prMods && styleRef.current.prFade && d.zIndex === -1 && d.label === "") d = { ...d, mutedColor: d.color, color: "rgba(0,0,0,0)", muted: true };
+        // Faded nodes (period, sweep, contributor, pull request) go on the layer under the links too, so links run over them.
+        if (d.zIndex === -1 && d.label === "") d = { ...d, mutedColor: d.color, color: "rgba(0,0,0,0)", muted: true };
         if (foc.set) {
           const hop = foc.set.get(n);
           if (hop === undefined) return { ...d, hidden: true };
@@ -1009,8 +1010,10 @@ export default function CodeGraphView() {
         <p className="text-sm text-slate-600">
           Modules as nodes, sized by how many edges they have and placed by a force layout, so tightly coupled modules sit together.
           Lines join modules with calls, imports, inheritance, API use, or add-on dependencies between them. "Add-on dependencies" keeps only those edges, as arrows from an add-on to what it depends on, and drops modules with none. Click a module to see its neighbours, and expand it to see its types.
+          {scope && <ScopeNote>Only the modules {scope.display} changed are lit; the rest are faded.</ScopeNote>}
         </p>
       </div>
+      {(!scope || tour) && (
       <div className="text-sm space-y-1" role="region" aria-label="Guided tours">
         {!tour ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -1037,6 +1040,7 @@ export default function CodeGraphView() {
           </div>
         )}
       </div>
+      )}
       {!tour && trail.length > 0 && (
         <div className="rounded border border-slate-300 bg-white px-3 py-2 text-sm space-y-1" role="region" aria-label="Your trail">
           <div className="flex flex-wrap items-center gap-2">
@@ -1068,24 +1072,36 @@ export default function CodeGraphView() {
           <button aria-pressed={view === "deps"} className={chip(view === "deps")}
             onClick={() => chooseView("deps")}>Add-on dependencies</button>
         </div>
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Edge types">
-          {TYPES.map(t => <button key={t} aria-pressed={types.has(t)} className={chip(types.has(t))} onClick={() => toggle(t)}>{t}</button>)}
-        </div>
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Evidence level">
-          <span className="text-xs text-slate-500 self-center">Evidence:</span>
-          {EVIDENCE.map(e => <button key={e} aria-pressed={evidence.has(e)} className={chip(evidence.has(e))}
-            onClick={() => { const n = new Set(evidence); n.has(e) ? n.delete(e) : n.add(e); setEvidence(n); }}>{e}</button>)}
-        </div>
-        <label className="ml-auto">Module{" "}
-          <select className="border border-slate-300 rounded px-2 py-1 bg-white max-w-[14rem]" value={sel} onChange={e => setSel(e.target.value)} aria-label="Select a module">
-            <option value="">none</option>
-            {modules.map(m => <option key={m} value={m}>{short(m)}</option>)}
-          </select>
-        </label>
-        <button className={chip(false)} onClick={() => zoom(1.5)} aria-label="Zoom in">+</button>
-        <button className={chip(false)} onClick={() => zoom(1 / 1.5)} aria-label="Zoom out">−</button>
-        <button className={chip(false)} onClick={resetView}>Reset view</button>
-        {expanded.length > 0 && <button className={chip(false)} onClick={() => setExp([])}>Collapse all</button>}
+        <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <legend className="sr-only">Edge types</legend>
+          <span className="text-slate-600">Links:</span>
+          {TYPES.map(t => (
+            <label key={t} className="inline-flex items-center gap-1 text-slate-700">
+              <input type="checkbox" checked={types.has(t)} onChange={() => toggle(t)} />{t}
+            </label>
+          ))}
+        </fieldset>
+        <div className="basis-full h-0" aria-hidden="true" />
+        <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <legend className="sr-only">Evidence level</legend>
+          <span className="text-slate-600">Evidence:</span>
+          {EVIDENCE.map(e => (
+            <label key={e} className="inline-flex items-center gap-1 text-slate-700">
+              <input type="checkbox" checked={evidence.has(e)} onChange={() => { const n = new Set(evidence); n.has(e) ? n.delete(e) : n.add(e); setEvidence(n); }} />{e}
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <legend className="sr-only">Repositories</legend>
+          <span className="text-slate-600">Repositories:</span>
+          {repoNames.map(r => (
+            <label key={r} className="inline-flex items-center gap-1 text-slate-700">
+              <input type="checkbox" checked={!hiddenRepos.has(r)} onChange={() => { const n = new Set(hiddenRepos); n.has(r) ? n.delete(r) : n.add(r); setHiddenRepos(n); }} />
+              <span className="inline-block w-2 h-2 rounded-full" style={{ background: REPO_COLOR[r] ?? "#7e92a4" }} aria-hidden="true" />{r}
+            </label>
+          ))}
+        </fieldset>
+        <div className="basis-full h-0" aria-hidden="true" />
         {(sel || focusNode) && (
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Focus mode">
             <button aria-pressed={!!focusNode && focusNode === sel} className={chip(!!focusNode)}
@@ -1140,18 +1156,21 @@ export default function CodeGraphView() {
             </select>
           </label>
         )}
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Repositories">
-          {repoNames.map(r => (
-            <button key={r} aria-pressed={!hiddenRepos.has(r)} className={chip(!hiddenRepos.has(r))}
-              onClick={() => { const n = new Set(hiddenRepos); n.has(r) ? n.delete(r) : n.add(r); setHiddenRepos(n); }}>
-              <span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: REPO_COLOR[r] ?? "#7e92a4" }} aria-hidden="true" />{r}</button>
-          ))}
-        </div>
         <label>Find{" "}
           <input list="graph-find" value={find} placeholder="module, type, or file" onChange={e => { setFind(e.target.value); const id = findMap.get(e.target.value); if (id) setSel(id); }}
             className="border border-slate-300 rounded px-2 py-1 bg-white w-44" />
           <datalist id="graph-find">{[...findMap.keys()].map(k => <option key={k} value={k} />)}</datalist>
         </label>
+        <label>Module{" "}
+          <select className="border border-slate-300 rounded px-2 py-1 bg-white max-w-[14rem]" value={sel} onChange={e => setSel(e.target.value)} aria-label="Select a module">
+            <option value="">none</option>
+            {modules.map(m => <option key={m} value={m}>{short(m)}</option>)}
+          </select>
+        </label>
+        <button className={chip(false)} onClick={() => zoom(1.5)} aria-label="Zoom in">+</button>
+        <button className={chip(false)} onClick={() => zoom(1 / 1.5)} aria-label="Zoom out">−</button>
+        <button className={chip(false)} onClick={resetView}>Reset view</button>
+        {expanded.length > 0 && <button className={chip(false)} onClick={() => setExp([])}>Collapse all</button>}
         {years && months && (() => {
           const full = win && win.from.endsWith("-01") && win.to === `${win.from.slice(0, 4)}-12` ? win.from.slice(0, 4) : "";
           const period = !win ? "any" : full || "custom";

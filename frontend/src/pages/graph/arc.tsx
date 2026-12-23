@@ -71,7 +71,7 @@ export default function Arc() {
 
   return (
     <div className="space-y-4">
-      <p className="text-slate-600">
+      <p className="text-sm text-slate-600">
         An arc diagram: every module on one line and one arc per dependency, from the module that depends to the one it depends on. With the modules in layers, dependencies come first, so normal arcs run
         leftward above the line. <span className="mx-orange font-semibold">Orange arcs</span> are modules that depend on each other in a loop (a cycle); arcs below the line run against the layers.
         Click a module to fade the other arcs and show its details below the diagram.

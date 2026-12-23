@@ -1176,8 +1176,8 @@ test("module graph draws, selects a module and filters edge types", async ({ pag
   await expect(page.getByRole("heading", { name: "automation", level: 2 })).toBeVisible();
   await expect(page.getByText(/zap-extensions · \d+ linked/)).toBeVisible();
   await expect(page.locator("aside tbody tr").first()).toBeVisible();
-  for (const t of ["CALLS", "IMPORTS", "EXTENDS", "IMPLEMENTS", "USES_API"]) await page.getByRole("button", { name: t, exact: true }).click();
-  await expect(page.getByRole("button", { name: "DEPENDS_ON", exact: true })).toHaveAttribute("aria-pressed", "true");
+  for (const t of ["CALLS", "IMPORTS", "EXTENDS", "IMPLEMENTS", "USES_API"]) await page.getByRole("checkbox", { name: t, exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: "DEPENDS_ON", exact: true })).toBeChecked();
   await expect(summary).not.toHaveText(before!); // only add-on dependency pairs remain
 });
 
@@ -1198,9 +1198,9 @@ test("module graph: evidence filter, size and colour modes, and the period", asy
   await page.goto("graph");
   const summary = page.getByText(/\d+ modules.*linked pairs/);
   const all = (await summary.textContent())!;
-  await page.getByRole("button", { name: "resolved", exact: true }).click();     // leaves inferred and syntactic edges only
+  await page.getByRole("checkbox", { name: "resolved", exact: true }).click();     // leaves inferred and syntactic edges only
   await expect(summary).not.toHaveText(all);
-  await page.getByRole("button", { name: "resolved", exact: true }).click();
+  await page.getByRole("checkbox", { name: "resolved", exact: true }).click();
   await expect(summary).toHaveText(all);
   await page.getByLabel("Size by").selectOption("lines");
   await page.getByLabel("Colour by").selectOption("recency");
@@ -1273,7 +1273,7 @@ test("module graph: tree, find, language and repository filters", async ({ page 
   await page.locator("label", { hasText: /^Language/ }).locator("select").selectOption("");
   await expect(automation).not.toHaveClass(/text-slate-400/);
 
-  await page.getByRole("group", { name: "Repositories" }).getByRole("button", { name: "zap-extensions" }).click();
+  await page.getByRole("group", { name: "Repositories" }).getByRole("checkbox", { name: "zap-extensions" }).click();
   await expect(automation).toHaveClass(/text-slate-400/);
   await page.getByLabel("Colour by").selectOption("language");
   await expect(page.getByLabel("Language colours")).toContainText("Java");
@@ -1288,8 +1288,8 @@ test("module graph: the add-on dependency view keeps only dependency edges and d
   const deps = (await summary.textContent())!;
   const count = (t: string) => Number(t.match(/(\d+) modules/)![1]);
   expect(count(deps)).toBeGreaterThan(20); expect(count(deps)).toBeLessThan(90);   // modules without a dependency edge are dropped
-  await expect(page.getByRole("button", { name: "DEPENDS_ON", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("button", { name: "CALLS", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("checkbox", { name: "DEPENDS_ON", exact: true })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "CALLS", exact: true })).not.toBeChecked();
   await expect(page.getByLabel("Size by")).toHaveValue("dependents");
   await page.getByRole("button", { name: "All links", exact: true }).click();
   await expect(summary).not.toHaveText(deps);
@@ -1353,15 +1353,15 @@ test("timeline range opens the graph with a month window", async ({ page }) => {
 test("graph: filters, size, colour and view are in the URL and survive a reload", async ({ page }) => {
   await page.goto("graph");
   await page.waitForSelector("canvas");
-  const calls = page.getByRole("button", { name: "CALLS", exact: true });
+  const calls = page.getByRole("checkbox", { name: "CALLS", exact: true });
   await calls.click();
-  await expect(calls).toHaveAttribute("aria-pressed", "false");
+  await expect(calls).not.toBeChecked();
   await expect(page).toHaveURL(/edges=IMPORTS,EXTENDS/);
   await page.getByLabel("Colour by").selectOption("recency");
   await expect(page).toHaveURL(/colour=recency/);
   await page.reload();
   await page.waitForSelector("canvas");
-  await expect(page.getByRole("button", { name: "CALLS", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("checkbox", { name: "CALLS", exact: true })).not.toBeChecked();
   await expect(page.getByLabel("Colour by")).toHaveValue("recency");
   await page.getByRole("button", { name: "Add-on dependencies" }).click();
   await expect(page).toHaveURL(/view=deps/);
@@ -1599,12 +1599,12 @@ test("optional dependencies: listed on the add-on page, a separate edge type in 
   await expect(page.getByRole("link", { name: "custompayloads" }).first()).toBeVisible();
   await page.goto("graph");
   await page.waitForSelector("canvas");
-  const opt = page.getByRole("button", { name: "OPTIONAL_DEPENDS_ON", exact: true });
-  await expect(opt).toHaveAttribute("aria-pressed", "false");                      // off in All links
+  const opt = page.getByRole("checkbox", { name: "OPTIONAL_DEPENDS_ON", exact: true });
+  await expect(opt).not.toBeChecked();                      // off in All links
   await page.getByRole("button", { name: "Add-on dependencies" }).click();
-  await expect(opt).toHaveAttribute("aria-pressed", "true");                       // on in the dependencies view
+  await expect(opt).toBeChecked();                       // on in the dependencies view
   await opt.click();
-  await expect(opt).toHaveAttribute("aria-pressed", "false");
+  await expect(opt).not.toBeChecked();
   await noError(page);
 });
 
