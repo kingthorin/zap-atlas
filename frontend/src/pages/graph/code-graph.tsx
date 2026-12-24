@@ -100,7 +100,7 @@ const hashOf = (k: string) => [...k].reduce((h, c) => (h * 31 + c.charCodeAt(0))
 const CORE_MODULE = "module:zaproxy:zap";
 const EXT = (id: string) => `module:zap-extensions:addOns/${id}`;
 /** Guided tours: each step sets the Graph's view through the address (the keys below are cleared first), with a sentence on what to look at. */
-const TOUR_KEYS = ["view", "edges", "size", "colour", "sel", "focus", "reach", "hops", "exp", "find", "lang", "asof", "hide", "from", "to", "who", "whomode"];
+const TOUR_KEYS = ["view", "edges", "size", "colour", "sel", "focus", "reach", "hops", "exp", "find", "lang", "asof", "hide", "from", "to", "who", "whomode", "pr", "prfade"];
 const TOURS: { id: string; title: string; steps: Step[] }[] = [
   { id: "deps", title: "How add-ons depend on each other", steps: [
     { note: "Each arrow runs from an add-on to an add-on it depends on, and bigger nodes are depended on by more add-ons. Modules with no dependency links are left out.", set: { view: "deps" } },
@@ -118,6 +118,10 @@ const TOURS: { id: string; title: string; steps: Step[] }[] = [
     { note: "Colour by last activity: how many days before the newest commit each module was last changed (0 to 180).", set: { colour: "recency" } },
     { note: "Colour by main language shows what each module is mostly made of.", set: { colour: "language" } },
   ] },
+  { id: "pr", title: "A pull request on the graph", steps: [
+    { note: "A real pull request (kingthorin/neonmarker #74) asked of GitHub from your browser. The ZAP modules its code uses are named and enlarged, and the repository itself is the indigo node linked to them.", set: { pr: "kingthorin/neonmarker/74" } },
+    { note: "Fade the other modules to see only what the pull request touches. Paste any GitHub pull request or repository in the box under the module list to try your own.", set: { pr: "kingthorin/neonmarker/74", prfade: "1" } },
+  ] },
 ];
 const TOUR_BTN = "flex items-center gap-1.5 px-3 py-1 rounded-md bg-indigo-600 text-white text-sm font-semibold border border-indigo-700 hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600";
 const TRAIL_MAX = 10, NOTE_MAX = 300;
@@ -134,7 +138,7 @@ const parseTrail = (raw: string): Step[] => raw.split("|").filter(Boolean).slice
 });
 /** A short description of a step's view, for a step with no note and for the trail editor. */
 function describeStep(set: Record<string, string>): string {
-  const parts = [set.sel ? labelOf(set.sel) : "", set.focus ? `focus on ${labelOf(set.focus)}` : "", set.view === "deps" ? "add-on dependencies" : "", set.colour ? `colour: ${set.colour}` : "",
+  const parts = [set.pr ? `pull request ${set.pr.replace(/\/(\d+)$/, " #$1")}` : "", set.sel ? labelOf(set.sel) : "", set.focus ? `focus on ${labelOf(set.focus)}` : "", set.view === "deps" ? "add-on dependencies" : "", set.colour ? `colour: ${set.colour}` : "",
     set.lang ? `language ${set.lang}` : "", set.from && set.to ? `${set.from} to ${set.to}` : "", set.asof ? `as of ${set.asof}` : "", set.exp ? "expanded" : "", set.who ? `${set.whomode === "only" ? "only" : "including"} ${set.who}` : "", set.find ? `find "${set.find}"` : ""];
   return parts.filter(Boolean).join(", ") || "whole graph";
 }

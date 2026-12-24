@@ -50,12 +50,16 @@ export default function PrBox({ compact: narrow = false, inline = false }: { com
   const [params, setParams] = useSearchParams();
   const { pr, mapping, error, loading, reload } = usePrOverlay();
   const [text, setText] = useState(params.get("pr")?.replace(/^(.*)\/(\d+)$/, "$1#$2") ?? "");
+  const prParam = params.get("pr") ?? "";
+  useEffect(() => { setText(prParam.replace(/^(.*)\/(\d+)$/, "$1#$2")); setBad(false); }, [prParam]);   // a tour or a pasted link sets it too
   const [bad, setBad] = useState(false);
   const [token, setTok] = useState(getToken());
   const put = (next: Record<string, string>) => setParams(prev => { const q = new URLSearchParams(prev); for (const [k, v] of Object.entries(next)) v ? q.set(k, v) : q.delete(k); return q; }, { replace: true });
   const load = () => { const r = parsePr(text); setBad(!r); if (r) put({ pr: prKey(r) }); };
   const clear = () => { setText(""); setBad(false); put({ pr: "" }); };
   const sel = params.get("sel") ?? "";
+  const [copied, setCopied] = useState(false);
+  const copy = () => navigator.clipboard?.writeText(window.location.href).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2000); }, () => {});
   const inner = (
       <div className="mt-2 space-y-2">
         {!(compact && pr) && <p className="text-slate-600">Paste a GitHub pull request or repository to light what it touches. Your browser asks GitHub directly and keeps the answer for an hour.</p>}
@@ -64,6 +68,7 @@ export default function PrBox({ compact: narrow = false, inline = false }: { com
             <input className={`border border-slate-500 rounded px-2 py-1 max-w-full ${compact ? "w-full block mt-1" : "w-80"}`} value={text} placeholder="ex: https://github.com/org/repo/pull/1337" onChange={e => setText(e.target.value)} aria-invalid={bad} aria-description={FORMATS} /></label>
           <button type="submit" className="border border-slate-500 rounded px-2.5 py-1 bg-white hover:bg-slate-100">Show</button>
           {pr && <button type="button" className="border border-slate-500 rounded px-2.5 py-1 bg-white hover:bg-slate-100" onClick={reload}>Refresh</button>}
+          {params.get("pr") && <button type="button" className="border border-slate-500 rounded px-2.5 py-1 bg-white hover:bg-slate-100" onClick={copy}>{copied ? "Link copied" : "Copy link"}</button>}
           {params.get("pr") && <button type="button" className="border border-slate-500 rounded px-2.5 py-1 bg-white hover:bg-slate-100" onClick={clear}>Clear</button>}
         </form>
         {bad && <p role="alert" className="text-red-700">That is not a GitHub address. Use https://github.com/owner/repo/pull/12, owner/repo#12, or https://github.com/owner/repo.</p>}
@@ -114,6 +119,7 @@ export default function PrBox({ compact: narrow = false, inline = false }: { com
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" aria-expanded={open} className="border border-slate-500 rounded px-2.5 py-1 bg-white hover:bg-slate-100" onClick={() => setOpen(o => !o)}>{pr ? "Overlay" : "Overlay a pull request or repository"}{open ? " ▴" : " ▾"}</button>
         {pr && <span className="text-slate-700">{pr.owner}/{pr.repo}{pr.number ? ` #${pr.number}` : ""}: {mapping?.schema ? plural(mapping.schema.tables.length, "table") : mapping?.known ? `${plural(mapping.tables.size, "table")} touched` : "no tables found"}</span>}
+        {pr && <button type="button" className="text-indigo-600 hover:underline" onClick={copy}>{copied ? "Link copied" : "Copy link"}</button>}
         {pr && <button type="button" className="text-indigo-600 hover:underline" onClick={() => { setText(""); setBad(false); put({ pr: "" }); }}>Clear</button>}
         {loading && <span role="status" className="text-slate-600">Asking GitHub…</span>}
       </div>

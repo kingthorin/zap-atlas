@@ -265,6 +265,26 @@ test("graph: a pull request lights the modules it touches and lists files in no 
   await expect(page).not.toHaveURL(/pr=/);
 });
 
+test("graph: Copy link puts the overlay address on the clipboard, and a tour loads an example pull request", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await mockPr(page, "kingthorin/neonmarker", ["src/main/java/A.java", "README.md"], "import org.zaproxy.zap.extension.spider.SpiderParam;\nclass A {}");
+  await page.goto("graph?pr=kingthorin/neonmarker/74&colour=recency");
+  await expect(page.getByRole("region", { name: "What the pull request touches" })).toContainText("A test change");
+  await page.getByRole("button", { name: "Copy link" }).click();
+  await expect(page.getByRole("button", { name: "Link copied" })).toBeVisible();
+  const url = await page.evaluate(() => navigator.clipboard.readText());
+  expect(url).toContain("pr=kingthorin/neonmarker/74");
+  expect(url).toContain("colour=recency");
+  await page.goto("graph");
+  await page.waitForSelector("canvas");
+  await openTours(page);
+  await page.getByRole("button", { name: "A pull request on the graph" }).click();
+  await expect(page).toHaveURL(/pr=kingthorin\/neonmarker\/74/);
+  await expect(page.getByLabel("Address")).toHaveValue("kingthorin/neonmarker#74");
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page).toHaveURL(/prfade=1/);
+});
+
 test("graph: a pull request or repository Atlas does not hold lights the ZAP modules its Java imports, and a bad address is refused", async ({ page }) => {
   const java = "package a;\nimport java.util.List;\nimport org.parosproxy.paros.extension.ExtensionAdaptor;\nimport org.parosproxy.paros.network.HttpMessage;\nimport org.parosproxy.paros.db.Database;\nclass A {}\n";
   await mockPr(page, "kingthorin/neonmarker", ["src/main/java/A.java", "README.md"], java);
