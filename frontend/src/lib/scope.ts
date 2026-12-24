@@ -5,7 +5,7 @@ import { Timeline, loadAuthorModules, loadContributorAliases, loadHistoryIndex }
 export interface Scope { slug: string; display: string; names: string[] }
 
 /** First address segments that are pages, so a contributor cannot take their name. */
-export const RESERVED = new Set(["repositories", "history", "timeline", "graph", "source", "lineage", "file", "files", "search", "stories", "commit", "addon", "module",
+export const RESERVED = new Set(["repositories", "history", "timeline", "graph", "source", "lineage", "file", "files", "packages", "search", "stories", "commit", "addon", "module",
   "extension-points", "releases", "release", "doc", "symbol", "data", "assets"]);
 
 export const slugOf = (s: string) => s.trim().toLowerCase().replace(/\s+/g, "-");

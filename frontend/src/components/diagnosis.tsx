@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AuthorMonths, FileGraph, ModuleGraph, loadAuthorModules, loadFileGraph, loadModuleActivity, loadModuleGraph } from "../lib/data";
+import { AuthorMonths, FileActivity, FileGraph, ModuleGraph, loadAuthorModules, loadFileActivity, loadFileGraph, loadModuleActivity, loadModuleGraph } from "../lib/data";
 import { isBot } from "./sweep";
 import { Loading, ErrorBox } from "./ui";
 import { qv } from "../lib/routes";
-import { degrees, nameOf } from "../lib/file-graph";
+import { degrees, fileCycles, isTestPath as isTestFile, nameOf } from "../lib/file-graph";
 
 const isTestPath = (p: string) => /\/src\/(test|integrationTest)\//.test(p) || /\/test\//.test(p);
 /** Files with symbols that no other file links to (resolved links only), outside test code, grouped by module and ranked by how many there are. */
@@ -44,19 +44,30 @@ function cycles(g: ModuleGraph): string[][] {
   return out;
 }
 
+const fileLink = (g: FileGraph, i: number) => `/files?repo=${qv(g.repos[g.files[i][0]])}&path=${qv(g.files[i][1])}`;
+/** Hotspots (busy files many others depend on) and groups of files that depend on each other, both outside test code. */
+function fileFindings(g: FileGraph, activity: FileActivity) {
+  const { inc } = degrees(g);
+  const hot = g.files.map(([r, p], i) => ({ i, commits: activity[g.repos[r]]?.[p]?.[2] ?? 0, dependents: inc[i] }))
+    .filter(h => h.commits >= 5 && h.dependents >= 3 && !isTestFile(g.files[h.i][1]))
+    .map(h => ({ ...h, score: h.commits * h.dependents })).sort((a, b) => b.score - a.score).slice(0, 15);
+  const groups = fileCycles(g, i => !isTestFile(g.files[i][1])).map(files => ({ files, modules: new Set(files.map(i => g.files[i][3])).size }));
+  return { hot, groups };
+}
+
 /**
  * Findings drawn from the data already in the dataset: dependency cycles between add-ons, the modules most others lean on, and modules
  * where one person made nearly all recent commits. Each finding opens the Graph on that module; these are things to look at, not verdicts.
  */
 export default function Diagnosis() {
-  const [data, setData] = useState<{ files: FileGraph; graph: ModuleGraph; authors: AuthorMonths[]; years: number[] } | null>(null);
+  const [data, setData] = useState<{ activity: FileActivity; files: FileGraph; graph: ModuleGraph; authors: AuthorMonths[]; years: number[] } | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     (async () => {
-      const [graph, act, files] = await Promise.all([loadModuleGraph(), loadModuleActivity(), loadFileGraph()]);
+      const [graph, act, files, activity] = await Promise.all([loadModuleGraph(), loadModuleActivity(), loadFileGraph(), loadFileActivity()]);
       const last = Math.max(...Object.values(act).map(a => +a.last.slice(0, 4)));
       const years = Array.from({ length: OWNER_YEARS }, (_, i) => last - i);
-      setData({ files, graph, authors: await Promise.all(years.map(loadAuthorModules)), years });
+      setData({ activity, files, graph, authors: await Promise.all(years.map(loadAuthorModules)), years });
     })().catch(e => setError(e.message));
   }, []);
   const view = useMemo(() => {
@@ -85,7 +96,7 @@ export default function Diagnosis() {
     }).filter(o => o.total >= OWNER_MIN && o.share >= OWNER_SHARE).sort((a, b) => b.total - a.total || a.mod.localeCompare(b.mod));
     const byCount = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     const onlyOptionalIn = byCount(new Map([...optionally].filter(([id]) => !dependents.has(id)))), onlyOptionalOut = byCount(new Map([...optOut].filter(([id]) => !hardOut.has(id))));
-    return { onlyOptionalIn, onlyOptionalOut, cycles: cycles(graph), leaned: top(dependents), optionally, connected: top(new Map([...linked].map(([k, v]) => [k, v.size]))), owners, loose: unreferenced(data.files) };
+    return { onlyOptionalIn, onlyOptionalOut, cycles: cycles(graph), leaned: top(dependents), optionally, connected: top(new Map([...linked].map(([k, v]) => [k, v.size]))), owners, loose: unreferenced(data.files), ...fileFindings(data.files, data.activity) };
   }, [data]);
   if (error) return <ErrorBox message={error} />;
   if (!view || !data) return <Loading />;
@@ -145,6 +156,44 @@ export default function Diagnosis() {
             ))}
           </ol>
         )}
+      </section>
+      <section className="space-y-1">
+        <h2 className="text-lg font-semibold">Hotspots</h2>
+        <p className="text-xs text-slate-600">
+          Files that change often and that many other files depend on, ranked by commits times dependent files (at least 5 commits and 3 dependents; test code left out). Commits are over the whole
+          history, on the file's current path. Each opens the Files explorer, where its blast radius is shown.
+        </p>
+        <ol className="text-sm divide-y divide-slate-100">
+          {view.hot.map(h => (
+            <li key={h.i} className="py-0.5 flex flex-wrap justify-between gap-x-3">
+              <Link className="text-indigo-600 hover:underline break-all" to={fileLink(data.files, h.i)}>{nameOf(data.files.files[h.i][1])} <span className="text-xs text-slate-500">({data.files.repos[data.files.files[h.i][0]]})</span></Link>
+              <span className="text-slate-600 tabular-nums">{h.commits} commits, {h.dependents} dependents</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <section className="space-y-1">
+        <h2 className="text-lg font-semibold">Files that depend on each other</h2>
+        <p className="text-xs text-slate-600">
+          Groups of files that reach each other through calls, imports, inheritance, or API use, outside test code, largest first. Two files in one package referring to each other is common;
+          a large group is a tangle where a change can travel in a circle.
+        </p>
+        {view.groups.length === 0 ? <p className="text-sm text-slate-600">None.</p> : (
+          <ol className="text-sm divide-y divide-slate-100">
+            {view.groups.slice(0, TOP).map((c, n) => (
+              <li key={n} className="py-0.5">
+                <details>
+                  <summary className="cursor-pointer flex justify-between gap-3"><span className="text-indigo-600">{c.files.length} files, {c.modules} {c.modules === 1 ? "module" : "modules"}</span><span className="text-slate-600 text-xs break-all">{nameOf(data.files.files[c.files[0]][1])}{c.files.length > 1 ? " and others" : ""}</span></summary>
+                  <ul className="pl-4 py-1 font-mono text-xs space-y-0.5">
+                    {c.files.slice(0, 100).map(i => <li key={i}><Link className="text-indigo-600 hover:underline break-all" to={fileLink(data.files, i)}>{data.files.files[i][1]}</Link></li>)}
+                    {c.files.length > 100 && <li className="font-sans text-slate-500">and {c.files.length - 100} more</li>}
+                  </ul>
+                </details>
+              </li>
+            ))}
+          </ol>
+        )}
+        {view.groups.length > TOP && <p className="text-xs text-slate-600">The {view.groups.length - TOP} smaller groups are left out.</p>}
       </section>
       <section className="space-y-1">
         <h2 className="text-lg font-semibold">Files nothing refers to</h2>

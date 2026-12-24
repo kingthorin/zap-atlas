@@ -12,6 +12,7 @@ import Timeline from "./pages/timeline";
 import Code from "./pages/code";
 import LineagePage from "./pages/lineage";
 import FilePage from "./pages/file";
+import PackagesPage from "./pages/packages";
 import FilesPage from "./pages/files";
 import Search from "./pages/search";
 import Stories, { StoryDetail } from "./pages/stories";
@@ -43,6 +44,7 @@ export default function App() {
           <Route path="/lineage" element={<LineagePage />} />
           <Route path="/file" element={<FilePage />} />
           <Route path="/files" element={<FilesPage />} />
+          <Route path="/packages" element={<PackagesPage />} />
           <Route path="/search" element={<Search />} />
           <Route path="/stories" element={<Stories />} />
           <Route path="/stories/:slug" element={<StoryDetail />} />

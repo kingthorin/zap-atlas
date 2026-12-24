@@ -4,7 +4,7 @@ import LineageLink from "../components/lineage-link";
 import ScopeNote from "../components/scope-note";
 import { Loading, ErrorBox } from "../components/ui";
 import { FileGraph, loadFileGraph } from "../lib/data";
-import { FileLinks, degrees, dirOf, nameOf, neighboursOf, shortDir } from "../lib/file-graph";
+import { FileLinks, blast, degrees, dirOf, nameOf, neighboursOf, shortDir } from "../lib/file-graph";
 import { qv } from "../lib/routes";
 import { useScope } from "../lib/scope";
 
@@ -33,6 +33,45 @@ function Dir({ name, tree, path, open, pick, selected, g }: { name: string; tree
         </ul>
       )}
     </li>
+  );
+}
+
+/** Everything a change to the selected file could reach by following "depended on by" links, step by step, and in which modules. */
+function BlastBox({ g, file, evidence, tests, pick }: { g: FileGraph; file: number; evidence: Set<string>; tests: boolean; pick: (i: number) => void }) {
+  const levels = useMemo(() => blast(g, file, evidence).levels.map(l => l.filter(i => tests || !isTest(g.files[i][1]))), [g, file, evidence, tests]);
+  const total = levels.reduce((s, l) => s + l.length, 0);
+  const modules = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of levels) for (const i of l) { const mod = g.files[i][3]; const k = mod >= 0 ? g.modules[mod].split(":").slice(2).join(":") : g.repos[g.files[i][0]]; m.set(k, (m.get(k) ?? 0) + 1); }
+    return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [g, levels]);
+  return (
+    <section aria-label="Blast radius" className="rounded-xl border border-slate-300 bg-white p-3 space-y-2 text-sm">
+      <h2 className="font-semibold">Blast radius <span className="font-normal text-slate-500">({total})</span></h2>
+      {total === 0 ? <p className="text-slate-600">No other file depends on this one, directly or through others.</p> : (
+        <>
+          <p className="text-slate-600">
+            A change here could reach {total} {total === 1 ? "file" : "files"} in {modules.length} {modules.length === 1 ? "module" : "modules"}, up to {levels.length} {levels.length === 1 ? "step" : "steps"} away.
+            It is an upper bound: it follows every link, whether or not the change would matter to it. Bars are the files at each step.
+          </p>
+          <div className="flex items-end gap-1" role="img" aria-label={`Files reached at each step: ${levels.map(l => l.length).join(", ")}`}>
+            {levels.map((l, i) => (
+              <div key={i} className="text-center text-xs text-slate-600 flex-1 min-w-0"><div className="bg-indigo-500 rounded-sm mx-auto w-full" style={{ height: `${Math.max(4, Math.round(60 * Math.sqrt(l.length / Math.max(...levels.map(x => x.length)))))}px` }} /><div className="tabular-nums">{l.length}</div><div title={`step ${i + 1}`}>{i + 1}</div></div>
+            ))}
+          </div>
+          <details><summary className="cursor-pointer text-indigo-600">By module ({modules.length})</summary>
+            <ol className="columns-1 md:columns-2 xl:columns-3 text-xs mt-1">{modules.map(([m, n]) => <li key={m} className="flex justify-between gap-2 break-all"><span>{m}</span><span className="tabular-nums text-slate-600">{n}</span></li>)}</ol>
+          </details>
+          <details><summary className="cursor-pointer text-indigo-600">Files by step</summary>
+            {levels.map((l, i) => (
+              <div key={i} className="mt-1"><h3 className="text-xs font-semibold text-slate-600">Step {i + 1} ({l.length})</h3>
+                <ul className="font-mono text-xs">{l.slice(0, 40).map(f => <li key={f}><button type="button" className="text-indigo-600 hover:underline text-left break-all" onClick={() => pick(f)}>{g.files[f][1]}</button></li>)}
+                  {l.length > 40 && <li className="font-sans text-slate-500">and {l.length - 40} more</li>}</ul></div>
+            ))}
+          </details>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -142,7 +181,7 @@ export default function FilesPage() {
         <h1 className="text-2xl font-bold">Files</h1>
         <p className="text-sm text-slate-600">
           A code explorer: pick a file and see the files it depends on on the left and the files that depend on it on the right, grouped by folder. Click a neighbour to move to it.
-          Links are the calls, imports, inheritance and API use the analysis found; types from libraries and the JDK are not files here.
+          Links are the calls, imports, inheritance and API use the analysis found; types from libraries and the JDK are not files here. See also <Link className="text-indigo-600 hover:underline" to="/packages">Packages</Link>.
           {scope && <ScopeNote>A file's links are the same for everyone, so nothing here is split by person.</ScopeNote>}
         </p>
       </div>
@@ -171,6 +210,7 @@ export default function FilesPage() {
             </ul>
           )}
         </nav>
+        <div className="min-w-0 space-y-4">
         {!sel || !links ? (
           <section aria-label="Start here" className="space-y-2">
             <p className="text-sm text-slate-600">{path ? <>No file <span className="font-mono">{path}</span> in {repo}.</> : "Pick a file in the list, search by path, or start with one of the most depended-on files in this repository:"}</p>
@@ -181,7 +221,8 @@ export default function FilesPage() {
         ) : (
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)] items-start">
             {side(links.out, "out", "Depends on")}
-            <section aria-label="Selected file" className="rounded-xl border-2 border-indigo-400 bg-white p-3 space-y-1 order-first xl:order-none xl:sticky xl:top-20">
+            <div className="space-y-4 order-first xl:order-none xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto min-w-0">
+            <section aria-label="Selected file" className="rounded-xl border-2 border-indigo-400 bg-white p-3 space-y-1">
               <h2 className="font-bold break-all">{nameOf(sel[1])}</h2>
               <p className="font-mono text-xs text-slate-600 break-all">{repo}: {sel[1]}</p>
               <p className="text-sm text-slate-600">{sel[2]} symbols{module && <> in <Link className="text-indigo-600 hover:underline" to={`/module/${repo}/${module.split(":").slice(2).join(":")}`}>{module.split(":").slice(2).join(":").split("/").pop()}</Link></>}.
@@ -191,9 +232,12 @@ export default function FilesPage() {
                 <LineageLink repo={repo} path={sel[1]} />
               </p>
             </section>
+            <BlastBox g={g} file={selected} evidence={evidence} tests={tests} pick={pick} />
+            </div>
             {side(links.inc, "inc", "Depended on by")}
           </div>
         )}
+        </div>
       </div>
     </div>
   );

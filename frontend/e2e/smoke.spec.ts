@@ -1666,6 +1666,32 @@ test("graph: colour by recent commits, dependency depth and folder keeps a legen
   await noError(page);
 });
 
+test("files explorer: the blast radius of a file shows what a change could reach, step by step", async ({ page }) => {
+  await page.goto("files?repo=zap-extensions&path=addOns/commonlib/src/main/java/org/zaproxy/addon/commonlib/ExtensionCommonlib.java");
+  const box = page.getByRole("region", { name: "Blast radius" });
+  await expect(box.getByRole("heading", { name: /Blast radius \(\d+\)/ })).toBeVisible();
+  await expect(box).toContainText(/could reach \d+ files? in \d+ modules?/);
+  await box.getByText("Files by step").click();
+  await box.getByRole("button").first().click();                                         // a file in the list becomes the centre
+  await expect(page).toHaveURL(/path=/);
+});
+
+test("packages: the tree, a package with its links, the module matrix, and split packages", async ({ page }) => {
+  await page.goto("packages?module=zap-extensions:addOns/commonlib");
+  await expect(page.getByRole("heading", { name: "Packages", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Expand org" }).click();
+  await page.getByRole("button", { name: "Expand org.zaproxy" }).click();
+  await page.getByRole("button", { name: "Expand org.zaproxy.addon" }).click();
+  await page.getByRole("button", { name: "commonlib", exact: true }).first().click();
+  await expect(page).toHaveURL(/pkg=org\.zaproxy\.addon\.commonlib/);
+  const sel = page.getByRole("region", { name: "Selected package" });
+  await expect(sel.getByRole("heading", { name: "org.zaproxy.addon.commonlib" })).toBeVisible();
+  await expect(sel.getByRole("heading", { name: /Depends on \(\d+\)/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Package matrix" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Split packages" }).getByRole("heading")).toContainText(/\(\d+\)/);
+  await noError(page);
+});
+
 test("source: the Diagnosis tab lists cycles, central modules and modules mostly owned by one person", async ({ page }) => {
   await page.goto("source?tab=diagnosis");
   await expect(page.getByRole("heading", { name: "Dependency cycles between add-ons" })).toBeVisible();
@@ -1674,10 +1700,13 @@ test("source: the Diagnosis tab lists cycles, central modules and modules mostly
   await expect(page.getByRole("heading", { name: "Only optional dependencies" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Mostly one person" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Files nothing refers to" })).toBeVisible();
-  const loose = page.locator("section", { has: page.getByRole("heading", { name: "Files nothing refers to" }) }).locator("summary").first();
+  await expect(page.getByRole("heading", { name: "Hotspots" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Files that depend on each other" })).toBeVisible();
+  await expect(page.locator('section:has(> h2:text-is("Hotspots"))').getByRole("link").first()).toHaveAttribute("href", /\/files\?repo=/);
+  const loose = page.locator('section:has(> h2:text-is("Files nothing refers to"))').locator("summary").first();
   await expect(loose).toContainText(/\d+ of \d+ files/);
   await loose.click();                                                                    // a module opens to its files, each linking to the file page
-  await expect(page.locator("section", { has: page.getByRole("heading", { name: "Files nothing refers to" }) }).locator("details[open] a").first()).toHaveAttribute("href", /\/file\?repo=/);
+  await expect(page.locator('section:has(> h2:text-is("Files nothing refers to"))').locator("details[open] a").first()).toHaveAttribute("href", /\/file\?repo=/);
   await expect(page.getByRole("list").filter({ has: page.getByRole("link", { name: /commonlib/ }) }).first()).toBeVisible();
   await page.getByRole("link", { name: /commonlib/ }).first().click();
   await expect(page).toHaveURL(/\/graph\?.*sel=/);
