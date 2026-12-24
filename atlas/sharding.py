@@ -26,6 +26,9 @@ ROOT, META = "_root", "_meta"
 KINDS = ("symbols", "relationships", "incoming")
 MODULE_GRAPH = "module_graph.json"
 FILE_GRAPH = "file_graph.json"
+CODE_GRAPH = "code_graph.json"
+# Links kept in the code graph: the ones a developer follows between symbols (structure and module-level links are elsewhere).
+CODE_EDGE_TYPES = ("CALLS", "USES_API", "EXTENDS", "IMPLEMENTS", "IMPORTS", "REFERENCES")
 SKIP_EDGE_TYPES = {"CONTAINS", "PART_OF"}
 
 
@@ -144,7 +147,46 @@ def write_module_shards(output_dir: Path, repos: list[str], modules: list[dict],
         names.append(name)
     names.append(_write_module_graph(output_dir, modules, addons, sym_module, rels))
     names.append(_write_file_graph(output_dir, repos, symbols, sym_module, rels))
+    names.append(_write_code_graph(output_dir, repos, symbols, rels))
+    from atlas.parquet_export import write_parquet
+    names += write_parquet(output_dir, symbols, rels)
     return names
+
+
+def _write_code_graph(output_dir: Path, repos: list[str], symbols: list[dict], rels: list[dict]) -> str:
+    """Every symbol as a number, and the links between symbols as flat integer arrays, for tracing in the browser.
+
+    Symbols are sorted by (repository, file path, start line, id), and ``file`` indexes the files of file_graph.json (the same
+    (repository, path) order). ``parent`` is the type a member belongs to, or -1. ``edges`` is flat: source, target, type index,
+    evidence index, count, for each distinct (source, target, type, evidence). Links to anything not declared here (libraries,
+    the JDK) are left out, as are links of a symbol to itself.
+    """
+    rows = sorted(symbols, key=lambda s: (s["repository"], file_path(s["file"]), s.get("start_line") or 0, s["id"]))
+    at = {s["id"]: i for i, s in enumerate(rows)}
+    files = sorted({(s["repository"], file_path(s["file"])) for s in symbols})
+    fat = {f: i for i, f in enumerate(files)}
+    kinds = sorted({s.get("kind", "") for s in rows})
+    evidence = sorted({r.get("evidence_type") or "resolved" for r in rels if r["type"] in CODE_EDGE_TYPES})
+    edges: Counter = Counter()
+    for r in rels:
+        if r["type"] not in CODE_EDGE_TYPES:
+            continue
+        a, b = at.get(r["source"]), at.get(r["target"])
+        if a is not None and b is not None and a != b:
+            edges[(a, b, CODE_EDGE_TYPES.index(r["type"]), evidence.index(r.get("evidence_type") or "resolved"))] += 1
+    flat: list[int] = []
+    for (a, b, t, e), n in sorted(edges.items()):
+        flat += [a, b, t, e, n]
+    doc = {"repos": repos, "kinds": kinds, "types": list(CODE_EDGE_TYPES), "evidence": evidence,
+           "names": [s.get("qualified_name") or s["id"].split(":", 2)[2] for s in rows],
+           "repo": [repos.index(s["repository"]) for s in rows],
+           "kind": [kinds.index(s.get("kind", "")) for s in rows],
+           "file": [fat[(s["repository"], file_path(s["file"]))] for s in rows],
+           "line": [s.get("start_line") or 0 for s in rows],
+           "parent": [at.get(s["id"].split("#")[0], -1) if "#" in s["id"] else -1 for s in rows],
+           "edges": flat}
+    (output_dir / CODE_GRAPH).write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    return CODE_GRAPH
 
 
 def _write_file_graph(output_dir: Path, repos: list[str], symbols: list[dict], sym_module: dict[str, str], rels: list[dict]) -> str:
@@ -231,7 +273,7 @@ def reshard(dataset: Path) -> list[str]:
     names = write_module_shards(dataset, repos, _jsonl(dataset, "modules.jsonl"), _jsonl(dataset, "addons.jsonl"), symbols, rels)
     mpath = dataset / "manifest.json"
     manifest = json.loads(mpath.read_text(encoding="utf-8"))
-    stale = lambda n: n.split("/")[0] in KINDS + ("shards",) or n == MODULE_GRAPH
+    stale = lambda n: n.split("/")[0] in KINDS + ("shards", "parquet") or n in (MODULE_GRAPH, FILE_GRAPH, CODE_GRAPH)
     manifest["chunks"] = [c for c in manifest["chunks"] if not stale(c)] + names
     manifest["inventory"] = [i for i in manifest["inventory"] if not stale(i["name"])] + [
         {"name": n, "items": 0, "size_bytes": (dataset / n).stat().st_size,

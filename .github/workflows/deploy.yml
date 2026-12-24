@@ -60,7 +60,7 @@ jobs:
       - name: Install generator dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install tree-sitter tree-sitter-java pytest
+          pip install tree-sitter tree-sitter-java pyarrow pytest
 
       # A repository that has not moved since an earlier run is replayed from this cache: it is not cloned or parsed.
       # Entries are named by repository, commit and generator code, so a stale one is simply ignored.

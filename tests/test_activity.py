@@ -1,6 +1,6 @@
 import json
 
-from atlas.activity import build_section_timeline, build_activity, build_module_timeline, rebuild_from_shards
+from atlas.activity import build_file_authors, build_section_timeline, build_activity, build_module_timeline, rebuild_from_shards
 
 MODULES = [{"id": "module:r:addOns/a", "repository": "r", "path": "addOns/a"},
            {"id": "module:r:addOns", "repository": "r", "path": "addOns"},
@@ -46,13 +46,20 @@ def test_file_activity_covers_only_requested_files():
     assert list(per_file["r"]) == ["addOns/a/A.java"]
 
 
+def test_file_authors_rank_by_commits_and_skip_redacted_names():
+    commits = [{**c, "author_name": a} for c, a in zip(COMMITS, ("Ann", "Ben", "Ann", "x-redacted-email"))]
+    files = [_fc(n, "addOns/a/A.java", 1, 0) for n in "1234"] + [_fc("1", "addOns/a/B.java", 1, 0)]
+    authors = build_file_authors(commits, files, {"r": {"addOns/a/A.java"}})
+    assert authors == {"r": {"addOns/a/A.java": [["Ann", 2], ["Ben", 1]]}}
+
+
 def test_rebuild_from_shards(tmp_path):
     (tmp_path / "modules.jsonl").write_text("".join(json.dumps(r) + "\n" for r in MODULES))
     for kind, rows in (("commits", [COMMITS[0]]), ("files", [_fc("1", "addOns/a/A.java", 3, 2)]),
                        ("symbols", [{"repository": "r", "file": "file:r:sha:addOns/a/A.java"}])):
         (tmp_path / kind / "r").mkdir(parents=True)
         (tmp_path / kind / "r" / "2020.jsonl").write_text(json.dumps(rows[0]) + "\n")
-    assert rebuild_from_shards(tmp_path) == ["module_activity.json", "file_activity.json", "timeline_modules.json", "timeline_sections.json", "migrations.json", "file_churn/r/2020.json"]
+    assert rebuild_from_shards(tmp_path) == ["module_activity.json", "file_activity.json", "file_authors.json", "timeline_modules.json", "timeline_sections.json", "migrations.json", "file_churn/r/2020.json"]
     assert json.loads((tmp_path / "module_activity.json").read_text())["module:r:addOns/a"]["lines"] == 5
     assert json.loads((tmp_path / "file_activity.json").read_text())["r"]["addOns/a/A.java"] == ["2020-01-05", "2020-01-05", 1, 5]
 

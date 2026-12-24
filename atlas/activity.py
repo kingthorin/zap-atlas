@@ -9,6 +9,8 @@ keeps the history of files that were moved into it.
   the module with the longest path that is a prefix of its current path (the same rule as the shards).
 * file_activity.json: repository -> path -> [first, last, commits, lines] for the files that currently declare symbols and
   for help pages.
+* file_authors.json: repository -> path -> [[author, commits], ...] (most commits first, at most 6; names that are redacted email
+  addresses are left out) for the same files as file_activity.json, on current paths, for "who changed this" on the file and package pages.
 * timeline_sections.json: "path:<repo>:<directory>" and "lang:<repo>:<language>" -> month -> the same row, on current paths,
   for the timeline's focus selector (directories to depth 4 with at least 50 commits).
 * author_modules/<year>.json: "YYYY-MM" -> [[author, module id, commits], ...], on current paths, for the graph's sweep
@@ -35,6 +37,8 @@ from pathlib import Path
 
 ACTIVITY = "module_activity.json"
 FILE_ACTIVITY = "file_activity.json"
+FILE_AUTHORS = "file_authors.json"
+TOP_AUTHORS = 6
 MODULE_TIMELINE = "timeline_modules.json"
 SECTION_TIMELINE = "timeline_sections.json"
 AUTHOR_DIR = "author_modules"
@@ -144,6 +148,24 @@ def build_author_modules(modules: list[dict], commits: list[dict], file_changes:
     out: dict[str, dict[str, list[list]]] = {}
     for (month, author, mid), n in sorted(counts.items()):
         out.setdefault(month[:4], {}).setdefault(month, []).append([author, mid, n])
+    return out
+
+
+def build_file_authors(commits: list[dict], file_changes: list[dict], current_files: dict[str, set[str]]) -> dict[str, dict[str, list[list]]]:
+    """repository -> path -> [[author, commits]] for the current files, most commits first (a commit counts once per file and author)."""
+    author_of = {c["id"]: c.get("author_name", "") for c in commits}
+    seen: set[tuple[str, str, str]] = set()
+    counts: dict[tuple[str, str], dict[str, int]] = {}
+    for repo, path, commit, _day, _added, _deleted in credited_changes(commits, file_changes):
+        author = author_of.get(commit, "")
+        if not author or "redacted" in author or path not in current_files.get(repo, ()) or (repo, path, commit) in seen:
+            continue
+        seen.add((repo, path, commit))
+        row = counts.setdefault((repo, path), {})
+        row[author] = row.get(author, 0) + 1
+    out: dict[str, dict[str, list[list]]] = {}
+    for (repo, path), row in sorted(counts.items()):
+        out.setdefault(repo, {})[path] = [[a, n] for a, n in sorted(row.items(), key=lambda kv: (-kv[1], kv[0]))[:TOP_AUTHORS]]
     return out
 
 
@@ -285,6 +307,7 @@ def write_activity(output_dir: Path, modules: list[dict], commits: list[dict], f
     mods, files = build_activity(modules, commits, file_changes, current)
     (output_dir / ACTIVITY).write_text(jsonfmt.dumps(mods), encoding="utf-8")
     (output_dir / FILE_ACTIVITY).write_text(jsonfmt.dumps(files), encoding="utf-8")
+    (output_dir / FILE_AUTHORS).write_text(json.dumps(build_file_authors(commits, file_changes, current), separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     (output_dir / MODULE_TIMELINE).write_text(jsonfmt.dumps(build_module_timeline(modules, commits, file_changes)), encoding="utf-8")
     (output_dir / SECTION_TIMELINE).write_text(jsonfmt.dumps(build_section_timeline(commits, file_changes)), encoding="utf-8")
     (output_dir / AUTHOR_DIR).mkdir(exist_ok=True)
@@ -308,7 +331,7 @@ def write_activity(output_dir: Path, modules: list[dict], commits: list[dict], f
             (output_dir / RENAME_DIR / repo / f"{year}.json").write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
             names.append(f"{RENAME_DIR}/{repo}/{year}.json")
     (output_dir / MIGRATIONS).write_text(json.dumps(build_migrations(modules, addons or [], commits, file_changes), separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
-    return [ACTIVITY, FILE_ACTIVITY, MODULE_TIMELINE, SECTION_TIMELINE, MIGRATIONS, *names]
+    return [ACTIVITY, FILE_ACTIVITY, FILE_AUTHORS, MODULE_TIMELINE, SECTION_TIMELINE, MIGRATIONS, *names]
 
 
 def rebuild_from_shards(dataset: Path) -> list[str]:

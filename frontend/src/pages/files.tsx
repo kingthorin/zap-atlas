@@ -37,7 +37,7 @@ function Dir({ name, tree, path, open, pick, selected, g }: { name: string; tree
 }
 
 /** Everything a change to the selected file could reach by following "depended on by" links, step by step, and in which modules. */
-function BlastBox({ g, file, evidence, tests, pick }: { g: FileGraph; file: number; evidence: Set<string>; tests: boolean; pick: (i: number) => void }) {
+export function BlastBox({ g, file, evidence, tests, pick }: { g: FileGraph; file: number; evidence: Set<string>; tests: boolean; pick: (i: number) => void }) {
   const levels = useMemo(() => blast(g, file, evidence).levels.map(l => l.filter(i => tests || !isTest(g.files[i][1]))), [g, file, evidence, tests]);
   const total = levels.reduce((s, l) => s + l.length, 0);
   const modules = useMemo(() => {
@@ -52,7 +52,7 @@ function BlastBox({ g, file, evidence, tests, pick }: { g: FileGraph; file: numb
         <>
           <p className="text-slate-600">
             A change here could reach {total} {total === 1 ? "file" : "files"} in {modules.length} {modules.length === 1 ? "module" : "modules"}, up to {levels.length} {levels.length === 1 ? "step" : "steps"} away.
-            It is an upper bound: it follows every link, whether or not the change would matter to it. Bars are the files at each step.
+            It is an upper bound: it follows every link, whether or not the change would matter to it. <strong>Bars are the number of files at each step.</strong>
           </p>
           <div className="flex items-end gap-1" role="img" aria-label={`Files reached at each step: ${levels.map(l => l.length).join(", ")}`}>
             {levels.map((l, i) => (
@@ -94,7 +94,7 @@ export default function FilesPage() {
   const tests = params.get("tests") !== "0";
   const evParam = params.get("evidence");
   const evidence = useMemo(() => new Set(evParam === null ? EVIDENCE : evParam.split(",").filter(Boolean)), [evParam]);
-  const put = (next: Record<string, string>) => setParams(prev => { const q = new URLSearchParams(prev); for (const [k, v] of Object.entries(next)) v ? q.set(k, v) : q.delete(k); return q; }, { replace: true });
+  const put = (next: Record<string, string>) => setParams(prev => { const q = new URLSearchParams(prev); for (const [k, v] of Object.entries(next)) v ? q.set(k, v) : q.delete(k); return q; });
   const toggleEv = (e: string) => { const n = new Set(evidence); n.has(e) ? n.delete(e) : n.add(e); put({ evidence: n.size === EVIDENCE.length ? "" : EVIDENCE.filter(x => n.has(x)).join(",") || "-" }); };
 
   const index = useMemo(() => {

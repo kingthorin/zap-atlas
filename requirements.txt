@@ -1,3 +1,4 @@
 tree-sitter
 tree-sitter-java
+pyarrow
 pytest

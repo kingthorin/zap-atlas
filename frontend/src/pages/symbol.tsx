@@ -3,9 +3,13 @@ import { Link, useParams } from "react-router-dom";
 import LineageLink from "../components/lineage-link";
 import { Relationship, Repo, Symbol, filePathOf, githubBlob, isDeprecated, loadRepos, loadShardIndex, loadSymbolShard } from "../lib/data";
 import { Loading, ErrorBox, CopyForGitHub } from "../components/ui";
+import ScopeNote from "../components/scope-note";
+import { CallTree, HierarchyTrees, Members, Neighbourhood } from "../components/type-views";
+import { useScope } from "../lib/scope";
 import { idPath, qv } from "../lib/routes";
 
 export default function SymbolPage() {
+  const scope = useScope();
   const { id = "" } = useParams();
   const repoName = id.split(":")[1] ?? "";
   const [data, setData] = useState<{ symbols: Symbol[]; rels: Relationship[]; known: (id: string) => boolean; repo?: Repo } | null>(null);
@@ -30,6 +34,7 @@ export default function SymbolPage() {
   const node = (x: string) => data.known(x)
     ? <Link className="text-indigo-600 hover:underline" to={`/symbol/${idPath(x)}`}>{x.split(":").slice(2).join(":")}</Link>
     : <span className="text-slate-500" title="not resolved to a declaration in this dataset">{x.split(":").slice(2).join(":") || x}</span>;
+  const isType = ["class", "interface", "enum", "record", "annotation_type"].includes(sym.kind), isCallable = sym.kind === "method" || sym.kind === "constructor";
   const out = data.rels.filter(r => r.source === id);
   const inc = data.rels.filter(r => r.target === id);
   const path = filePathOf(sym.file);
@@ -65,6 +70,9 @@ export default function SymbolPage() {
           : `${path}:${sym.start_line}-${sym.end_line}`}
           {" "}<Link className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100" to={`/file?repo=${qv(repoName)}&path=${qv(path)}`}>File</Link> <LineageLink repo={repoName} path={path} /></dd>
       </dl>
+      {scope && <p className="text-sm text-slate-600"><ScopeNote>A symbol's members, hierarchy, and links are the same for everyone, so nothing here is split by person.</ScopeNote></p>}
+      {isType && <><Members id={id} symbols={data.symbols} /><HierarchyTrees id={id} /><Neighbourhood id={id} rels={data.rels} /></>}
+      {isCallable && <CallTree id={id} />}
       <section><h2 className="text-lg font-semibold mb-1">Outgoing ({out.length})</h2>
         <ul className="text-sm divide-y divide-slate-100">{out.slice(0, 200).map(r => row(r, r.target))}</ul></section>
       <section><h2 className="text-lg font-semibold mb-1">Incoming ({inc.length})</h2>

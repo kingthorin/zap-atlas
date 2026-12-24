@@ -312,6 +312,10 @@ test("files explorer: a file with the files it depends on and the files that dep
   await dep.getByRole("button", { name: /GspmRegistry\.java/ }).click();                   // a neighbour becomes the centre
   await expect(page).toHaveURL(/path=addOns\/commonlib\/.*GspmRegistry\.java/);
   await expect(mid.getByRole("heading", { name: "GspmRegistry.java" })).toBeVisible();
+  await page.goBack();                                                                   // Back returns to the previous file, Forward to the neighbour
+  await expect(mid.getByRole("heading", { name: "ExtensionCommonlib.java" })).toBeVisible();
+  await page.goForward();
+  await expect(mid.getByRole("heading", { name: "GspmRegistry.java" })).toBeVisible();
   await page.getByLabel("Repository").selectOption("zaproxy");                            // search works within the chosen repository
   await expect(page).toHaveURL(/repo=zaproxy/);
   await page.getByLabel("Find a file by path").fill("SessionChangedListener");
@@ -1690,6 +1694,82 @@ test("packages: the tree, a package with its links, the module matrix, and split
   await expect(page.getByRole("region", { name: "Package matrix" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Split packages" }).getByRole("heading")).toContainText(/\(\d+\)/);
   await noError(page);
+});
+
+test("symbol page for a type: members, hierarchy trees that open a level at a time, and the neighbourhood diagram", async ({ page }) => {
+  await page.goto("symbol/symbol:zaproxy:org.parosproxy.paros.extension.ExtensionAdaptor");
+  await expect(page.getByRole("region", { name: "Members" }).getByRole("heading", { name: /Members \(\d+\)/ })).toBeVisible();
+  const up = page.getByRole("region", { name: "Supertypes" });
+  await up.getByRole("button", { name: "Expand ExtensionAdaptor" }).click();
+  await expect(up.getByRole("link", { name: "org.parosproxy.paros.extension.Extension" }).or(up.getByText("Extension", { exact: true })).first()).toBeVisible();
+  await expect(up).toContainText("implements");                                           // the supertype is listed with how it is related
+  const down = page.getByRole("region", { name: "Subtypes" });
+  await down.getByRole("button", { name: "Expand ExtensionAdaptor" }).click();
+  await expect(down.getByRole("link").nth(1)).toBeVisible();                              // a subtype, below the type itself
+  await page.getByText("Inherited members").click();
+  await expect(page.getByText(/No supertype in the dataset declares members|From /).first()).toBeVisible();
+  const nb = page.getByRole("region", { name: "Neighbourhood" });
+  await expect(nb.getByRole("link").first()).toBeVisible();
+  await nb.getByRole("link").first().click();                                             // a neighbour opens its own page
+  await expect(page).toHaveURL(/\/symbol\/symbol:/);
+  await noError(page);
+});
+
+test("symbol page for a method: a call tree of callers and callees, one level at a time", async ({ page }) => {
+  await page.goto("symbol/symbol:zaproxy:org.parosproxy.paros.extension.ExtensionAdaptor%23hook(ExtensionHook)");
+  const tree = page.getByRole("region", { name: "Call tree" });
+  await expect(tree.getByRole("heading", { name: "Call tree" })).toBeVisible();
+  await tree.getByRole("radio", { name: /Callees/ }).click();
+  await expect(tree.getByRole("radio", { name: /Callees/ })).toBeChecked();
+  await tree.getByRole("button", { name: /^Expand / }).first().click();
+  await expect(tree.getByRole("button", { name: /^Collapse / }).first()).toBeVisible();
+  await noError(page);
+});
+
+test("file page: who changed it most, and the same for a package", async ({ page }) => {
+  await page.goto("file?repo=zap-extensions&path=addOns/commonlib/src/main/java/org/zaproxy/addon/commonlib/ExtensionCommonlib.java");
+  const who = page.getByRole("region", { name: "Who changed this" });
+  await expect(who.getByRole("link").first()).toHaveAttribute("href", /\/history\?author=/);
+  await expect(who).toContainText(/\d+ commits \(\d+%\)/);
+  await page.goto("packages?module=zap-extensions:addOns/commonlib&pkg=org.zaproxy.addon.commonlib");
+  await expect(page.getByRole("region", { name: "Who changed this package" }).getByRole("link").first()).toBeVisible();
+});
+
+test("code explorer: drill down the tree, neighbours at each level, breadcrumbs, and Back", async ({ page }) => {
+  await page.goto("code");
+  const tree = page.getByRole("navigation", { name: "Code tree" });
+  await tree.getByRole("button", { name: "Expand zap-extensions" }).click();
+  await tree.getByRole("button", { name: "commonlib", exact: true }).click();
+  await expect(page).toHaveURL(/sel=module:zap-extensions:addOns\/commonlib/);
+  await expect(page.getByRole("region", { name: "Depended on by" }).getByRole("heading")).toContainText(/\(\d+\)/);
+  await page.getByRole("region", { name: "Contains" }).getByRole("button", { name: "org.zaproxy.addon.commonlib", exact: true }).click();
+  await expect(page).toHaveURL(/sel=pkg:zap-extensions:addOns\/commonlib:org\.zaproxy\.addon\.commonlib/);
+  await expect(page.getByRole("region", { name: "Who changed this package" })).toBeVisible();
+  await page.getByRole("region", { name: "Contains" }).getByRole("button", { name: "ExtensionCommonlib.java" }).click();
+  await expect(page.getByRole("region", { name: "Blast radius" })).toBeVisible();
+  const crumbs = page.getByRole("navigation", { name: "Breadcrumbs" });
+  await expect(crumbs.getByText("ExtensionCommonlib.java")).toHaveAttribute("aria-current", "page");
+  await page.goBack();                                                                   // Back returns to the package
+  await expect(page).toHaveURL(/sel=pkg:/);
+  await crumbs.getByRole("button", { name: "zap-extensions" }).click();
+  await expect(page).toHaveURL(/sel=repo:zap-extensions/);
+  await page.getByRole("checkbox", { name: "Imports and references" }).click();          // a layer is kept in the address
+  await expect(page).toHaveURL(/layers=calls,inherit,imports/);
+  await noError(page);
+});
+
+test("code explorer: a type's neighbours are types, from the code graph; other views and the last place", async ({ page }) => {
+  await page.goto("code?sel=symbol:zaproxy:org.parosproxy.paros.extension.ExtensionAdaptor");
+  const inc = page.getByRole("region", { name: "Depended on by" });
+  await expect(inc.getByRole("heading")).toContainText(/\(\d+\)/);
+  await expect(inc.getByRole("button").first()).not.toContainText("#");                 // rolled up to types, not members
+  await expect(page.getByRole("region", { name: "Members" })).toBeVisible();
+  await page.getByRole("tab", { name: "Table" }).click();
+  await expect(page.getByRole("radio", { name: "Symbols" })).toBeChecked();
+  await page.getByRole("tab", { name: "Findings" }).click();
+  await expect(page.getByRole("heading", { name: "Hotspots" })).toBeVisible();
+  await page.goto("code");                                                               // the explorer reopens where it was
+  await expect(page).toHaveURL(/view=findings/);
 });
 
 test("source: the Diagnosis tab lists cycles, central modules and modules mostly owned by one person", async ({ page }) => {

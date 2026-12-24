@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import LineageLink from "../components/lineage-link";
+import AuthorsBox from "../components/authors-box";
 import ScopeNote from "../components/scope-note";
 import { Loading, ErrorBox } from "../components/ui";
 import { Module, Relationship, Repo, Symbol, githubBlob, loadFileView, loadModules, loadRepos, loadSymbolFiles } from "../lib/data";
@@ -103,7 +104,7 @@ export default function FilePage() {
           {module && <>In <Link className="text-indigo-600 hover:underline" to={`/module/${repo}/${module.path}`}>{module.name}</Link>. </>}
           {view.symbols.length} symbols over about {lines} lines. <LineageLink repo={repo} path={path} />
         </p>
-        {scope && <p className="text-sm text-slate-600"><ScopeNote>A file's structure and links are the same for everyone, so nothing here is split by person.</ScopeNote></p>}
+        {scope && <p className="text-sm text-slate-600"><ScopeNote>A file's structure and links are the same for everyone, so nothing here is split by person; the authors list shows everyone and marks this person.</ScopeNote></p>}
       </div>
 
       <section aria-label="Symbols"><h2 className="text-lg font-semibold mb-1">Declares ({view.symbols.length})</h2>
@@ -129,6 +130,7 @@ export default function FilePage() {
       <section aria-label="Depended on by"><h2 className="text-lg font-semibold mb-1">Depended on by{incRows ? ` (${incRows.length} files)` : ""}</h2>
         {!incRows ? <Loading /> : incRows.length === 0 ? <p className="text-sm italic text-slate-500">No other file in the dataset links to this one.</p> : <>{table(incRows, "inc", "Files that depend on this file")}{more(incRows, "inc")}</>}
       </section>
+      <AuthorsBox repo={repo} paths={[path]} />
     </div>
   );
 }

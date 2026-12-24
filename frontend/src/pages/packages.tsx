@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import AuthorsBox from "../components/authors-box";
 import ScopeNote from "../components/scope-note";
 import { Loading, ErrorBox } from "../components/ui";
 import { FileGraph, loadFileGraph } from "../lib/data";
@@ -46,7 +47,7 @@ export default function PackagesPage() {
   const [g, setG] = useState<FileGraph | null>(null);
   const [error, setError] = useState("");
   useEffect(() => { loadFileGraph().then(setG).catch(e => setError(e.message)); }, []);
-  const put = (next: Record<string, string>) => setParams(prev => { const q = new URLSearchParams(prev); for (const [k, v] of Object.entries(next)) v ? q.set(k, v) : q.delete(k); return q; }, { replace: true });
+  const put = (next: Record<string, string>) => setParams(prev => { const q = new URLSearchParams(prev); for (const [k, v] of Object.entries(next)) v ? q.set(k, v) : q.delete(k); return q; });
 
   const pk = useMemo(() => (g ? packageGraph(g) : null), [g]);
   const moduleKey = params.get("module") ?? "";                       // "zap-extensions:addOns/commonlib"
@@ -121,7 +122,7 @@ export default function PackagesPage() {
         <p className="text-sm text-slate-600">
           Java packages, read from the source folders (test code left out). Browse the tree, pick a package for its files and the packages it depends on and that depend on it (the number is how many
           files link), and choose a module to see its packages as a matrix. See also <Link className="text-indigo-600 hover:underline" to="/files">Files</Link>.
-          {scope && <ScopeNote>Packages and their links are the same for everyone, so nothing here is split by person.</ScopeNote>}
+          {scope && <ScopeNote>Packages and their links are the same for everyone, so nothing here is split by person; the authors list shows everyone and marks this person.</ScopeNote>}
         </p>
       </div>
       <label className="text-sm">Module <select className="border border-slate-300 rounded px-2 py-1 bg-white" value={moduleKey} onChange={e => put({ module: e.target.value, pkg: "" })}>
@@ -142,6 +143,7 @@ export default function PackagesPage() {
               {sel.files.length > 60 && <p className="text-xs text-slate-500">and {sel.files.length - 60} more</p>}
             </div>
             <div className="grid gap-4 md:grid-cols-2">{list("Depends on", "out")}{list("Depended on by", "inc")}</div>
+            <AuthorsBox repo={g.repos[g.files[sel.files[0]][0]]} paths={sel.files.map(i => g.files[i][1])} title="Who changed this package" />
           </section>
         )}
       </div>

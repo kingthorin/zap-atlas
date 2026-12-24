@@ -17,7 +17,7 @@ def test_history_is_sharded_by_repo_and_year(tmp_path):
     ]
     names = gen._write_history_shards(tmp_path)
     assert set(names) == {"commits/r/2021.jsonl", "commits/r/2022.jsonl",
-                          "files/r/2021.jsonl", "files/r/2022.jsonl", "history_index.json", "contributor_aliases.json", "extension_points.json", "help_links.json", "db_schema.json", "code_docs.json", "timeline.json", "core_release_windows.json", "module_activity.json", "file_activity.json", "timeline_modules.json", "timeline_sections.json", "migrations.json", "events.json"}
+                          "files/r/2021.jsonl", "files/r/2022.jsonl", "history_index.json", "contributor_aliases.json", "extension_points.json", "help_links.json", "db_schema.json", "code_docs.json", "timeline.json", "core_release_windows.json", "module_activity.json", "file_activity.json", "file_authors.json", "timeline_modules.json", "timeline_sections.json", "migrations.json", "events.json"}
     assert len((tmp_path / "files/r/2022.jsonl").read_text().splitlines()) == 2
     assert json.loads((tmp_path / "history_index.json").read_text()) == {
         "r": {"2021": {"commits": 1, "files": 1}, "2022": {"commits": 1, "files": 2}}}
@@ -66,6 +66,13 @@ def test_module_shards_index_incoming_edges_and_module_graph(tmp_path):
     assert files["repos"] == ["r"] and files["modules"] == ["module:r:addOns/a", "module:r:addOns/b"]
     assert files["files"] == [[0, "addOns/a/src/A.java", 1, 0], [0, "addOns/b/src/B.java", 1, 1], [0, "other/Z.java", 1, -1]]
     assert files["edges"] == [[0, 1, "CALLS", 1, "resolved"]]       # a link within one file and a milestone link are left out
+    code = json.loads((tmp_path / "code_graph.json").read_text())
+    assert code["names"] == ["A", "B", "Z"] and code["file"] == [0, 1, 2] and code["parent"] == [-1, -1, -1]
+    assert code["edges"] == [0, 1, code["types"].index("CALLS"), code["evidence"].index("resolved"), 1]   # the self-link and the milestone link are left out
+    import pyarrow.parquet as pq
+    assert pq.read_table(tmp_path / "parquet/symbols.parquet").num_rows == 3
+    assert pq.read_table(tmp_path / "parquet/relationships.parquet").num_rows == 3
+    assert "code_graph.json" in names and "parquet/relationships.parquet" in names
 
 
 def test_oversized_module_splits_by_directory_and_small_dirs_stay_in_parent():

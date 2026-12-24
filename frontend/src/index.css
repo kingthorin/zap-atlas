@@ -144,3 +144,18 @@ html[data-recording] .width-toggle { opacity: .45; pointer-events: none; }
 
 /* file cards on the Files page: the muted text needs more contrast on the dark card */
 .dark .file-card .text-slate-500 { color: #b4c0d2; }
+
+/* the type neighbourhood diagram on a symbol page */
+.nb-box { fill: #fff; stroke: #cbd5e1; }
+.nb-box:hover { stroke: #6366f1; }
+.nb-text { fill: #334155; }
+.nb-count { fill: #64748b; }
+.nb-link { stroke: #94a3b8; }
+.nb-self { fill: #eef2ff; stroke: #6366f1; stroke-width: 2; }
+.nb-self-text { fill: #3730a3; }
+.dark .nb-box { fill: #1e293b; stroke: #475569; }
+.dark .nb-text { fill: #e2e8f0; }
+.dark .nb-count { fill: #b4c0d2; }
+.dark .nb-link { stroke: #64748b; }
+.dark .nb-self { fill: #312e81; stroke: #818cf8; }
+.dark .nb-self-text { fill: #e0e7ff; }

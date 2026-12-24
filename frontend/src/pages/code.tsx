@@ -83,7 +83,7 @@ function DirRow({ node, dir, pick, depth }: { node: DirNode; dir: string; pick: 
 }
 
 /* ---------- right-hand tabs ---------- */
-function SymbolsTab({ symbols, dir, base }: { symbols: Symbol[]; dir: string; base: string }) {
+export function SymbolsTab({ symbols, dir, base }: { symbols: Symbol[]; dir: string; base: string }) {
   const [q, setQ] = useState("");
   const [typesOnly, setTypesOnly] = useState(true);
   const [shown, setShown] = useState(PAGE);
@@ -132,7 +132,7 @@ function SymbolsTab({ symbols, dir, base }: { symbols: Symbol[]; dir: string; ba
   );
 }
 
-function RelationshipsTab({ rels, dir }: { rels: Relationship[]; dir: string }) {
+export function RelationshipsTab({ rels, dir }: { rels: Relationship[]; dir: string }) {
   const [types, setTypes] = useState<Set<string>>(new Set());
   const [evidence, setEvidence] = useState<Set<string>>(new Set());
   const [q, setQ] = useState("");
@@ -249,7 +249,7 @@ function LinksTab({ graph, selected, pick }: { graph: ModuleGraph; selected: str
   );
 }
 
-function DepsTab() {
+export function DepsTab() {
   const [addons, setAddons] = useState<AddOn[] | null>(null);
   const [q, setQ] = useState("");
   const [error, setError] = useState("");

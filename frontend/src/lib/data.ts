@@ -163,6 +163,19 @@ export function loadFileGraph(): Promise<FileGraph> {
   if (!fileGraphCache) fileGraphCache = fetchText(`${DATA_DIR}/file_graph.json`).then(t => JSON.parse(t));
   return fileGraphCache;
 }
+/**
+ * code_graph.json: every symbol as a number and the links between symbols as flat integer arrays (see atlas/sharding.py).
+ * `file` indexes FileGraph.files; `parent` is a member's type or -1; `edges` is flat [source, target, type, evidence, count, ...].
+ */
+export interface CodeGraph { repos: string[]; kinds: string[]; types: string[]; evidence: string[]; names: string[]; repo: number[]; kind: number[]; file: number[]; line: number[]; parent: number[]; edges: number[] }
+let codeGraphCache: Promise<CodeGraph> | null = null;
+export function loadCodeGraph(): Promise<CodeGraph> {
+  if (!codeGraphCache) codeGraphCache = fetchText(`${DATA_DIR}/code_graph.json`).then(t => JSON.parse(t));
+  return codeGraphCache;
+}
+/** True when the browser asks to save data (Save-Data, or a slow connection), so large files wait for a click. */
+export const saveData = () => { const c = (navigator as any).connection; return !!c && (c.saveData || /(^|-)2g$/.test(c.effectiveType ?? "")); };
+
 /** A symbol with its shard's symbols and edges, plus the edges that reach it from other shards. */
 export async function loadSymbolShard(repo: string, symbolId: string) {
   const ix = await loadShardIndex(repo);
@@ -288,6 +301,14 @@ let pointsCache: Promise<ExtensionPoint[]> | null = null;
 export function loadExtensionPoints(): Promise<ExtensionPoint[]> {
   if (!pointsCache) pointsCache = fetchText(`${DATA_DIR}/extension_points.json`).then(t => JSON.parse(t).points);
   return pointsCache;
+}
+
+/** Repository -> path -> [[author, commits]], most commits first (at most six), for the same files as FileActivity. */
+export type FileAuthors = Record<string, Record<string, [string, number][]>>;
+let fileAuthorsCache: Promise<FileAuthors> | null = null;
+export function loadFileAuthors(): Promise<FileAuthors> {
+  if (!fileAuthorsCache) fileAuthorsCache = fetchText(`${DATA_DIR}/file_authors.json`).then(t => JSON.parse(t));
+  return fileAuthorsCache;
 }
 
 /** Module id -> "YYYY-MM" -> [commits changing its code, commits changing its help pages, commits changing both]. */
