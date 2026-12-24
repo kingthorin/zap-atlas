@@ -279,6 +279,19 @@ test("contributor mode: every internal link on the scoped pages keeps the /kingt
   expect(stray, stray.join("\n")).toEqual([]);   // the Timeline's core-team links go to other people's contributor pages on purpose
 });
 
+test("graph: Reset all clears the filters, colours, selection and overlay, and keeps the tab", async ({ page }) => {
+  await page.goto("graph?colour=recency&size=commits&edges=IMPORTS&sel=module:zap-extensions:addOns/spider&view=deps");
+  await page.waitForSelector("canvas");
+  const reset = page.getByRole("button", { name: "Reset all" });
+  await reset.click();
+  await expect(page).not.toHaveURL(/colour=|size=|edges=|sel=|view=/);
+  await expect(page.getByLabel("Colour by")).toHaveValue("repo");
+  await expect(page.getByRole("radio", { name: "All links" })).toBeChecked();
+  await expect(reset).toHaveCount(0);                                     // nothing left to reset
+  await page.goto("graph?tab=matrix");
+  await expect(reset).toHaveCount(0);
+});
+
 test("graph: Copy link puts the overlay address on the clipboard, and a tour loads an example pull request", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await mockPr(page, "kingthorin/neonmarker", ["src/main/java/A.java", "README.md"], "import org.zaproxy.zap.extension.spider.SpiderParam;\nclass A {}");

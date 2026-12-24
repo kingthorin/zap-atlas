@@ -984,6 +984,10 @@ export default function CodeGraphView() {
     if (cam) cam.animate({ ratio: cam.ratio / f }, { duration: reduceMotion() ? 0 : 200 });
   };
   const resetView = () => sigma.current?.getCamera().animate({ x: 0.5, y: 0.5, ratio: 1 }, { duration: reduceMotion() ? 0 : 200 });
+  /** Back to the whole graph: every filter, colour, selection, period, tour and overlay is cleared (the tab and your trail stay). */
+  const KEEP = ["tab", "trail"];
+  const changed = [...params.keys()].some(k => !KEEP.includes(k));
+  const resetAll = () => { setParams(prev => new URLSearchParams([...prev].filter(([k]) => KEEP.includes(k))), { replace: true }); resetView(); };
 
   const neighbours = useMemo(() => {
     if (!sel) return [];
@@ -1176,6 +1180,7 @@ export default function CodeGraphView() {
         <button className={chip(false)} onClick={() => zoom(1.5)} aria-label="Zoom in">+</button>
         <button className={chip(false)} onClick={() => zoom(1 / 1.5)} aria-label="Zoom out">−</button>
         <button className={chip(false)} onClick={resetView}>Reset view</button>
+        {changed && <button className={chip(false)} title="Clear every filter, colour, selection, period and overlay and show the whole graph again" onClick={resetAll}>Reset all</button>}
         {expanded.length > 0 && <button className={chip(false)} onClick={() => setExp([])}>Collapse all</button>}
         {years && months && (() => {
           const full = win && win.from.endsWith("-01") && win.to === `${win.from.slice(0, 4)}-12` ? win.from.slice(0, 4) : "";
