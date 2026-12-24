@@ -265,6 +265,20 @@ test("graph: a pull request lights the modules it touches and lists files in no 
   await expect(page).not.toHaveURL(/pr=/);
 });
 
+test("contributor mode: every internal link on the scoped pages keeps the /kingthorin prefix", async ({ page }) => {
+  test.setTimeout(120_000);
+  const stray: string[] = [];
+  for (const r of ["", "/timeline", "/graph", "/graph?tab=matrix", "/graph?tab=arc", "/graph?tab=treemap", "/graph?tab=chord", "/graph?tab=sunburst", "/releases", "/stories", "/history", "/source", "/source?tab=deps", "/repositories"]) {
+    await page.goto("kingthorin" + r);
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(800);
+    const hrefs = await page.evaluate(() => [...document.querySelectorAll("a[href]")].map(a => [a.getAttribute("href")!, a.textContent!.trim()]));
+    const base = new URL(page.url()).pathname.replace(/kingthorin.*$/, "");        // "/" locally, "/zap-atlas/" in CI
+    for (const [h, text] of hrefs) if (h.startsWith(base) && !h.startsWith(base + "kingthorin") && text !== "Exit contributor mode" && !(r === "/timeline" && /^[^/]+$/.test(h.slice(base.length)))) stray.push(`${r || "/"}: ${h}`);
+  }
+  expect(stray, stray.join("\n")).toEqual([]);   // the Timeline's core-team links go to other people's contributor pages on purpose
+});
+
 test("graph: Copy link puts the overlay address on the clipboard, and a tour loads an example pull request", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await mockPr(page, "kingthorin/neonmarker", ["src/main/java/A.java", "README.md"], "import org.zaproxy.zap.extension.spider.SpiderParam;\nclass A {}");
