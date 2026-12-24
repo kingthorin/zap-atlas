@@ -62,6 +62,10 @@ def test_module_shards_index_incoming_edges_and_module_graph(tmp_path):
     assert [(r["source"], r["target"]) for r in incoming] == [("symbol:r:A", "symbol:r:B")]  # cross-shard only
     graph = json.loads((tmp_path / "module_graph.json").read_text())
     assert graph["nodes"] == ["module:r:addOns/a", "module:r:addOns/b"] and graph["edges"] == [[0, 1, "CALLS", 1, "resolved"]]
+    files = json.loads((tmp_path / "file_graph.json").read_text())
+    assert files["repos"] == ["r"] and files["modules"] == ["module:r:addOns/a", "module:r:addOns/b"]
+    assert files["files"] == [[0, "addOns/a/src/A.java", 1, 0], [0, "addOns/b/src/B.java", 1, 1], [0, "other/Z.java", 1, -1]]
+    assert files["edges"] == [[0, 1, "CALLS", 1, "resolved"]]       # a link within one file and a milestone link are left out
 
 
 def test_oversized_module_splits_by_directory_and_small_dirs_stay_in_parent():

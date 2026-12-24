@@ -1,9 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AuthorMonths, ModuleGraph, loadAuthorModules, loadModuleActivity, loadModuleGraph } from "../lib/data";
+import { AuthorMonths, FileGraph, ModuleGraph, loadAuthorModules, loadFileGraph, loadModuleActivity, loadModuleGraph } from "../lib/data";
 import { isBot } from "./sweep";
 import { Loading, ErrorBox } from "./ui";
 import { qv } from "../lib/routes";
+import { degrees, nameOf } from "../lib/file-graph";
+
+const isTestPath = (p: string) => /\/src\/(test|integrationTest)\//.test(p) || /\/test\//.test(p);
+/** Files with symbols that no other file links to (resolved links only), outside test code, grouped by module and ranked by how many there are. */
+function unreferenced(g: FileGraph) {
+  const { inc } = degrees(g), by = new Map<number, number[]>(), total = new Map<number, number>();
+  g.files.forEach(([, p, symbols, mod], i) => {
+    if (mod < 0 || symbols === 0 || isTestPath(p) || !p.endsWith(".java")) return;
+    total.set(mod, (total.get(mod) ?? 0) + 1);
+    if (inc[i] === 0) by.set(mod, [...(by.get(mod) ?? []), i]);
+  });
+  return [...by.entries()].map(([mod, files]) => ({ mod: g.modules[mod], files, of: total.get(mod)! })).sort((a, b) => b.files.length - a.files.length || a.mod.localeCompare(b.mod));
+}
 
 const OWNER_YEARS = 3, OWNER_MIN = 10, OWNER_SHARE = 0.8, TOP = 10;
 const name = (id: string) => (id.startsWith("module:zaproxy:") ? `${id.split(":").slice(2).join(":")} (core)` : id.split(":").slice(2).join(":").replace(/^addOns\//, ""));
@@ -36,14 +49,14 @@ function cycles(g: ModuleGraph): string[][] {
  * where one person made nearly all recent commits. Each finding opens the Graph on that module; these are things to look at, not verdicts.
  */
 export default function Diagnosis() {
-  const [data, setData] = useState<{ graph: ModuleGraph; authors: AuthorMonths[]; years: number[] } | null>(null);
+  const [data, setData] = useState<{ files: FileGraph; graph: ModuleGraph; authors: AuthorMonths[]; years: number[] } | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     (async () => {
-      const [graph, act] = await Promise.all([loadModuleGraph(), loadModuleActivity()]);
+      const [graph, act, files] = await Promise.all([loadModuleGraph(), loadModuleActivity(), loadFileGraph()]);
       const last = Math.max(...Object.values(act).map(a => +a.last.slice(0, 4)));
       const years = Array.from({ length: OWNER_YEARS }, (_, i) => last - i);
-      setData({ graph, authors: await Promise.all(years.map(loadAuthorModules)), years });
+      setData({ files, graph, authors: await Promise.all(years.map(loadAuthorModules)), years });
     })().catch(e => setError(e.message));
   }, []);
   const view = useMemo(() => {
@@ -72,7 +85,7 @@ export default function Diagnosis() {
     }).filter(o => o.total >= OWNER_MIN && o.share >= OWNER_SHARE).sort((a, b) => b.total - a.total || a.mod.localeCompare(b.mod));
     const byCount = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     const onlyOptionalIn = byCount(new Map([...optionally].filter(([id]) => !dependents.has(id)))), onlyOptionalOut = byCount(new Map([...optOut].filter(([id]) => !hardOut.has(id))));
-    return { onlyOptionalIn, onlyOptionalOut, cycles: cycles(graph), leaned: top(dependents), optionally, connected: top(new Map([...linked].map(([k, v]) => [k, v.size]))), owners };
+    return { onlyOptionalIn, onlyOptionalOut, cycles: cycles(graph), leaned: top(dependents), optionally, connected: top(new Map([...linked].map(([k, v]) => [k, v.size]))), owners, loose: unreferenced(data.files) };
   }, [data]);
   if (error) return <ErrorBox message={error} />;
   if (!view || !data) return <Loading />;
@@ -132,6 +145,25 @@ export default function Diagnosis() {
             ))}
           </ol>
         )}
+      </section>
+      <section className="space-y-1">
+        <h2 className="text-lg font-semibold">Files nothing refers to</h2>
+        <p className="text-xs text-slate-600">
+          Java files outside test code that no other file calls, imports, extends, or implements, by module. These are candidates only: extensions, scripts, and anything loaded by name or
+          through a manifest look unused to a static scan. Each file opens its page.
+        </p>
+        <ol className="text-sm divide-y divide-slate-100">
+          {view.loose.slice(0, TOP).map(m => (
+            <li key={m.mod} className="py-0.5">
+              <details>
+                <summary className="cursor-pointer flex justify-between gap-3"><span className="text-indigo-600">{name(m.mod)}</span><span className="tabular-nums text-slate-600">{m.files.length} of {m.of} files</span></summary>
+                <ul className="pl-4 py-1 font-mono text-xs space-y-0.5">
+                  {m.files.map(i => <li key={i}><Link className="text-indigo-600 hover:underline break-all" to={`/file?repo=${qv(data.files.repos[data.files.files[i][0]])}&path=${qv(data.files.files[i][1])}`}>{nameOf(data.files.files[i][1])}</Link></li>)}
+                </ul>
+              </details>
+            </li>
+          ))}
+        </ol>
       </section>
       <p className="text-sm text-slate-600">Add-ons with code changes but no help changes are on the <Link className="text-indigo-600 hover:underline" to="/source?tab=drift">Code and docs</Link> tab.</p>
     </div>

@@ -65,6 +65,7 @@ export default function LineagePage() {
             <section aria-label="Lineage" className="space-y-3">
               <h2 className="font-mono text-sm break-all">{repoRow && !row.deleted ? <a className="text-indigo-600 hover:underline" href={githubBlob(repoRow, current)}>{current}</a> : current}</h2>
               <p className="text-sm text-slate-600">{row.commits} commits from {row.first} to {row.last}{row.deleted ? `; deleted ${row.deleted}` : ""}.
+                {!row.deleted && current.endsWith(".java") && <> <Link className="text-indigo-600 hover:underline" to={`/file?repo=${qv(repo)}&path=${qv(current)}`}>Open the file page</Link>.</>}
                 {current !== path && <> Found as an earlier name of this file.</>}</p>
               <div>
                 <h3 className="font-semibold">Names ({1 + (row.names?.length ?? 0)})</h3>

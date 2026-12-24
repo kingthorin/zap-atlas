@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import LineageLink from "../components/lineage-link";
 import { Relationship, Repo, Symbol, filePathOf, githubBlob, isDeprecated, loadRepos, loadShardIndex, loadSymbolShard } from "../lib/data";
 import { Loading, ErrorBox, CopyForGitHub } from "../components/ui";
-import { idPath } from "../lib/routes";
+import { idPath, qv } from "../lib/routes";
 
 export default function SymbolPage() {
   const { id = "" } = useParams();
@@ -63,7 +63,7 @@ export default function SymbolPage() {
         <dd className="break-all">{data.repo
           ? <a className="text-indigo-600 hover:underline" href={githubBlob(data.repo, path, sym.start_line, sym.end_line)}>{path}:{sym.start_line}-{sym.end_line}</a>
           : `${path}:${sym.start_line}-${sym.end_line}`}
-          {" "}<LineageLink repo={repoName} path={path} /></dd>
+          {" "}<Link className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100" to={`/file?repo=${qv(repoName)}&path=${qv(path)}`}>File</Link> <LineageLink repo={repoName} path={path} /></dd>
       </dl>
       <section><h2 className="text-lg font-semibold mb-1">Outgoing ({out.length})</h2>
         <ul className="text-sm divide-y divide-slate-100">{out.slice(0, 200).map(r => row(r, r.target))}</ul></section>

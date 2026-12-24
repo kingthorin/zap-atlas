@@ -13,10 +13,12 @@ import CodeDocsTab from "./code-docs";
 import Diagnosis from "../components/diagnosis";
 import LineageLink from "../components/lineage-link";
 import { SortTh, useSort } from "../components/sortable";
-import { idPath } from "../lib/routes";
+import { idPath, qv } from "../lib/routes";
+import { FileGraph, loadFileGraph } from "../lib/data";
+import { degrees, nameOf } from "../lib/file-graph";
 
-type Tab = "symbols" | "rels" | "links" | "deps" | "points" | "help" | "drift" | "diagnosis";
-const TABS: [Tab, string][] = [["symbols", "Symbols"], ["rels", "Relationships"], ["links", "Module links"], ["deps", "Add-on dependencies"], ["points", "Extension points"], ["help", "Help links"], ["drift", "Code and docs"], ["diagnosis", "Diagnosis"]];
+type Tab = "symbols" | "rels" | "files" | "links" | "deps" | "points" | "help" | "drift" | "diagnosis";
+const TABS: [Tab, string][] = [["symbols", "Symbols"], ["rels", "Relationships"], ["files", "Files"], ["links", "Module links"], ["deps", "Add-on dependencies"], ["points", "Extension points"], ["help", "Help links"], ["drift", "Code and docs"], ["diagnosis", "Diagnosis"]];
 const TYPE_KINDS = new Set(["class", "interface", "enum", "record", "annotation_type"]);
 const EVIDENCE = ["resolved", "inferred", "syntactic"];
 const PAGE = 100;
@@ -293,6 +295,41 @@ function DepsTab() {
 }
 
 /** What Symbols and Relationships show before a module is chosen: the busiest modules to start from. */
+/** The source files under the chosen module or folder, with how many other files each links to and is linked from; each opens its file page or the explorer. */
+function FilesTab({ repo, dir }: { repo: string; dir: string }) {
+  const [g, setG] = useState<FileGraph | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => { loadFileGraph().then(setG).catch(e => setError(e.message)); }, []);
+  const deg = useMemo(() => (g ? degrees(g) : null), [g]);
+  const rows = useMemo(() => {
+    if (!g || !deg) return [];
+    const r = g.repos.indexOf(repo);
+    return g.files.map((f, i) => ({ i, path: f[1], symbols: f[2], out: deg.out[i], inc: deg.inc[i], r: f[0] }))
+      .filter(x => x.r === r && (x.path === dir || x.path.startsWith(dir + "/")));
+  }, [g, deg, repo, dir]);
+  const { sorted, sort, toggle } = useSort(rows, { path: x => x.path, symbols: x => x.symbols, out: x => x.out, inc: x => x.inc }, { key: "inc", dir: "desc" });
+  if (error) return <ErrorBox message={error} />;
+  if (!g) return <Loading />;
+  if (!rows.length) return <p className="text-sm italic text-slate-500">No source file with symbols under {dir}.</p>;
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-slate-600">{rows.length} source files under <span className="font-mono text-xs">{dir}</span>. Open one to see what it declares and which files it depends on, or explore its neighbours.</p>
+      <table className="text-sm w-full">
+        <thead><tr className="text-left text-slate-500"><SortTh label="File" col="path" sort={sort} toggle={toggle} className="text-left" /><SortTh label="Symbols" col="symbols" sort={sort} toggle={toggle} className="text-right" /><SortTh label="Links to" col="out" sort={sort} toggle={toggle} className="text-right" /><SortTh label="Linked from" col="inc" sort={sort} toggle={toggle} className="text-right" /><th /></tr></thead>
+        <tbody className="divide-y divide-slate-100">
+          {sorted.slice(0, 300).map(x => (
+            <tr key={x.i}>
+              <td className="py-1 pr-3 font-mono text-xs break-all"><Link className="text-indigo-600 hover:underline" to={`/file?repo=${qv(repo)}&path=${qv(x.path)}`}>{x.path.slice(dir.length + 1) || nameOf(x.path)}</Link></td>
+              <td className="py-1 text-right tabular-nums">{x.symbols}</td><td className="py-1 text-right tabular-nums">{x.out}</td><td className="py-1 text-right tabular-nums">{x.inc}</td>
+              <td className="py-1 pl-3 text-xs"><Link className="text-indigo-600 hover:underline" to={`/files?repo=${qv(repo)}&path=${qv(x.path)}`}>Explore</Link></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {rows.length > 300 && <p className="text-xs text-slate-500">First 300 of {rows.length}; pick a folder in the tree to narrow.</p>}
+    </div>
+  );
+}
 function Start({ modules, pick }: { modules: Module[]; pick: (repo: string, path: string) => void }) {
   const [activity, setActivity] = useState<Record<string, { commits: number }> | null>(null);
   useEffect(() => { loadModuleActivity().then(setActivity).catch(() => setActivity({})); }, []);
@@ -339,7 +376,7 @@ export default function Code() {
     for (const [k, v] of Object.entries(next)) v ? p.set(k, v) : p.delete(k);
     setParams(p);                      // a history entry per tab, module, directory and type, so Back and Forward work
   };
-  const pickModule = (r: string, path: string) => set({ repo: r, mod: path, dir: "", tab: tab === "links" || tab === "deps" || tab === "points" || tab === "help" || tab === "drift" || tab === "diagnosis" ? tab : "symbols", type: "" });
+  const pickModule = (r: string, path: string) => set({ repo: r, mod: path, dir: "", tab: tab === "files" || tab === "links" || tab === "deps" || tab === "points" || tab === "help" || tab === "drift" || tab === "diagnosis" ? tab : "symbols", type: "" });
   const pickModuleId = (id: string) => { const [, r, ...rest] = id.split(":"); pickModule(r, rest.join(":")); };
   const tree = useMemo(() => (symbols && mod ? buildTree(mod, symbols) : null), [symbols, mod]);
 
@@ -408,6 +445,7 @@ export default function Code() {
           {tab === "drift" && <CodeDocsTab selected={selected} />}
           {tab === "diagnosis" && <Diagnosis />}
           {tab === "points" && <ExtensionPoints selected={selected} type={params.get("type") ?? ""} setType={id => set({ type: id })} />}
+          {tab === "files" && (!selected ? <Start modules={modules} pick={pickModule} /> : <FilesTab repo={repo} dir={dir || mod} />)}
           {(tab === "symbols" || tab === "rels") && (
             !selected ? <Start modules={modules} pick={pickModule} />
             : tab === "symbols" ? (symbols ? <SymbolsTab symbols={symbols} dir={dir || mod} base={mod} /> : <Loading />)

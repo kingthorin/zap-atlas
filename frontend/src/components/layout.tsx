@@ -17,6 +17,9 @@ const MapIcon = () => (
 const FilesIcon = () => (
   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 7h-3a2 2 0 01-2-2V2" /><path d="M9 18a2 2 0 01-2-2V4a2 2 0 012-2h7l4 4v10a2 2 0 01-2 2z" /><path d="M3 7.6v12.8A1.6 1.6 0 004.6 22h9.8" /></svg>
 );
+const CodeIcon = () => (
+  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 18l6-6-6-6" /><path d="M8 6l-6 6 6 6" /></svg>
+);
 const HistoryIcon = () => (
   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l4 2" /></svg>
 );
@@ -47,6 +50,7 @@ export const NAV = [
   { to: "/stories", label: "Stories", icon: BookIcon },
   { to: "/history", label: "History", icon: HistoryIcon },
   { to: "/source", label: "Source", icon: FilesIcon },
+  { to: "/files", label: "Files", icon: CodeIcon },
   { to: "/repositories", label: "Repositories", icon: CylinderIcon },
   { to: "/search", label: "Search", icon: SearchIcon },
 ];

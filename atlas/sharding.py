@@ -25,6 +25,7 @@ MIN = 256_000
 ROOT, META = "_root", "_meta"
 KINDS = ("symbols", "relationships", "incoming")
 MODULE_GRAPH = "module_graph.json"
+FILE_GRAPH = "file_graph.json"
 SKIP_EDGE_TYPES = {"CONTAINS", "PART_OF"}
 
 
@@ -142,7 +143,38 @@ def write_module_shards(output_dir: Path, repos: list[str], modules: list[dict],
         (output_dir / name).write_text(jsonfmt.dumps(index, ensure_ascii=False), encoding="utf-8")
         names.append(name)
     names.append(_write_module_graph(output_dir, modules, addons, sym_module, rels))
+    names.append(_write_file_graph(output_dir, repos, symbols, sym_module, rels))
     return names
+
+
+def _write_file_graph(output_dir: Path, repos: list[str], symbols: list[dict], sym_module: dict[str, str], rels: list[dict]) -> str:
+    """The module graph one level down: every source file with symbols, and the links between files (grouped by the file that
+    declares each end). Files are [repository index, path, symbols, module index or -1]; edges [source, target, type, count, evidence].
+    A target that no file declares (a library or JDK type) has no edge."""
+    file_of = {s["id"]: (s["repository"], file_path(s["file"])) for s in symbols}
+    counts: Counter = Counter()
+    mods: dict[tuple[str, str], str] = {}
+    for s in symbols:
+        key = file_of[s["id"]]
+        counts[key] += 1
+        if s["id"] in sym_module:
+            mods[key] = sym_module[s["id"]]
+    files = sorted(counts)
+    module_ids = sorted(set(mods.values()))
+    at = {f: i for i, f in enumerate(files)}
+    mat = {m: i for i, m in enumerate(module_ids)}
+    edges: Counter = Counter()
+    for r in rels:
+        if r["type"] in SKIP_EDGE_TYPES:
+            continue
+        a, b = file_of.get(r["source"]), file_of.get(r["target"])
+        if a and b and a != b:
+            edges[(at[a], at[b], r["type"], r.get("evidence_type") or "resolved")] += 1
+    doc = {"repos": repos, "modules": module_ids,
+           "files": [[repos.index(repo), path, counts[(repo, path)], mat.get(mods.get((repo, path), ""), -1)] for repo, path in files],
+           "edges": [[s, t, ty, n, ev] for (s, t, ty, ev), n in sorted(edges.items())]}
+    (output_dir / FILE_GRAPH).write_text(jsonfmt.dumps(doc), encoding="utf-8")
+    return FILE_GRAPH
 
 
 def _write_module_graph(output_dir: Path, modules: list[dict], addons: list[dict],

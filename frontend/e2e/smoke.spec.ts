@@ -279,6 +279,57 @@ test("contributor mode: every internal link on the scoped pages keeps the /kingt
   expect(stray, stray.join("\n")).toEqual([]);   // the Timeline's core-team links go to other people's contributor pages on purpose
 });
 
+test("file page: what a file declares, the files it depends on and the files that depend on it", async ({ page }) => {
+  await page.goto("file?repo=zap-extensions&path=addOns/commonlib/src/main/java/org/zaproxy/addon/commonlib/ExtensionCommonlib.java");
+  await expect(page.getByRole("heading", { name: "ExtensionCommonlib.java", level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Symbols" }).getByRole("link", { name: "ExtensionCommonlib", exact: true })).toBeVisible();
+  const dep = page.getByRole("region", { name: "Depends on" });
+  await expect(dep.getByRole("heading", { name: /Depends on \(\d+ files\)/ })).toBeVisible();      // loads after the file's own symbols
+  await expect(dep.getByRole("link", { name: /ExtensionAdaptor\.java/ })).toBeVisible();          // a file in another repository
+  await expect(dep.getByText(/types outside the dataset/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Depended on by" }).getByRole("table").getByRole("link").first()).toBeVisible();
+  await dep.getByRole("link", { name: /GspmRegistry\.java/ }).first().click();                     // files link to each other
+  await expect(page).toHaveURL(/file\?repo=zap-extensions&path=addOns\/commonlib\//);
+  await expect(page.getByRole("heading", { name: "GspmRegistry.java", level: 1 })).toBeVisible();
+  await page.goto("kingthorin/file?repo=zap-extensions&path=addOns/commonlib/src/main/java/org/zaproxy/addon/commonlib/ExtensionCommonlib.java");
+  await expect(page.getByText(/Contributor mode: A file's structure and links are the same for everyone/)).toBeVisible();
+  await page.goto("file?repo=zap-extensions&path=nope/Missing.java");
+  await expect(page.getByText(/No Java file/)).toBeVisible();
+});
+
+test("files explorer: a file with the files it depends on and the files that depend on it, and moving between them", async ({ page }) => {
+  await page.goto("files?repo=zap-extensions&path=addOns/commonlib/src/main/java/org/zaproxy/addon/commonlib/ExtensionCommonlib.java");
+  const mid = page.getByRole("region", { name: "Selected file" });
+  await expect(mid.getByRole("heading", { name: "ExtensionCommonlib.java" })).toBeVisible();
+  const dep = page.getByRole("region", { name: "Depends on" });
+  await expect(dep.getByRole("heading", { name: /Depends on \(\d+\)/ })).toBeVisible();
+  await expect(dep.getByRole("button", { name: /ExtensionAdaptor\.java/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Depended on by" }).getByRole("button").first()).toBeVisible();
+  const withTests = Number((await page.getByRole("heading", { name: /Depended on by/ }).textContent())!.match(/\((\d+)\)/)![1]);
+  await page.getByRole("checkbox", { name: "Test files" }).click();                       // test files are left out
+  await expect(page).toHaveURL(/tests=0/);
+  await expect(page.getByRole("heading", { name: /Depended on by/ })).not.toHaveText(new RegExp(`\\(${withTests}\\)`));   // fewer files once the tests are left out
+  await dep.getByRole("button", { name: /GspmRegistry\.java/ }).click();                   // a neighbour becomes the centre
+  await expect(page).toHaveURL(/path=addOns\/commonlib\/.*GspmRegistry\.java/);
+  await expect(mid.getByRole("heading", { name: "GspmRegistry.java" })).toBeVisible();
+  await page.getByLabel("Repository").selectOption("zaproxy");                            // search works within the chosen repository
+  await expect(page).toHaveURL(/repo=zaproxy/);
+  await page.getByLabel("Find a file by path").fill("SessionChangedListener");
+  await page.getByRole("list", { name: "Matching files" }).getByRole("button", { name: /paros\/extension\/SessionChangedListener\.java/ }).click();
+  await expect(page).toHaveURL(/path=.*SessionChangedListener\.java/);
+});
+
+test("files explorer: starts from the most depended-on files, and Source has a Files tab", async ({ page }) => {
+  await page.goto("files?repo=zaproxy");
+  await expect(page.getByRole("region", { name: "Start here" }).getByRole("button").first()).toBeVisible();
+  await page.goto("source?repo=zap-extensions&mod=addOns/commonlib&tab=files");
+  await expect(page.getByText(/source files under/)).toBeVisible();
+  await page.getByRole("link", { name: "Explore" }).first().click();
+  await expect(page).toHaveURL(/\/files\?repo=zap-extensions&path=addOns\/commonlib\//);
+  await page.goto("kingthorin/files");
+  await expect(page.getByText(/Contributor mode: A file's links are the same for everyone/)).toBeVisible();
+});
+
 test("graph: Reset all clears the filters, colours, selection and overlay, and keeps the tab", async ({ page }) => {
   await page.goto("graph?colour=recency&size=commits&edges=IMPORTS&sel=module:zap-extensions:addOns/spider&view=deps");
   await page.waitForSelector("canvas");
@@ -1622,6 +1673,11 @@ test("source: the Diagnosis tab lists cycles, central modules and modules mostly
   await expect(page.getByRole("heading", { name: "Only optionally depended on" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Only optional dependencies" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Mostly one person" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Files nothing refers to" })).toBeVisible();
+  const loose = page.locator("section", { has: page.getByRole("heading", { name: "Files nothing refers to" }) }).locator("summary").first();
+  await expect(loose).toContainText(/\d+ of \d+ files/);
+  await loose.click();                                                                    // a module opens to its files, each linking to the file page
+  await expect(page.locator("section", { has: page.getByRole("heading", { name: "Files nothing refers to" }) }).locator("details[open] a").first()).toHaveAttribute("href", /\/file\?repo=/);
   await expect(page.getByRole("list").filter({ has: page.getByRole("link", { name: /commonlib/ }) }).first()).toBeVisible();
   await page.getByRole("link", { name: /commonlib/ }).first().click();
   await expect(page).toHaveURL(/\/graph\?.*sel=/);

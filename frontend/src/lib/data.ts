@@ -111,12 +111,57 @@ export async function loadModuleRelationships(repo: string, modPath: string): Pr
 export async function loadModuleIncoming(repo: string, modPath: string): Promise<Relationship[]> {
   return loadShards(repo, "incoming", k => k === modPath || k.startsWith(modPath + "/")) as Promise<Relationship[]>;
 }
+/** A file's own symbols and edges: its shard (the longest shard key that is a prefix of the path), the edges leaving it, and those reaching its symbols from other shards. */
+export async function loadFileView(repo: string, path: string) {
+  const ix = await loadShardIndex(repo);
+  let at = -1;
+  ix.keys.forEach((k, i) => { if ((path === k || path.startsWith(k + "/")) && ix.n[i][KIND_AT.symbols] && (at < 0 || k.length > ix.keys[at].length)) at = i; });
+  if (at < 0) return null;
+  const key = ix.keys[at];
+  const [symbols, rels, incoming] = await Promise.all((["symbols", "relationships", "incoming"] as ShardKind[]).map(
+    kind => ix.n[at][KIND_AT[kind]] ? loadChunk(shardFile(kind, repo, key)) : Promise.resolve([])));
+  const mine = (symbols as Symbol[]).filter(s => filePathOf(s.file) === path);
+  if (!mine.length) return null;
+  const ids = new Set(mine.map(s => s.id));
+  return {
+    symbols: mine,
+    out: (rels as Relationship[]).filter(r => r.source_file === path && ids.has(r.source)),
+    inc: (incoming as Relationship[]).filter(r => ids.has(r.target)),
+  };
+}
+/** The file (repository and path) that declares each of these symbols; a symbol not declared in the dataset (a library or JDK type) is left out. */
+export async function loadSymbolFiles(targets: string[]): Promise<Map<string, { repo: string; path: string }>> {
+  const byShard = new Map<string, { repo: string; at: number }>();
+  const known = new Set<string>();
+  await Promise.all([...new Set(targets.map(t => t.split(":")[1]))].map(async repo => {
+    const ix = await loadShardIndex(repo);
+    for (const t of targets) {
+      if (t.split(":")[1] !== repo) continue;
+      const at = ix.s[t.split(":").slice(2).join(":")];
+      if (at === undefined) continue;
+      known.add(t); byShard.set(`${repo}/${at}`, { repo, at });
+    }
+  }));
+  const out = new Map<string, { repo: string; path: string }>();
+  await Promise.all([...byShard.values()].map(async ({ repo, at }) => {
+    const ix = await loadShardIndex(repo);
+    for (const s of await loadChunk(shardFile("symbols", repo, ix.keys[at])) as Symbol[]) if (known.has(s.id)) out.set(s.id, { repo, path: filePathOf(s.file) });
+  }));
+  return out;
+}
 /** Module-to-module edge counts: nodes are module ids, edges are [source, target, type, count]. */
 export interface ModuleGraph { nodes: string[]; edges: [number, number, string, number, string][] }   // [source, target, type, count, evidence]
 let moduleGraphCache: Promise<ModuleGraph> | null = null;
 export function loadModuleGraph(): Promise<ModuleGraph> {
   if (!moduleGraphCache) moduleGraphCache = fetchText(`${DATA_DIR}/module_graph.json`).then(t => JSON.parse(t));
   return moduleGraphCache;
+}
+/** Every source file with symbols, and the links between files: files are [repository index, path, symbols, module index or -1], edges [source, target, type, count, evidence]. */
+export interface FileGraph { repos: string[]; modules: string[]; files: [number, string, number, number][]; edges: [number, number, string, number, string][] }
+let fileGraphCache: Promise<FileGraph> | null = null;
+export function loadFileGraph(): Promise<FileGraph> {
+  if (!fileGraphCache) fileGraphCache = fetchText(`${DATA_DIR}/file_graph.json`).then(t => JSON.parse(t));
+  return fileGraphCache;
 }
 /** A symbol with its shard's symbols and edges, plus the edges that reach it from other shards. */
 export async function loadSymbolShard(repo: string, symbolId: string) {

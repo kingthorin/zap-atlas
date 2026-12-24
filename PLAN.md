@@ -147,18 +147,18 @@ An Add-on filter on History (zap-extensions only) limits the table, the calendar
 From a look at [CodeFlow](https://github.com/braedonsaunders/codeflow) (MIT, a browser tool that maps one repository's file dependencies on the fly). It does a different job from our Graph, so these are ideas to borrow, not code to reuse.
 
 - **Health score per add-on:** one grade from dead code, circular dependencies and coupling, on the add-on page. The data exists.
-- **Dead-code and circular-dependency lists:** find cycles in the module graph and unreferenced types from resolved edges (a Source tab).
+- **Dead-code and circular-dependency lists** (module cycles done in the Diagnosis tab; unreferenced files done, same tab, "Files nothing refers to": Java files outside test code with no resolved incoming link, by module, each opening its file page; candidates only, since extensions, scripts and reflection look unused; unscoped under `/<name>` as there is no per-person split). Open: file-level cycles, and unreferenced types (needs all 92k symbols).
 - **PR impact** (first version done, see "Pull requests and other repositories in the browser"): paste a pull request URL and show the modules and tables it touches.
 - **File ownership:** who changes a file most, from authors and lineage, on the Lineage and symbol pages.
 - **README card:** a self-updating SVG per add-on for outside use. Not core to the site.
 
-### File-level views (not started)
+### File-level views (steps 1 and 3 done)
 
 Atlas has modules and symbols but no file as an object you can open. CodeFlow's drill-down into files and their relationships suggested three steps, smallest first. Source is never copied, so a "file card" shows types and members with signatures, relationships and a GitHub link pinned to the analysed commit, not code.
 
-1. **File page** (`/file?repo=&path=`): the file's types and members, the files it depends on and the files that depend on it (import and call edges grouped by the file each symbol sits in), with links to Lineage and GitHub. Roughly the size of the Lineage page, and the base for the others.
+1. **File page** (done: `pages/file.tsx`, opened from a symbol page ("File") and from a file lineage; `loadFileView` and `loadSymbolFiles` in `lib/data.ts`; unresolved targets are libraries and the JDK, listed apart; not per person, and says so under `/<name>`). Measured: 33,953 file pairs over 4,871 files, 15,144 across repositories, so step 2 is feasible; hubs such as `Constant.java` (1,795 neighbouring files) need a cap. The plan was: the file's types and members, the files it depends on and the files that depend on it (import and call edges grouped by the file each symbol sits in), with links to Lineage and GitHub. Roughly the size of the Lineage page, and the base for the others.
 2. **Files as a Graph level:** expand a module into files, then a file into its types; selecting a file highlights its in and out neighbours. Measure the file-edge count first.
-3. **Neighbour cards:** the selected file in the centre with its connected files around it as signature cards grouped by directory (CodeFlow's Code view). Build after step 1.
+3. **Neighbour cards** (done: top-level `/files` page, `pages/files.tsx`, in the nav after Source, with a repository select, evidence and test-file checkboxes, a folder tree, path search, a "Start here" list, and Depends on / Selected file / Depended on by cards that re-centre on click; also a Files tab in Source; data in `file_graph.json`, written by `_write_file_graph` in `atlas/sharding.py`, 4,954 files and 49,293 edges, 2.6 MB; `file` and `files` are reserved names; the page carries a contributor-mode note, no per-person split): the selected file in the centre with its connected files around it as signature cards grouped by directory (CodeFlow's Code view). Build after step 1.
 
 No new generated data should be needed: file edges come from grouping existing symbol edges by file.
 

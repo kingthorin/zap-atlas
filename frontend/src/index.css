@@ -141,3 +141,6 @@ html[data-recording] .width-toggle { opacity: .45; pointer-events: none; }
 
 .scope-note { display: block; margin-top: 0.5rem; padding: 0.25rem 0.75rem; border-left: 4px solid #4f46e5; background: #eef2ff; color: #1e1b4b; border-radius: 0 0.375rem 0.375rem 0; }
 .dark .scope-note { border-left-color: #818cf8; background: #1e1b4b; color: #e0e7ff; }
+
+/* file cards on the Files page: the muted text needs more contrast on the dark card */
+.dark .file-card .text-slate-500 { color: #b4c0d2; }
