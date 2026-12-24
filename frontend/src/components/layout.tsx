@@ -168,7 +168,7 @@ function NavLinks({ pathname }: { pathname: string }) {
 }
 
 // Pages with wide content can use the whole window; the choice is offered only on screens 1352 px and wider (the standard width leaves at least 150 px unused from there).
-const WIDE_PAGES = ["/graph", "/timeline", "/source", "/releases", "/history"];
+const WIDE_PAGES = ["/graph", "/timeline", "/source", "/releases", "/history", "/code"];
 
 function useWide(): [boolean, () => void] {
   const [wide, setWide] = useState(() => { try { return localStorage.getItem("atlas-wide") === "1"; } catch { return false; } });

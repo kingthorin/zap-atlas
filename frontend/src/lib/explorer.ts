@@ -1,5 +1,5 @@
 import { CodeGraph, FileGraph } from "./data";
-import { PackageGraph, nameOf, packageOf } from "./file-graph";
+import { PackageGraph, dirOf, nameOf, packageOf } from "./file-graph";
 
 /**
  * The Code explorer's model: one selection at a level (repository, module, package, file, symbol), its children (for the tree and
@@ -152,4 +152,13 @@ export function symbolIndex(cg: CodeGraph): Map<string, number> {
   const m = new Map<string, number>();
   cg.names.forEach((n, i) => m.set(`symbol:${cg.repos[cg.repo[i]]}:${n}`, i));
   return m;
+}
+
+/** Where an item lives, shown under its name: the repository and module, or the package of a symbol. */
+export function contextOf(key: string): string {
+  const s = parseSel(key);
+  if (s.level === "module" || s.level === "pkg") return `${s.repo}${s.level === "pkg" ? `: ${labelOf(selKey.module(s.repo, s.module))}` : ""}`;
+  if (s.level === "file") return `${s.repo}: ${dirOf(s.path).replace(/^.*\/src\/(main|test)\/java\//, "$1: ")}`;
+  if (s.level === "symbol") { const q = s.symbol.split(":").slice(2).join(":"); return `${s.repo}: ${q.slice(0, q.lastIndexOf("."))}`; }
+  return "";
 }

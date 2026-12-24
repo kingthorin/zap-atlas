@@ -1772,6 +1772,62 @@ test("code explorer: a type's neighbours are types, from the code graph; other v
   await expect(page).toHaveURL(/view=findings/);
 });
 
+test("code explorer canvas: Levels opens a box, Focus centres the selection, colour modes have a legend", async ({ page }) => {
+  await page.goto("code?sel=module:zap-extensions:addOns/commonlib");
+  const canvas = page.getByRole("group", { name: /Levels canvas for commonlib/ });
+  await expect(page.getByRole("radio", { name: "Levels" })).toBeChecked();             // a module has packages inside, so Levels is the default
+  await expect(page.getByText("Packages are named after org.zaproxy.addon.commonlib.")).toBeVisible();
+  await expect(canvas.locator("path[stroke-dasharray]").first()).toBeAttached();       // commonlib's packages have a cycle
+  await canvas.getByRole("button", { name: /^gspm\s/ }).click();                         // a click opens the box
+  await expect(page).toHaveURL(/sel=pkg:zap-extensions:addOns\/commonlib:org\.zaproxy\.addon\.commonlib\.gspm/);
+  await page.goBack();
+  await page.getByRole("radio", { name: "Focus" }).click();
+  await expect(page).toHaveURL(/mode=focus/);
+  const focus = page.getByRole("group", { name: /Focus canvas for commonlib/ });
+  await expect(focus.getByRole("button", { name: /^zap\s*zaproxy/ })).toBeVisible();     // what it depends on
+  await expect(focus.getByRole("button", { name: /^ascanrules\s*zap-extensions/ })).toBeVisible();     // what depends on it
+  await page.getByRole("radio", { name: "Owner" }).click();
+  await expect(page).toHaveURL(/colour=owner/);
+  await expect(page.getByText(/Each box takes the person with the most commits/)).toBeVisible();
+  await page.getByRole("radio", { name: "Churn" }).click();
+  await expect(page.getByRole("group", { name: "Legend" })).toContainText(/most \(\d+\)/);
+  await focus.getByRole("button", { name: /^zap\s*zaproxy/ }).click();                   // a click moves the centre
+  await expect(page).toHaveURL(/sel=module:zaproxy:zap/);
+});
+
+test("code explorer canvas: a type opens to its members with the calls between them", async ({ page }) => {
+  await page.goto("code?sel=symbol:zaproxy:org.parosproxy.paros.extension.ExtensionAdaptor");
+  const canvas = page.getByRole("group", { name: /Levels canvas for ExtensionAdaptor/ });
+  await expect(canvas.getByRole("button", { name: /^getUIName\(\)\s*method/ })).toBeVisible();
+  await expect(page.getByText("All in one folder, so coloured by kind.")).toBeVisible();
+  await page.getByText("draw all").click();
+  await expect(page).toHaveURL(/all=1/);
+  await expect(canvas.getByRole("button", { name: /^supportsDb\(String\)\s*method/ })).toBeVisible();
+});
+
+test("code explorer tracing: a named flow, a typed path, and expanding a neighbour", async ({ page }) => {
+  await page.goto("code");
+  await page.getByRole("combobox", { name: "Named flow:" }).selectOption({ label: "An active scan rule sends a request" });
+  await expect(page).toHaveURL(/flow=ascan-request/);
+  await expect(page.getByRole("status")).toContainText("A scan rule extends AbstractPlugin");
+  await expect(page.getByRole("status")).toContainText(/shortest paths?, 2 steps/);
+  const path = page.getByRole("group", { name: /Path canvas for SqlInjectionScanRule/ });
+  await expect(path.getByRole("button", { name: /^AbstractPlugin\s/ })).toBeVisible();
+  await expect(path.getByRole("button", { name: /^HttpSender\s/ })).toBeVisible();
+  await page.getByRole("button", { name: "Clear the path" }).click();
+  await expect(page).not.toHaveURL(/to=/);
+  await page.goto("code?sel=symbol:zaproxy:org.parosproxy.paros.core.proxy.ProxyThread");
+  await page.getByRole("searchbox", { name: "Path to:" }).fill("ProxyListener");
+  await page.getByRole("list", { name: "Path targets" }).getByRole("button", { name: /^ProxyListener/ }).first().click();
+  await expect(page.getByRole("status")).toContainText(/step/);
+  await page.goto("code?sel=module:zap-extensions:addOns/commonlib&mode=focus");
+  const focus = page.getByRole("group", { name: /Focus canvas for commonlib/ });
+  const before = await focus.getByRole("button").count();
+  await focus.getByRole("button", { name: "Show what depends on ascanrules", exact: true }).click();      // expand one neighbour a step further out
+  await expect(page).toHaveURL(/exp=/);
+  expect(await focus.getByRole("button").count()).toBeGreaterThan(before);
+});
+
 test("source: the Diagnosis tab lists cycles, central modules and modules mostly owned by one person", async ({ page }) => {
   await page.goto("source?tab=diagnosis");
   await expect(page.getByRole("heading", { name: "Dependency cycles between add-ons" })).toBeVisible();

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import AuthorsBox from "../components/authors-box";
 import Diagnosis from "../components/diagnosis";
@@ -6,17 +6,18 @@ import LineageLink from "../components/lineage-link";
 import ScopeNote from "../components/scope-note";
 import { CallTree, HierarchyTrees, Members } from "../components/type-views";
 import { Loading, ErrorBox } from "../components/ui";
-import { TitleRow } from "../components/width";
+import { TitleRow, WidthContext } from "../components/width";
 import {
   CodeGraph, FileGraph, Relationship, Symbol, loadCodeGraph, loadFileGraph, loadFileView, loadModuleRelationships, loadModuleSymbols, loadSymbolShard, filePathOf, saveData,
 } from "../lib/data";
 import {
-  Child, DEFAULT_LAYERS, Index, LAYERS, Link as NLink, Neighbours, Sel, buildIndex, childrenOf, filesIn, labelOf, neighboursAt, parseSel, selKey, symbolIndex, symbolNeighbours, typesOf,
+  Child, DEFAULT_LAYERS, contextOf, Index, LAYERS, Link as NLink, Neighbours, Sel, buildIndex, childrenOf, filesIn, labelOf, neighboursAt, parseSel, selKey, symbolIndex, symbolNeighbours, typesOf,
 } from "../lib/explorer";
 import { dirOf, nameOf, packageGraph } from "../lib/file-graph";
 import { idPath, qv } from "../lib/routes";
 import { useScope } from "../lib/scope";
 import CodeDocsTab from "./code-docs";
+import ExplorerCanvas, { COLOURS, Colour, MODES, Mode } from "./explorer-canvas";
 import ExtensionPoints from "./extension-points";
 import HelpLinks from "./help-links";
 import { DepsTab, RelationshipsTab, SymbolsTab } from "./code";
@@ -99,19 +100,11 @@ function Side({ title, rows, pick, note }: { title: string; rows: NLink[]; pick:
     </section>
   );
 }
-/** Where an item lives, shown under its name: the repository and module, or the package of a symbol. */
-function contextOf(key: string): string {
-  const s = parseSel(key);
-  if (s.level === "module" || s.level === "pkg") return `${s.repo}${s.level === "pkg" ? `: ${labelOf(selKey.module(s.repo, s.module))}` : ""}`;
-  if (s.level === "file") return `${s.repo}: ${dirOf(s.path).replace(/^.*\/src\/(main|test)\/java\//, "$1: ")}`;
-  if (s.level === "symbol") { const q = s.symbol.split(":").slice(2).join(":"); return `${s.repo}: ${q.slice(0, q.lastIndexOf("."))}`; }
-  return "";
-}
-
 export default function ExplorerPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const scope = useScope();
+  const { wide } = useContext(WidthContext);
   const [g, setG] = useState<FileGraph | null>(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -136,12 +129,14 @@ export default function ExplorerPage() {
   const layers = useMemo(() => new Set(layerParam === null ? DEFAULT_LAYERS : layerParam.split(",").filter(Boolean)), [layerParam]);
   const evidence = useMemo(() => new Set(evParam === null ? EVIDENCE : evParam.split(",").filter(Boolean)), [evParam]);
   const tests = params.get("tests") !== "0";
+  const mode = (MODES.find(m => m[0] === params.get("mode"))?.[0] ?? null) as Mode | null;
+  const colour = (COLOURS.find(c => c[0] === params.get("colour"))?.[0] ?? "folder") as Colour;
 
   const pk = useMemo(() => (g ? packageGraph(g) : null), [g]);
   const ix = useMemo(() => (g && pk ? buildIndex(g, pk) : null), [g, pk]);
   const repos = useMemo(() => new Set(repoParam ? repoParam.split(",") : g?.repos ?? []), [repoParam, g]);
   const pick = (key: string) => {
-    put({ sel: key });
+    put({ sel: key, exp: "" });
     const s = parseSel(key), add: string[] = [];             // open the tree down to the new selection
     if (s.repo) add.push(selKey.repo(s.repo));
     if (s.level === "pkg" || s.level === "module") add.push(selKey.module(s.repo, s.module));
@@ -178,7 +173,7 @@ export default function ExplorerPage() {
 
   // The code graph is only needed for symbol-level neighbours; it loads by itself unless the browser asks to save data.
   const loadCg = () => { if (cg || cgState === "loading") return; setCgState("loading"); loadCodeGraph().then(c => { setCg(c); setCgState("idle"); }).catch(() => setCgState("error")); };
-  useEffect(() => { if (sel.level === "symbol" && view === "canvas" && !saveData()) loadCg(); }, [sel.level, view]);
+  useEffect(() => { if ((sel.level === "symbol" || sel.level === "file") && view === "canvas" && !saveData()) loadCg(); }, [sel.level, view]);
   const cgIndex = useMemo(() => (cg ? symbolIndex(cg) : null), [cg]);
 
   const types = useMemo(() => typesOf(layers), [layers]);
@@ -228,7 +223,7 @@ export default function ExplorerPage() {
         {crumbs.map((c, i) => <li key={c.key || "all"} className="flex items-center gap-1">{i > 0 && <span aria-hidden="true" className="text-slate-400">/</span>}
           {i === crumbs.length - 1 ? <span aria-current="page" className="font-semibold break-all">{c.label}</span> : <button type="button" className="text-indigo-600 hover:underline break-all" onClick={() => pick(c.key)}>{c.label}</button>}</li>)}
       </ol></nav>
-      <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] 2xl:grid-cols-[17rem_minmax(0,1fr)_24rem] items-start">
+      <div className={`grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] items-start ${wide ? "min-[1352px]:grid-cols-[17rem_minmax(0,1fr)_24rem]" : ""}`}>
         <nav aria-label="Code tree" className="rounded-xl border border-slate-300 bg-white p-2 text-sm lg:max-h-[80vh] lg:overflow-y-auto lg:sticky lg:top-20">
           <ul>{g.repos.filter(r => repos.has(r) && g.files.some(f => g.repos[f[0]] === r)).map(r => <TreeRow key={r} ix={ix} node={{ key: selKey.repo(r), label: r, files: filesIn(ix, parseSel(selKey.repo(r)), repos).length }} depth={0} selected={selected} pick={pick} repos={repos} open={open} toggle={toggle} />)}</ul>
         </nav>
@@ -239,10 +234,13 @@ export default function ExplorerPage() {
           </div>
           {view === "canvas" && (
             <div className="space-y-4">
-              {sel.level === "symbol" && !cg && (
+              {(sel.level === "symbol" || sel.level === "file") && !cg && (
                 <p className="text-sm text-slate-600">{cgState === "loading" ? "Loading the code graph…" : cgState === "error" ? "The code graph could not be loaded." : (
-                  <>Links between symbols need the code graph (about 1.4 MB). <button type="button" className="text-indigo-600 hover:underline" onClick={loadCg}>Load the code graph</button></>)}</p>
+                  <>Drawing symbols and their links needs the code graph (about 1.4 MB). <button type="button" className="text-indigo-600 hover:underline" onClick={loadCg}>Load the code graph</button></>)}</p>
               )}
+              <ExplorerCanvas ix={ix} sel={sel} selected={selected} cg={cg} cgIndex={cgIndex} neighbours={neighbours} types={types} evidence={evidence} repos={repos} tests={tests} fileIdx={fileIdx} pick={pick}
+                mode={mode} setMode={m => put({ mode: m, to: "", flow: "" })} colour={colour} setColour={c => put({ colour: c === "folder" ? "" : c })} all={params.get("all") === "1"} setAll={b => put({ all: b ? "1" : "" })}
+                to={params.get("to") ?? ""} exp={new Set((params.get("exp") ?? "").split("|").filter(Boolean))} flow={params.get("flow") ?? ""} set={put} />
               {neighbours && (
                 <div className="grid gap-4 xl:grid-cols-2">
                   <Side title="Depends on" rows={neighbours.out} pick={pick} note={sel.level === "all" ? "Links from each repository to the others, added up." : undefined} />
@@ -264,7 +262,7 @@ export default function ExplorerPage() {
           {view === "findings" && <Diagnosis />}
           {view === "docs" && <CodeDocsTab selected={moduleId} />}
         </div>
-        <aside aria-label="Details" className="min-w-0 space-y-4 lg:col-start-2 2xl:col-start-auto">
+        <aside aria-label="Details" className={`min-w-0 space-y-4 lg:col-start-2 ${wide ? "min-[1352px]:col-start-auto" : ""}`}>
           <Details sel={sel} ix={ix} fileIdx={fileIdx} symData={symData} evidence={evidence} tests={tests} pick={pick} />
         </aside>
       </div>
