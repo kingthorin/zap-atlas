@@ -202,7 +202,7 @@ function Latest({ extra, newest }: { extra: Extra; newest: Commit | null }) {
         </p>}
         {newest && <p>
           <span className="block text-slate-500">Newest commit</span>
-          <Link className="text-indigo-600 hover:underline font-semibold" to={`/commit/${newest.repository}/${newest.sha}?y=${newest.committer_date.slice(0, 4)}`}>{newest.subject}</Link>
+          <Link className="text-indigo-600 hover:underline font-semibold break-words" to={`/commit/${newest.repository}/${newest.sha}?y=${newest.committer_date.slice(0, 4)}`}>{newest.subject}</Link>
           <span className="block text-slate-600">{newest.repository}, {day(newest.committer_date)}</span>
         </p>}
       </CardContent>
