@@ -2014,3 +2014,15 @@ test("profile chart: tooltip, click opens a six-month Timeline, Shift+drag selec
   await expect(page).toHaveURL(/\/kingthorin\/timeline\?from=\d{4}-\d{2}&to=\d{4}-\d{2}/);
   await expect(page.getByRole("heading", { name: /Timeline/i }).first()).toBeVisible();
 });
+
+test("code explorer: the panel buttons hide and show the tree and details columns", async ({ page }) => {
+  await page.goto("code?sel=module:zap-extensions:addOns/commonlib");
+  await expect(page.getByRole("navigation", { name: "Code tree" })).toBeVisible();
+  await page.getByRole("button", { name: "Hide code tree" }).click();
+  await expect(page.getByRole("navigation", { name: "Code tree" })).toHaveCount(0);
+  await expect(page).toHaveURL(/tree=0/);
+  await page.getByRole("button", { name: "Hide details" }).click();
+  await expect(page.getByRole("complementary", { name: "Details" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Show code tree" }).click();
+  await expect(page.getByRole("navigation", { name: "Code tree" })).toBeVisible();
+});

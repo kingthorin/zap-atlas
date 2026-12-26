@@ -235,9 +235,9 @@ export default function ExplorerPage() {
             {VIEWS.map(([id, label]) => <button key={id} role="tab" aria-selected={view === id} type="button" onClick={() => put({ view: id === "canvas" ? "" : id })}
               className={`px-2.5 py-1.5 text-sm rounded-t ${view === id ? "border border-b-0 border-slate-300 bg-white font-semibold" : "text-indigo-600 hover:underline"}`}>{label}</button>)}
           </div>
-            <span className="ml-auto flex items-center gap-3 text-sm">
-              <button type="button" aria-expanded={showTree} className="text-indigo-600 hover:underline" onClick={() => put({ tree: showTree ? "0" : "" })}>{showTree ? "Hide" : "Show"} tree</button>
-              <button type="button" aria-expanded={showDetails} className="text-indigo-600 hover:underline" onClick={() => put({ details: showDetails ? "0" : "" })}>{showDetails ? "Hide" : "Show"} details</button>
+            <span role="group" aria-label="Columns" className="ml-auto flex items-center gap-1 pb-1">
+              <PanelToggle side="left" on={showTree} label="code tree" toggle={() => put({ tree: showTree ? "0" : "" })} />
+              <PanelToggle side="right" on={showDetails} label="details" toggle={() => put({ details: showDetails ? "0" : "" })} />
             </span>
           </div>
           {view === "canvas" && (
@@ -275,6 +275,21 @@ export default function ExplorerPage() {
         </aside>}
       </div>
     </div>
+  );
+}
+
+/** An icon toggle for a side column: a window outline with that side filled while the column is shown. */
+function PanelToggle({ side, on, label, toggle }: { side: "left" | "right"; on: boolean; label: string; toggle: () => void }) {
+  const text = `${on ? "Hide" : "Show"} ${label}`;
+  return (
+    <button type="button" aria-pressed={on} aria-label={text} title={text} onClick={toggle}
+      className={`rounded border p-1 ${on ? "border-indigo-500 bg-indigo-50 text-indigo-700" : "border-slate-400 bg-white text-slate-600"} hover:border-indigo-600`}>
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <rect x="1.75" y="2.75" width="14.5" height="12.5" rx="2" />
+        <path d={side === "left" ? "M7 2.75 V15.25" : "M11 2.75 V15.25"} />
+        {on && <rect x={side === "left" ? 2.5 : 11.75} y="3.5" width="3.75" height="11" fill="currentColor" stroke="none" opacity="0.35" />}
+      </svg>
+    </button>
   );
 }
 
