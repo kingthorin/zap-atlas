@@ -15,7 +15,7 @@ const TEAM_ROW = 12, TEAM_HEAD = 24;      // the core team lane: one row per con
 const GROUP_COLOR: Record<string, [string, string]> = { projects: ["#e08e00", "#7a4f00"], features: ["#4389ff", "#00457f"], history: ["#94a3b8", "#475569"] };
 const GROUP_NAME: Record<string, string> = { projects: "student project", features: "feature", history: "project history" };
 const W = 1000, ML = 124, MR = 12, LANE_H = 120, TOP = 18, STORY_H = 68, STORY_ROWS = 5, MARK_GAP = 14, AXIS_H = 26;
-const REPO_COLOR: Record<string, string> = { zaproxy: "#4389ff", "zap-extensions": "#e08e00", "zap-core-help": "#2f9e6f", "zap-hud": "#8e5bd0", zest: "#d94f70", "browser-extension": "#14a3b8" };
+import { REPO_COLOR } from "../lib/colours";
 // Cursor over the chart; "grabbing" shows while dragging. Try "crosshair", "grab" or "pointer".
 const CURSOR = "crosshair";
 const DETAIL_MONTHS = 30; // at or below this visible span, weekly bars come from the commit shards

@@ -9,12 +9,9 @@ import { Scope, ScopeContext, firstSegment, resolveScope } from "./lib/scope";
 import { Loading } from "./components/ui";
 const GraphPage = lazy(() => import("./pages/graph"));
 import Timeline from "./pages/timeline";
-import Code from "./pages/code";
 import LineagePage from "./pages/lineage";
 import FilePage from "./pages/file";
-import PackagesPage from "./pages/packages";
 import ExplorerPage from "./pages/explorer";
-import FilesPage from "./pages/files";
 import Search from "./pages/search";
 import Stories, { StoryDetail } from "./pages/stories";
 import CommitPage from "./pages/commit";
@@ -41,11 +38,8 @@ export default function App() {
           <Route path="/history" element={<History />} />
           <Route path="/timeline" element={<Timeline />} />
           <Route path="/graph" element={<Suspense fallback={<Loading />}><GraphPage /></Suspense>} />
-          <Route path="/source" element={<Code />} />
           <Route path="/lineage" element={<LineagePage />} />
           <Route path="/file" element={<FilePage />} />
-          <Route path="/files" element={<FilesPage />} />
-          <Route path="/packages" element={<PackagesPage />} />
           <Route path="/code" element={<ExplorerPage />} />
           <Route path="/search" element={<Search />} />
           <Route path="/stories" element={<Stories />} />
@@ -53,7 +47,7 @@ export default function App() {
           <Route path="/commit/:repo/:sha" element={<CommitPage />} />
           <Route path="/addon/:id" element={<AddOnPage />} />
           <Route path="/module/:repo/*" element={<ModulePage />} />
-          <Route path="/extension-points" element={<Navigate to="/source?tab=points" replace />} />
+          <Route path="/extension-points" element={<Navigate to="/code?view=addons&addons=points" replace />} />
           <Route path="/releases" element={<Releases />} />
           <Route path="/release/:id" element={<ReleasePage />} />
           <Route path="/doc/:id" element={<DocPage />} />

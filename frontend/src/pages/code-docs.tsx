@@ -13,7 +13,7 @@ interface Row { addon: AddOn; code: number; help: number; both: number; lastCode
 const monthsBack = (month: string, n: number) => { const [y, m] = month.split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 - n, 1)); return d.toISOString().slice(0, 7); };
 
 /**
- * The Source page's Code and docs tab: for each add-on, commits that changed its Java or Kotlin code against commits that changed its help pages,
+ * The Code explorer's Code and docs view: for each add-on, commits that changed its Java or Kotlin code against commits that changed its help pages,
  * in a period. Add-ons with a lot of code change and no help change come first. Counts are commits, not size, and many code changes need no doc
  * change, so this is a list to look at, not a verdict.
  */

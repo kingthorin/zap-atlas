@@ -20,10 +20,10 @@ import CodeDocsTab from "./code-docs";
 import ExplorerCanvas, { COLOURS, Colour, MODES, Mode } from "./explorer-canvas";
 import ExtensionPoints from "./extension-points";
 import HelpLinks from "./help-links";
-import { DepsTab, RelationshipsTab, SymbolsTab } from "./code";
-import { BlastBox } from "./files";
+import { DepsTab, RelationshipsTab, SymbolsTab } from "../components/code-tabs";
+import { BlastBox } from "../components/blast-box";
 
-const VIEWS = [["canvas", "Canvas"], ["table", "Table"], ["addons", "Add-ons"], ["findings", "Findings"], ["docs", "Code and docs"]] as const;
+const VIEWS = [["canvas", "Diagram"], ["table", "Table"], ["addons", "Add-ons"], ["findings", "Findings"], ["docs", "Code and docs"]] as const;
 type View = (typeof VIEWS)[number][0];
 const EVIDENCE = ["resolved", "inferred", "syntactic"];
 const LAST = "atlas.code.last";
@@ -196,6 +196,9 @@ export default function ExplorerPage() {
   };
   const toggleRepo = (r: string) => { const n = new Set(repos); n.has(r) ? n.delete(r) : n.add(r); put({ repos: n.size === g.repos.length ? "" : g.repos.filter(x => n.has(x)).join(",") || "-" }); };
   const crumbs = trail(sel, symFile);
+  const showTree = params.get("tree") !== "0", showDetails = params.get("details") !== "0";
+  // The wide layout adds a right column for the details; either side column can be hidden to give the diagram the room.
+  const cols = `${showTree ? "lg:grid-cols-[17rem_minmax(0,1fr)]" : "lg:grid-cols-[minmax(0,1fr)]"} ${wide && showDetails ? (showTree ? "min-[1352px]:grid-cols-[17rem_minmax(0,1fr)_18rem]" : "min-[1352px]:grid-cols-[minmax(0,1fr)_18rem]") : ""}`;
   const moduleId = sel.repo && (sel.level === "module" || sel.level === "pkg") ? `module:${sel.repo}:${sel.module}` : sel.level === "file" && ix.byKey.has(`${sel.repo}\u0000${sel.path}`) ? (() => { const m = g.files[ix.byKey.get(`${sel.repo}\u0000${sel.path}`)!][3]; return m >= 0 ? g.modules[m] : ""; })() : "";
   const fileIdx = sel.level === "file" ? ix.byKey.get(`${sel.repo}\u0000${sel.path}`) ?? -1 : -1;
 
@@ -204,7 +207,7 @@ export default function ExplorerPage() {
       <div>
         <TitleRow><h1 className="text-2xl font-bold">Code explorer</h1></TitleRow>
         <p className="text-sm text-slate-600">
-          Drill from repositories to modules, packages, files, types, and members. The canvas shows what the selection depends on and what depends on it, added up at its level; switch layers to change which links count.
+          Drill from repositories to modules, packages, files, types, and members. The diagram shows what the selection depends on and what depends on it, added up at its level; switch layers to change which links count.
           For how the code changed over time and who changed it, see the <Link className="text-indigo-600 hover:underline" to="/graph">Graph</Link>.
           {scope && <ScopeNote>Code structure is the same for everyone, so nothing here is split by person.</ScopeNote>}
         </p>
@@ -213,8 +216,7 @@ export default function ExplorerPage() {
         <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1"><legend className="sr-only">Repositories</legend><span className="text-slate-600">Repositories:</span>
           {g.repos.filter(r => g.files.some(f => g.repos[f[0]] === r)).map(r => <label key={r} className="inline-flex items-center gap-1"><input type="checkbox" checked={repos.has(r)} onChange={() => toggleRepo(r)} />{r}</label>)}</fieldset>
         <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1"><legend className="sr-only">Layers</legend><span className="text-slate-600">Layers:</span>
-          {LAYERS.map(l => <label key={l.id} className={`inline-flex items-center gap-1 ${"later" in l ? "text-slate-500" : ""}`} title={"later" in l ? "Coming with the type flow data" : undefined}>
-            <input type="checkbox" disabled={"later" in l} checked={!("later" in l) && layers.has(l.id)} onChange={() => toggleIn("layers", LAYERS.map(x => x.id), layers, l.id, DEFAULT_LAYERS)} />{l.label}{"later" in l && " (soon)"}</label>)}</fieldset>
+          {LAYERS.map(l => <label key={l.id} className="inline-flex items-center gap-1"><input type="checkbox" checked={layers.has(l.id)} onChange={() => toggleIn("layers", LAYERS.map(x => x.id), layers, l.id, DEFAULT_LAYERS)} />{l.label}</label>)}</fieldset>
         <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1"><legend className="sr-only">Evidence level</legend><span className="text-slate-600">Evidence:</span>
           {EVIDENCE.map(e => <label key={e} className="inline-flex items-center gap-1"><input type="checkbox" checked={evidence.has(e)} onChange={() => toggleIn("evidence", EVIDENCE, evidence, e, EVIDENCE)} />{e}</label>)}</fieldset>
         <label className="inline-flex items-center gap-1"><input type="checkbox" checked={tests} onChange={e => put({ tests: e.target.checked ? "" : "0" })} />Test files</label>
@@ -223,14 +225,20 @@ export default function ExplorerPage() {
         {crumbs.map((c, i) => <li key={c.key || "all"} className="flex items-center gap-1">{i > 0 && <span aria-hidden="true" className="text-slate-400">/</span>}
           {i === crumbs.length - 1 ? <span aria-current="page" className="font-semibold break-all">{c.label}</span> : <button type="button" className="text-indigo-600 hover:underline break-all" onClick={() => pick(c.key)}>{c.label}</button>}</li>)}
       </ol></nav>
-      <div className={`grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] items-start ${wide ? "min-[1352px]:grid-cols-[17rem_minmax(0,1fr)_24rem]" : ""}`}>
-        <nav aria-label="Code tree" className="rounded-xl border border-slate-300 bg-white p-2 text-sm lg:max-h-[80vh] lg:overflow-y-auto lg:sticky lg:top-20">
+      <div className={`grid gap-4 items-start ${cols}`}>
+        {showTree && <nav aria-label="Code tree" className="rounded-xl border border-slate-300 bg-white p-2 text-sm lg:max-h-[80vh] lg:overflow-y-auto lg:sticky lg:top-20">
           <ul>{g.repos.filter(r => repos.has(r) && g.files.some(f => g.repos[f[0]] === r)).map(r => <TreeRow key={r} ix={ix} node={{ key: selKey.repo(r), label: r, files: filesIn(ix, parseSel(selKey.repo(r)), repos).length }} depth={0} selected={selected} pick={pick} repos={repos} open={open} toggle={toggle} />)}</ul>
-        </nav>
+        </nav>}
         <div className="min-w-0 space-y-3">
-          <div role="tablist" aria-label="Views" className="flex flex-wrap gap-1 border-b border-slate-300">
+          <div className="flex flex-wrap items-end gap-1 border-b border-slate-300">
+          <div role="tablist" aria-label="Views" className="flex flex-wrap gap-1">
             {VIEWS.map(([id, label]) => <button key={id} role="tab" aria-selected={view === id} type="button" onClick={() => put({ view: id === "canvas" ? "" : id })}
               className={`px-2.5 py-1.5 text-sm rounded-t ${view === id ? "border border-b-0 border-slate-300 bg-white font-semibold" : "text-indigo-600 hover:underline"}`}>{label}</button>)}
+          </div>
+            <span className="ml-auto flex items-center gap-3 text-sm">
+              <button type="button" aria-expanded={showTree} className="text-indigo-600 hover:underline" onClick={() => put({ tree: showTree ? "0" : "" })}>{showTree ? "Hide" : "Show"} tree</button>
+              <button type="button" aria-expanded={showDetails} className="text-indigo-600 hover:underline" onClick={() => put({ details: showDetails ? "0" : "" })}>{showDetails ? "Hide" : "Show"} details</button>
+            </span>
           </div>
           {view === "canvas" && (
             <div className="space-y-4">
@@ -262,9 +270,9 @@ export default function ExplorerPage() {
           {view === "findings" && <Diagnosis />}
           {view === "docs" && <CodeDocsTab selected={moduleId} />}
         </div>
-        <aside aria-label="Details" className={`min-w-0 space-y-4 lg:col-start-2 ${wide ? "min-[1352px]:col-start-auto" : ""}`}>
+        {showDetails && <aside aria-label="Details" className={`min-w-0 space-y-4 ${showTree ? "lg:col-start-2" : ""} ${wide ? "min-[1352px]:col-start-auto" : ""}`}>
           <Details sel={sel} ix={ix} fileIdx={fileIdx} symData={symData} evidence={evidence} tests={tests} pick={pick} />
-        </aside>
+        </aside>}
       </div>
     </div>
   );

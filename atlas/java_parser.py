@@ -227,6 +227,29 @@ class JavaParser:
                         fsid = symbol_id(ctx.repo, qual, fname)
                         s = self._symbol(ctx, fsid, f"{qual}#{fname}", "field", fname, m)
                         self._rel(ctx, sid, fsid, "CONTAINS", "resolved", s.start_line)
+                        self._flow(ctx, fsid, ftype, "FIELD_OF", s.start_line)
+
+    def _flow(self, ctx: "_Ctx", source: str, type_node, rel: str, line: int) -> None:
+        """Type flow: the type a member accepts, returns or holds (and the type arguments in it, as inferred). Only types the dataset
+        declares survive the cross-file pass, so the JDK and libraries add nothing."""
+        if type_node is None:
+            return
+        direct = _erase(_text(type_node)).rstrip("[]").rstrip(".")
+        names = [(direct, "syntactic")]
+        stack = list(type_node.children)
+        while stack:
+            n = stack.pop()
+            if n.type == "type_identifier" and _text(n) != direct.rpartition(".")[2]:
+                names.append((_text(n), "inferred"))
+            stack.extend(n.children)
+        for name, evidence in names:
+            if name in _PRIMITIVES or re.fullmatch(r"[A-Z][A-Z0-9]?", name) or name == "var":
+                continue
+            target = symbol_id(ctx.repo, self._fqn(name, ctx))
+            if (source, target, rel) in ctx.flow_seen or target == source:
+                continue
+            ctx.flow_seen.add((source, target, rel))
+            self._rel(ctx, source, target, rel, evidence, line)
 
     def _type_names(self, node) -> list[str]:
         out = []
@@ -241,7 +264,7 @@ class JavaParser:
         is_ctor = node.type == "constructor_declaration"
         name = _text(node.child_by_field_name("name"))
         params = node.child_by_field_name("parameters")
-        ptypes = []
+        ptypes, flow_params = [], []
         if params is not None:
             for p in params.named_children:
                 t = p.child_by_field_name("type")
@@ -249,6 +272,7 @@ class JavaParser:
                     t = next((c for c in p.named_children
                               if c.type not in ("modifiers", "variable_declarator")), None)
                 if t is not None:
+                    flow_params.append(t)
                     dims = p.child_by_field_name("dimensions")  # C-style: String s[]
                     ptypes.append(_erase(_text(t)) + (_erase(_text(dims)) if dims is not None else "")
                                   + ("..." if p.type == "spread_parameter" else ""))
@@ -257,8 +281,11 @@ class JavaParser:
         s = self._symbol(ctx, sid, f"{type_qual}#{sig}", "constructor" if is_ctor else "method", sig, node)
         self._rel(ctx, type_sid, sid, "CONTAINS", "resolved", s.start_line)
         ctx.methods.setdefault((type_qual, name), []).append((len(ptypes), sid))
+        for t in flow_params:
+            self._flow(ctx, sid, t, "ACCEPTS", s.start_line)
         rt = node.child_by_field_name("type")
         if rt is not None and not is_ctor:
+            self._flow(ctx, sid, rt, "RETURNS", s.start_line)
             rtype = _erase(_text(rt))
             # primitives, arrays and type variables (T, E, K, V) never name a type in the dataset
             if rtype not in _PRIMITIVES and not rtype.endswith("]") and not re.fullmatch(r"[A-Z][A-Z0-9]?", rtype):
@@ -426,6 +453,7 @@ class _Ctx:
         self.declared: dict[str, str] = {}      # simple name -> qualified name, types declared in this file
         self.type_ids: dict[str, str] = {}
         self.type_supers: dict[str, list[str]] = {}
+        self.flow_seen: set[tuple[str, str, str]] = set()
         self.fields: dict[str, dict[str, str]] = {}
         self.static_explicit: dict[str, list[str]] = {}   # member name -> classes (import static a.B.m)
         self.static_wild: list[str] = []                  # classes (import static a.B.*)

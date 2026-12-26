@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { CodeDocs, LanguageRow, ModuleActivity, Timeline, loadCodeDocs, loadModuleActivity, loadRepos, loadModules, loadLanguages, loadTimeline, loadMilestones, historyLink } from "../lib/data";
 import { Sparkline, recentMonths } from "../components/activity";
 import { Loading, ErrorBox } from "../components/ui";
-import { idPath } from "../lib/routes";
+import { idPath, qv } from "../lib/routes";
 
 const FOLD_ABOVE = 5; // repositories with more modules than this fold the list away
 
@@ -108,7 +108,7 @@ export default function Repositories() {
                 ))}</div>
               )}
               {stale > 0 && (
-                <div className="text-xs mb-3"><Link className="text-indigo-600 hover:underline" to={`/source?tab=drift&repo=${repo.name}`}>{stale} add-on{stale === 1 ? "" : "s"}</Link> <span className="text-slate-600">with code changes and no help change in 2 years</span></div>
+                <div className="text-xs mb-3"><Link className="text-indigo-600 hover:underline" to={`/code?view=docs&sel=${qv(`repo:${repo.name}`)}`}>{stale} add-on{stale === 1 ? "" : "s"}</Link> <span className="text-slate-600">with code changes and no help change in 2 years</span></div>
               )}
               <LanguageBars rows={langs.filter(l => l.repository === repo.name)} />
               {mods.length === 0

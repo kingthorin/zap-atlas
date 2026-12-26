@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import CodeCanvas, { LAYER_COLOUR } from "../components/code-canvas";
 import { isBot } from "../components/sweep";
-import { CanvasModel, blastSizes, dominant, expandFocus, filesOfKey, focusModel, isTypeAt, layerOf, levelsOfFiles, levelsOfSymbols, symbolsByFile } from "../lib/canvas";
+import { CanvasModel, GENERATION, blastSizes, dominant, expandFocus, filesOfKey, focusModel, isTypeAt, layerOf, levelsOfFiles, levelsOfSymbols, symbolsByFile } from "../lib/canvas";
 import { FLOWS } from "../lib/flows";
 import { groupGraph, pathModel, shortestPaths, symbolGraph } from "../lib/trace";
 import { CodeGraph, FileActivity, FileAuthors, loadContributorAliases, loadFileActivity, loadFileAuthors } from "../lib/data";
 import { Index, LAYERS, Link as NLink, Neighbours, Sel, contextOf, labelOf, neighboursAt, parseSel, selKey, symbolNeighbours } from "../lib/explorer";
 import { isTestPath, packageOf } from "../lib/file-graph";
 import { useScope } from "../lib/scope";
+import { OTHER_REPO_COLOR, REPO_COLOR, tint } from "../lib/colours";
 
 export const MODES = [["levels", "Levels"], ["focus", "Focus"]] as const;
 export const COLOURS = [["folder", "Folder"], ["churn", "Churn"], ["blast", "Blast radius"], ["layer", "Layer"], ["owner", "Owner"]] as const;
@@ -31,7 +32,7 @@ function folderOf(key: string): string {
 }
 const hash = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); };
 
-/** The canvas view: Levels or Focus on the selection, coloured by folder, churn, blast radius, layer, or owner, with a legend. */
+/** The diagram view: Levels or Focus on the selection, coloured by folder, churn, blast radius, layer, or owner, with a legend. */
 export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbours, types, evidence, repos, tests, fileIdx, pick, mode, setMode, colour, setColour, all, setAll, to, exp, flow, set }: {
   ix: Index; sel: Sel; selected: string; cg: CodeGraph | null; cgIndex: Map<string, number> | null; neighbours: Neighbours | null; types: Set<string>; evidence: Set<string>; repos: Set<string>; tests: boolean;
   fileIdx: number; pick: (k: string) => void; mode: Mode | null; setMode: (m: Mode) => void; colour: Colour; setColour: (c: Colour) => void; all: boolean; setAll: (b: boolean) => void;
@@ -111,15 +112,20 @@ export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbo
     const fileRow = (f: number) => [g.repos[g.files[f][0]], g.files[f][1]] as const;
     if (colour === "folder") {
       let keys = nodes.map(n => folderOf(n.key));
-      const col = (k: string) => PALETTE[hash(k) % PALETTE.length];
+      const order = [...new Set(keys)];
+      const repoOf = (k: string) => (parseSel(k).level === "all" ? "" : (parseSel(k) as { repo: string }).repo);
+      const manyRepos = new Set(nodes.map(n => repoOf(n.key))).size > 1;
+      // Several repositories: one colour each, the same as on the Graph. Inside one repository: each folder takes the next palette colour, in order, so two never share one.
+      const repoFill = (r: string) => tint(REPO_COLOR[r] ?? OTHER_REPO_COLOR, 0.3);
+      const col = (k: string) => PALETTE[order.indexOf(k) % PALETTE.length];
       if (new Set(keys).size === 1) {                                         // all in one folder: members by kind, anything else each its own colour
         if (nodes.every(n => parseSel(n.key).level === "symbol")) {
           const kinds = [...new Set(nodes.map(n => n.sub))];
           return { fills: nodes.map(n => PALETTE[kinds.indexOf(n.sub) % PALETTE.length]), legend: kinds.map((k, i) => ({ swatch: PALETTE[i % PALETTE.length], text: k })), note: "All in one folder, so coloured by kind." };
         }
-        return { fills: nodes.map(n => col(n.key)), legend: [], note: "All in one folder, so each box has its own colour." };
+        return { fills: nodes.map(n => PALETTE[hash(n.key) % PALETTE.length]), legend: [], note: "All in one folder, so each box has its own colour." };
       }
-      const order = [...new Set(keys)];
+      if (manyRepos) { const rs = [...new Set(nodes.map(n => repoOf(n.key)))].sort((a, b) => (GENERATION[a] ?? 2) - (GENERATION[b] ?? 2) || a.localeCompare(b)); return { fills: nodes.map(n => repoFill(repoOf(n.key))), legend: rs.map(r => ({ swatch: repoFill(r), text: r })), note: "Each repository has the colour it has on the Graph." }; }
       return { fills: keys.map(col), legend: order.slice(0, 10).map(k => ({ swatch: col(k), text: parseSel(k).level === "all" ? k : labelOf(k) })), note: order.length > 10 ? `and ${order.length - 10} more; colours repeat.` : "" };
     }
     if (colour === "churn" || colour === "blast") {
@@ -133,7 +139,7 @@ export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbo
     if (colour === "layer") {
       const by = nodes.map(() => new Map<string, number>());
       for (const e of shown.edges) for (const v of [e.s, e.t]) for (const [t, c] of e.types) by[v].set(t, (by[v].get(t) ?? 0) + c);
-      return { fills: by.map(m => (m.size ? PASTEL_LAYER[layerOf(dominant(m))] : NONE)), legend: LAYERS.filter(l => !("later" in l)).map(l => ({ swatch: PASTEL_LAYER[l.id], text: l.label })), note: "Each box takes the layer most of its links here are in." };
+      return { fills: by.map(m => (m.size ? PASTEL_LAYER[layerOf(dominant(m))] : NONE)), legend: LAYERS.map(l => ({ swatch: PASTEL_LAYER[l.id], text: l.label })), note: "Each box takes the layer most of its links here are in." };
     }
     if (!authors) return { fills: nodes.map(() => NONE), legend: [], note: "Loading who changed the files…" };
     const mine = new Set((scope?.names ?? []).map(n => n.toLowerCase()));
@@ -156,7 +162,7 @@ export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbo
       {opts.map(([id, label]) => <label key={id} className="inline-flex items-center gap-1"><input type="radio" name={name} checked={cur === id} onChange={() => set(id)} />{label}</label>)}</fieldset>
   );
   return (
-    <section aria-label="Canvas" className="space-y-2">
+    <section aria-label="Diagram" className="space-y-2">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
         {radios("cmode", "Mode", MODES, used, setMode)}
         {radios("ccolour", "Colour", COLOURS, colour, setColour)}
@@ -196,7 +202,7 @@ export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbo
           {!to && want !== used && ` ${want === "levels" ? "Levels has nothing inside this selection, so Focus is shown." : "Focus has no links here, so Levels is shown."}`}
           {shown.note && ` ${shown.note}`}
         </p>
-        <CodeCanvas model={shown} fills={paint?.fills ?? []} rings={paint && "rings" in paint ? paint.rings : undefined} selected={selected} pick={pick} label={`${to ? "Path" : used === "levels" ? "Levels" : "Focus"} canvas for ${labelOf(selected)}`}
+        <CodeCanvas model={shown} fills={paint?.fills ?? []} rings={paint && "rings" in paint ? paint.rings : undefined} selected={selected} pick={pick} label={`${to ? "Path" : used === "levels" ? "Levels" : "Focus"} diagram for ${labelOf(selected)}`}
           expand={!to && used === "focus" ? { open: k => exp.has(k), toggle: k => { const n = new Set(exp); n.has(k) ? n.delete(k) : n.add(k); set({ exp: [...n].join("|") }); } } : undefined} />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-700" aria-label="Legend" role="group">
           {paint?.legend.map(l => <span key={l.text} className="inline-flex items-center gap-1"><span aria-hidden="true" className="inline-block h-3 w-4 rounded-sm border border-slate-500" style={{ background: l.swatch }} />{l.text}</span>)}
@@ -204,8 +210,8 @@ export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbo
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-700">
           <span className="text-slate-600">Links:</span>
-          {LAYERS.filter(l => !("later" in l)).map(l => <span key={l.id} className="inline-flex items-center gap-1"><span aria-hidden="true" className="inline-block h-0.5 w-5" style={{ background: LAYER_COLOUR[l.id] }} />{l.label}</span>)}
-          <span>thicker means more links</span>
+          {LAYERS.map(l => <span key={l.id} className="inline-flex items-center gap-1"><span aria-hidden="true" className="inline-block h-0.5 w-5" style={{ background: LAYER_COLOUR[l.id] }} />{l.label}</span>)}
+          <span>Each layer has its own line between two boxes; thicker means more links. A solid line runs forward, from the box that uses to the box that is used. A dashed line points back, against that flow, and means the two are part of a cycle.</span>
           {!to && shown.hidden > 0 && <span>{shown.hidden} {used === "levels" ? "smaller items" : "more neighbours"} not drawn{used === "levels" && <> - <button type="button" className="text-indigo-600 hover:underline" onClick={() => setAll(true)}>draw all</button></>}; the lists below have them all.</span>}
           {all && used === "levels" && <button type="button" className="text-indigo-600 hover:underline" onClick={() => setAll(false)}>Draw only the busiest {CAP}</button>}
         </div>

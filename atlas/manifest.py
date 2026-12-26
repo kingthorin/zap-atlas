@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from atlas.config import AtlasConfig
+from atlas.schema import TYPE_FLOW_TYPES
 from atlas.call_resolution import resolve_call_sites
 from atlas.ecosystem import discover_ecosystem
 from atlas.git_history import extract as extract_history
@@ -485,14 +486,26 @@ class AtlasGenerator:
         """Point IMPORTS/EXTENDS/IMPLEMENTS at declared types (any repo) by qualified name."""
         types = {"class", "interface", "enum", "record", "annotation_type"}
         by_qname = {s["qualified_name"]: s["id"] for s in self.rows[CHUNK_SYMBOLS] if s["kind"] in types}
-        resolved = 0
+        resolved = flow = 0
+        kept = []
         for r in self.rows[CHUNK_RELS]:
             if r["type"] in ("IMPORTS", "EXTENDS", "IMPLEMENTS") and r["evidence_type"] == "syntactic":
                 target = by_qname.get(r["target"].split(":", 2)[2])
                 if target:
                     r["target"], r["evidence_type"] = target, "resolved"
                     resolved += 1
+            elif r["type"] in TYPE_FLOW_TYPES:                    # type flow: only types the dataset declares; library and JDK types are dropped
+                target = by_qname.get(r["target"].split(":", 2)[2])
+                if not target:
+                    continue
+                r["target"] = target
+                if r["evidence_type"] == "syntactic":
+                    r["evidence_type"] = "resolved"
+                flow += 1
+            kept.append(r)
+        self.rows[CHUNK_RELS][:] = kept
         self.java_coverage["resolved_type_references"] = resolved
+        self.java_coverage["type_flow_edges"] = flow
 
     def _build_manifest(self, output_dir: Path, chunk_names: list[str]) -> Manifest:
         inventory = []

@@ -268,7 +268,7 @@ test("graph: a pull request lights the modules it touches and lists files in no 
 test("contributor mode: every internal link on the scoped pages keeps the /kingthorin prefix", async ({ page }) => {
   test.setTimeout(120_000);
   const stray: string[] = [];
-  for (const r of ["", "/timeline", "/graph", "/graph?tab=matrix", "/graph?tab=arc", "/graph?tab=treemap", "/graph?tab=chord", "/graph?tab=sunburst", "/releases", "/stories", "/history", "/source", "/source?tab=deps", "/repositories"]) {
+  for (const r of ["", "/timeline", "/graph", "/graph?tab=matrix", "/graph?tab=arc", "/graph?tab=treemap", "/graph?tab=chord", "/graph?tab=sunburst", "/releases", "/stories", "/history", "/code", "/code?view=addons", "/repositories"]) {
     await page.goto("kingthorin" + r);
     await page.waitForLoadState("networkidle");
     await page.waitForTimeout(800);
@@ -295,43 +295,6 @@ test("file page: what a file declares, the files it depends on and the files tha
   await expect(page.getByText(/Contributor mode: A file's structure and links are the same for everyone/)).toBeVisible();
   await page.goto("file?repo=zap-extensions&path=nope/Missing.java");
   await expect(page.getByText(/No Java file/)).toBeVisible();
-});
-
-test("files explorer: a file with the files it depends on and the files that depend on it, and moving between them", async ({ page }) => {
-  await page.goto("files?repo=zap-extensions&path=addOns/commonlib/src/main/java/org/zaproxy/addon/commonlib/ExtensionCommonlib.java");
-  const mid = page.getByRole("region", { name: "Selected file" });
-  await expect(mid.getByRole("heading", { name: "ExtensionCommonlib.java" })).toBeVisible();
-  const dep = page.getByRole("region", { name: "Depends on" });
-  await expect(dep.getByRole("heading", { name: /Depends on \(\d+\)/ })).toBeVisible();
-  await expect(dep.getByRole("button", { name: /ExtensionAdaptor\.java/ })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Depended on by" }).getByRole("button").first()).toBeVisible();
-  const withTests = Number((await page.getByRole("heading", { name: /Depended on by/ }).textContent())!.match(/\((\d+)\)/)![1]);
-  await page.getByRole("checkbox", { name: "Test files" }).click();                       // test files are left out
-  await expect(page).toHaveURL(/tests=0/);
-  await expect(page.getByRole("heading", { name: /Depended on by/ })).not.toHaveText(new RegExp(`\\(${withTests}\\)`));   // fewer files once the tests are left out
-  await dep.getByRole("button", { name: /GspmRegistry\.java/ }).click();                   // a neighbour becomes the centre
-  await expect(page).toHaveURL(/path=addOns\/commonlib\/.*GspmRegistry\.java/);
-  await expect(mid.getByRole("heading", { name: "GspmRegistry.java" })).toBeVisible();
-  await page.goBack();                                                                   // Back returns to the previous file, Forward to the neighbour
-  await expect(mid.getByRole("heading", { name: "ExtensionCommonlib.java" })).toBeVisible();
-  await page.goForward();
-  await expect(mid.getByRole("heading", { name: "GspmRegistry.java" })).toBeVisible();
-  await page.getByLabel("Repository").selectOption("zaproxy");                            // search works within the chosen repository
-  await expect(page).toHaveURL(/repo=zaproxy/);
-  await page.getByLabel("Find a file by path").fill("SessionChangedListener");
-  await page.getByRole("list", { name: "Matching files" }).getByRole("button", { name: /paros\/extension\/SessionChangedListener\.java/ }).click();
-  await expect(page).toHaveURL(/path=.*SessionChangedListener\.java/);
-});
-
-test("files explorer: starts from the most depended-on files, and Source has a Files tab", async ({ page }) => {
-  await page.goto("files?repo=zaproxy");
-  await expect(page.getByRole("region", { name: "Start here" }).getByRole("button").first()).toBeVisible();
-  await page.goto("source?repo=zap-extensions&mod=addOns/commonlib&tab=files");
-  await expect(page.getByText(/source files under/)).toBeVisible();
-  await page.getByRole("link", { name: "Explore" }).first().click();
-  await expect(page).toHaveURL(/\/files\?repo=zap-extensions&path=addOns\/commonlib\//);
-  await page.goto("kingthorin/files");
-  await expect(page.getByText(/Contributor mode: A file's links are the same for everyone/)).toBeVisible();
 });
 
 test("graph: Reset all clears the filters, colours, selection and overlay, and keeps the tab", async ({ page }) => {
@@ -659,26 +622,6 @@ test("history shows commits and a commit page opens", async ({ page }) => {
   await page.locator("td a[href*='/commit/']").first().click();
   await expect(page.getByText("Changed files")).toBeVisible();
   await noError(page);
-});
-
-test("source explorer: opens on symbols with starting modules; module links, tree and relationships", async ({ page }) => {
-  await page.goto("source");
-  await expect(page.getByRole("tab", { name: "Symbols" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("region", { name: "Start here" }).getByRole("button").first()).toBeVisible();
-  await page.getByRole("tab", { name: "Module links" }).click();
-  await expect(page.getByText(/\d+ modules/).first()).toBeVisible();
-  await page.getByRole("button", { name: "addOns/accessControl", exact: true }).click();
-  await expect(page.getByRole("button", { name: /^addOns\/accessControl/ }).first()).toHaveAttribute("aria-current", "true");
-  await page.getByRole("tab", { name: "Symbols" }).click();
-  await expect(page.locator("a[href*='/symbol/']").first()).toBeVisible();
-  await page.getByRole("tab", { name: "Relationships" }).click();
-  await expect(page.getByText(/of [\d,]+ relationships/)).toBeVisible();
-  await page.getByRole("button", { name: /^CALLS/ }).click();
-  await expect(page.getByRole("button", { name: /^CALLS/ })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("tab", { name: "Module links" }).click();
-  await expect(page.getByText(/Modules linked to/)).toBeVisible();
-  await page.getByRole("tab", { name: "Add-on dependencies" }).click();
-  await expect(page.getByText(/\d+ add-ons/)).toBeVisible();
 });
 
 test("search finds an add-on and, once enabled, a commit", async ({ page }) => {
@@ -1384,7 +1327,7 @@ test("module graph: tree, find, language and repository filters", async ({ page 
 });
 
 test("module graph: the add-on dependency view keeps only dependency edges and drops unlinked modules", async ({ page }) => {
-  await page.goto("source?tab=deps");
+  await page.goto("code?view=addons");
   await page.getByRole("link", { name: "Show them as a network" }).click();       // the table links to the network
   await expect(page).toHaveURL(/graph\?view=deps/);
   const summary = page.getByText(/\d+ modules.*linked pairs/);
@@ -1480,7 +1423,7 @@ test("cross-links: the Timeline range and add-on pages lead to History and Code 
   await expect(page).toHaveURL(/\/history\?repo=zest&from=\d{4}-\d\d&to=\d{4}-\d\d/);
   await page.goto("addon/addon:automation");
   await page.getByRole("link", { name: "Code against help changes" }).click();
-  await expect(page).toHaveURL(/source\?tab=drift&repo=zap-extensions&mod=addOns\/automation/);
+  await expect(page).toHaveURL(/code\?view=docs&sel=module.*addOns.*automation/);
   await expect(page.getByRole("link", { name: "Automation Framework" }).first()).toBeVisible();
 });
 
@@ -1510,24 +1453,24 @@ test("timeline: clicking a burst of commits opens the graph on its months", asyn
 });
 
 test("extension points: pick a core type and see the add-ons that extend it, grouped by status", async ({ page }) => {
-  await page.goto("source?tab=points");
+  await page.goto("code?view=addons&addons=points");
   await page.getByLabel("Filter", { exact: true }).fill("ExtensionAdaptor");
   await page.getByLabel("Extension point", { exact: true }).selectOption("symbol:zaproxy:org.parosproxy.paros.extension.ExtensionAdaptor");
   await expect(page.getByRole("heading", { name: "ExtensionAdaptor", level: 2 })).toBeVisible();
-  await page.goto("source?repo=zap-extensions&mod=addOns/automation&tab=points");               // a module: what it builds on
+  await page.goto("code?view=addons&addons=points&sel=module:zap-extensions:addOns/automation");               // a module: what it builds on
   await expect(page.getByRole("heading", { name: /^Builds on \(\d+\)$/ })).toBeVisible();
-  await page.goto("source?tab=points&type=symbol%3Azaproxy%3Aorg.parosproxy.paros.extension.ExtensionAdaptor");
+  await page.goto("code?view=addons&addons=points&type=symbol%3Azaproxy%3Aorg.parosproxy.paros.extension.ExtensionAdaptor");
   await expect(page.getByRole("heading", { name: /^Release add-ons \(\d+\)$/ })).toBeVisible();
   await expect(page).toHaveURL(/type=symbol/);
   await expect(page.getByRole("link", { name: "Automation Framework" }).first()).toBeVisible();   // an add-on that has an extension class
 });
 
 test("help links: hubs, dead ends and unlinked pages, narrowed by module", async ({ page }) => {
-  await page.goto("source?tab=help");
+  await page.goto("code?view=addons&addons=help");
   await expect(page.getByRole("heading", { name: "Hubs: most linked to" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /^Dead ends \(\d+\)$/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: /^Orphans \(\d+\)$/ })).toBeVisible();
-  await page.goto("source?repo=zap-extensions&mod=addOns/automation&tab=help");
+  await page.goto("code?view=addons&addons=help&sel=module:zap-extensions:addOns/automation");
   await expect(page.getByText(/pages and \d+ links for /)).toBeVisible();
 });
 
@@ -1541,23 +1484,19 @@ test("file lineage: an earlier name finds the current file and its partners", as
   await expect(page.getByRole("region", { name: "Matching files" })).toBeVisible();
 });
 
-test("source tables sort when a column header is clicked", async ({ page }) => {
-  await page.goto("source?tab=deps");
+test("explorer tables sort when a column header is clicked", async ({ page }) => {
+  await page.goto("code?view=addons");
   const addon = page.getByRole("columnheader", { name: "Add-on" });
   await addon.getByRole("button").click();
   await expect(addon).toHaveAttribute("aria-sort", "ascending");
-  await page.goto("source?tab=links");
-  const out = page.getByRole("columnheader", { name: "Out" });
-  await out.getByRole("button").click();
-  await expect(out).toHaveAttribute("aria-sort", "descending");
-  await page.goto("source?repo=zap-extensions&mod=addOns/automation&tab=symbols");
+  await page.goto("code?view=table&sel=module:zap-extensions:addOns/automation");
   const kind = page.getByRole("columnheader", { name: "Kind" });
   await kind.getByRole("button").click();
   await expect(kind).toHaveAttribute("aria-sort", "ascending");
 });
 
 test("code and docs: add-ons ranked by code change against help change", async ({ page }) => {
-  await page.goto("source?tab=drift");
+  await page.goto("code?view=docs");
   await expect(page.getByText(/\d+ add-ons, \d{4}-\d{2} to \d{4}-\d{2}/)).toBeVisible();
   const code = page.getByRole("columnheader", { name: "Code", exact: true });
   await code.getByRole("button").click();                                              // first click: most first
@@ -1670,32 +1609,6 @@ test("graph: colour by recent commits, dependency depth and folder keeps a legen
   await noError(page);
 });
 
-test("files explorer: the blast radius of a file shows what a change could reach, step by step", async ({ page }) => {
-  await page.goto("files?repo=zap-extensions&path=addOns/commonlib/src/main/java/org/zaproxy/addon/commonlib/ExtensionCommonlib.java");
-  const box = page.getByRole("region", { name: "Blast radius" });
-  await expect(box.getByRole("heading", { name: /Blast radius \(\d+\)/ })).toBeVisible();
-  await expect(box).toContainText(/could reach \d+ files? in \d+ modules?/);
-  await box.getByText("Files by step").click();
-  await box.getByRole("button").first().click();                                         // a file in the list becomes the centre
-  await expect(page).toHaveURL(/path=/);
-});
-
-test("packages: the tree, a package with its links, the module matrix, and split packages", async ({ page }) => {
-  await page.goto("packages?module=zap-extensions:addOns/commonlib");
-  await expect(page.getByRole("heading", { name: "Packages", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Expand org" }).click();
-  await page.getByRole("button", { name: "Expand org.zaproxy" }).click();
-  await page.getByRole("button", { name: "Expand org.zaproxy.addon" }).click();
-  await page.getByRole("button", { name: "commonlib", exact: true }).first().click();
-  await expect(page).toHaveURL(/pkg=org\.zaproxy\.addon\.commonlib/);
-  const sel = page.getByRole("region", { name: "Selected package" });
-  await expect(sel.getByRole("heading", { name: "org.zaproxy.addon.commonlib" })).toBeVisible();
-  await expect(sel.getByRole("heading", { name: /Depends on \(\d+\)/ })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Package matrix" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Split packages" }).getByRole("heading")).toContainText(/\(\d+\)/);
-  await noError(page);
-});
-
 test("symbol page for a type: members, hierarchy trees that open a level at a time, and the neighbourhood diagram", async ({ page }) => {
   await page.goto("symbol/symbol:zaproxy:org.parosproxy.paros.extension.ExtensionAdaptor");
   await expect(page.getByRole("region", { name: "Members" }).getByRole("heading", { name: /Members \(\d+\)/ })).toBeVisible();
@@ -1731,7 +1644,7 @@ test("file page: who changed it most, and the same for a package", async ({ page
   const who = page.getByRole("region", { name: "Who changed this" });
   await expect(who.getByRole("link").first()).toHaveAttribute("href", /\/history\?author=/);
   await expect(who).toContainText(/\d+ commits \(\d+%\)/);
-  await page.goto("packages?module=zap-extensions:addOns/commonlib&pkg=org.zaproxy.addon.commonlib");
+  await page.goto("code?sel=pkg:zap-extensions:addOns/commonlib:org.zaproxy.addon.commonlib");
   await expect(page.getByRole("region", { name: "Who changed this package" }).getByRole("link").first()).toBeVisible();
 });
 
@@ -1754,7 +1667,7 @@ test("code explorer: drill down the tree, neighbours at each level, breadcrumbs,
   await crumbs.getByRole("button", { name: "zap-extensions" }).click();
   await expect(page).toHaveURL(/sel=repo:zap-extensions/);
   await page.getByRole("checkbox", { name: "Imports and references" }).click();          // a layer is kept in the address
-  await expect(page).toHaveURL(/layers=calls,inherit,imports/);
+  await expect(page).toHaveURL(/layers=calls,inherit,imports,typeflow/);
   await noError(page);
 });
 
@@ -1772,9 +1685,17 @@ test("code explorer: a type's neighbours are types, from the code graph; other v
   await expect(page).toHaveURL(/view=findings/);
 });
 
-test("code explorer canvas: Levels opens a box, Focus centres the selection, colour modes have a legend", async ({ page }) => {
+test("code explorer: a file shows its blast radius and who changed it", async ({ page }) => {
+  await page.goto("code?sel=file:zap-extensions:addOns/commonlib/src/main/java/org/zaproxy/addon/commonlib/ExtensionCommonlib.java");
+  const blast = page.getByRole("region", { name: "Blast radius" });
+  await expect(blast.getByRole("heading")).toContainText(/\(\d+\)/);
+  await expect(blast.getByText("Bars are the number of files at each step.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Who changed this" })).toContainText(/\d+ commits/);
+});
+
+test("code explorer diagram: Levels opens a box, Focus centres the selection, colour modes have a legend", async ({ page }) => {
   await page.goto("code?sel=module:zap-extensions:addOns/commonlib");
-  const canvas = page.getByRole("group", { name: /Levels canvas for commonlib/ });
+  const canvas = page.getByRole("group", { name: /Levels diagram for commonlib/ });
   await expect(page.getByRole("radio", { name: "Levels" })).toBeChecked();             // a module has packages inside, so Levels is the default
   await expect(page.getByText("Packages are named after org.zaproxy.addon.commonlib.")).toBeVisible();
   await expect(canvas.locator("path[stroke-dasharray]").first()).toBeAttached();       // commonlib's packages have a cycle
@@ -1783,7 +1704,7 @@ test("code explorer canvas: Levels opens a box, Focus centres the selection, col
   await page.goBack();
   await page.getByRole("radio", { name: "Focus" }).click();
   await expect(page).toHaveURL(/mode=focus/);
-  const focus = page.getByRole("group", { name: /Focus canvas for commonlib/ });
+  const focus = page.getByRole("group", { name: /Focus diagram for commonlib/ });
   await expect(focus.getByRole("button", { name: /^zap\s*zaproxy/ })).toBeVisible();     // what it depends on
   await expect(focus.getByRole("button", { name: /^ascanrules\s*zap-extensions/ })).toBeVisible();     // what depends on it
   await page.getByRole("radio", { name: "Owner" }).click();
@@ -1795,9 +1716,9 @@ test("code explorer canvas: Levels opens a box, Focus centres the selection, col
   await expect(page).toHaveURL(/sel=module:zaproxy:zap/);
 });
 
-test("code explorer canvas: a type opens to its members with the calls between them", async ({ page }) => {
+test("code explorer diagram: a type opens to its members with the calls between them", async ({ page }) => {
   await page.goto("code?sel=symbol:zaproxy:org.parosproxy.paros.extension.ExtensionAdaptor");
-  const canvas = page.getByRole("group", { name: /Levels canvas for ExtensionAdaptor/ });
+  const canvas = page.getByRole("group", { name: /Levels diagram for ExtensionAdaptor/ });
   await expect(canvas.getByRole("button", { name: /^getUIName\(\)\s*method/ })).toBeVisible();
   await expect(page.getByText("All in one folder, so coloured by kind.")).toBeVisible();
   await page.getByText("draw all").click();
@@ -1811,7 +1732,7 @@ test("code explorer tracing: a named flow, a typed path, and expanding a neighbo
   await expect(page).toHaveURL(/flow=ascan-request/);
   await expect(page.getByRole("status")).toContainText("A scan rule extends AbstractPlugin");
   await expect(page.getByRole("status")).toContainText(/shortest paths?, 2 steps/);
-  const path = page.getByRole("group", { name: /Path canvas for SqlInjectionScanRule/ });
+  const path = page.getByRole("group", { name: /Path diagram for SqlInjectionScanRule/ });
   await expect(path.getByRole("button", { name: /^AbstractPlugin\s/ })).toBeVisible();
   await expect(path.getByRole("button", { name: /^HttpSender\s/ })).toBeVisible();
   await page.getByRole("button", { name: "Clear the path" }).click();
@@ -1821,15 +1742,26 @@ test("code explorer tracing: a named flow, a typed path, and expanding a neighbo
   await page.getByRole("list", { name: "Path targets" }).getByRole("button", { name: /^ProxyListener/ }).first().click();
   await expect(page.getByRole("status")).toContainText(/step/);
   await page.goto("code?sel=module:zap-extensions:addOns/commonlib&mode=focus");
-  const focus = page.getByRole("group", { name: /Focus canvas for commonlib/ });
+  const focus = page.getByRole("group", { name: /Focus diagram for commonlib/ });
   const before = await focus.getByRole("button").count();
   await focus.getByRole("button", { name: "Show what depends on ascanrules", exact: true }).click();      // expand one neighbour a step further out
   await expect(page).toHaveURL(/exp=/);
   expect(await focus.getByRole("button").count()).toBeGreaterThan(before);
 });
 
-test("source: the Diagnosis tab lists cycles, central modules and modules mostly owned by one person", async ({ page }) => {
-  await page.goto("source?tab=diagnosis");
+test("code explorer: the Type flow layer links types by what methods accept, return, and hold", async ({ page }) => {
+  await page.goto("code?sel=symbol:zaproxy:org.parosproxy.paros.network.HttpMessage&layers=typeflow");
+  await expect(page.getByRole("checkbox", { name: "Type flow" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Calls" })).not.toBeChecked();
+  const inc = page.getByRole("region", { name: "Depended on by" });
+  await expect(inc.getByRole("heading")).toContainText(/\(\d+\)/);
+  await expect(inc.getByRole("button").first()).toContainText(/accepts \d+/);          // types whose methods take an HttpMessage
+  await page.goto("code?sel=symbol:zaproxy:org.parosproxy.paros.network.HttpMessage&layers=");
+  await expect(page.getByRole("region", { name: "Depended on by" }).getByText("None with these layers.")).toBeVisible();
+});
+
+test("code explorer: the Findings view lists cycles, central modules and modules mostly owned by one person", async ({ page }) => {
+  await page.goto("code?view=findings");
   await expect(page.getByRole("heading", { name: "Dependency cycles between add-ons" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Most depended on" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Only optionally depended on" })).toBeVisible();
@@ -1838,7 +1770,7 @@ test("source: the Diagnosis tab lists cycles, central modules and modules mostly
   await expect(page.getByRole("heading", { name: "Files nothing refers to" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Hotspots" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Files that depend on each other" })).toBeVisible();
-  await expect(page.locator('section:has(> h2:text-is("Hotspots"))').getByRole("link").first()).toHaveAttribute("href", /\/files\?repo=/);
+  await expect(page.locator('section:has(> h2:text-is("Hotspots"))').getByRole("link").first()).toHaveAttribute("href", /\/code\?sel=file/);
   const loose = page.locator('section:has(> h2:text-is("Files nothing refers to"))').locator("summary").first();
   await expect(loose).toContainText(/\d+ of \d+ files/);
   await loose.click();                                                                    // a module opens to its files, each linking to the file page

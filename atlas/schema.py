@@ -50,7 +50,13 @@ RELATIONSHIP_TYPES = [
     "INTRODUCED_BY",
     "PART_OF",
     "BUNDLES",
+    "ACCEPTS",
+    "RETURNS",
+    "FIELD_OF",
 ]
+
+# Type flow: a method accepts or returns a type, a field holds one. Only between types the dataset declares.
+TYPE_FLOW_TYPES = ("ACCEPTS", "RETURNS", "FIELD_OF")
 
 # Evidence types for relationship confidence
 EVIDENCE_TYPES = ["syntactic", "inferred", "resolved", "documented"]

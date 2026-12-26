@@ -15,6 +15,7 @@ links) go to ``_meta``. ``module_graph.json`` aggregates edges between modules f
 from __future__ import annotations
 
 from atlas import jsonfmt
+from atlas.schema import TYPE_FLOW_TYPES
 
 import json
 from collections import Counter
@@ -28,7 +29,7 @@ MODULE_GRAPH = "module_graph.json"
 FILE_GRAPH = "file_graph.json"
 CODE_GRAPH = "code_graph.json"
 # Links kept in the code graph: the ones a developer follows between symbols (structure and module-level links are elsewhere).
-CODE_EDGE_TYPES = ("CALLS", "USES_API", "EXTENDS", "IMPLEMENTS", "IMPORTS", "REFERENCES")
+CODE_EDGE_TYPES = ("CALLS", "USES_API", "EXTENDS", "IMPLEMENTS", "IMPORTS", "REFERENCES", "ACCEPTS", "RETURNS", "FIELD_OF")
 SKIP_EDGE_TYPES = {"CONTAINS", "PART_OF"}
 
 
@@ -233,7 +234,7 @@ def _write_module_graph(output_dir: Path, modules: list[dict], addons: list[dict
 
     counts: Counter = Counter()
     for r in rels:
-        if r["type"] in SKIP_EDGE_TYPES:
+        if r["type"] in SKIP_EDGE_TYPES or r["type"] in TYPE_FLOW_TYPES:     # type flow stays in the code explorer; the module graph is unchanged
             continue
         s, t = module_of(r["source"]), module_of(r["target"])
         if s and t and s != t:

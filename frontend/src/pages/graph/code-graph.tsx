@@ -16,7 +16,7 @@ import { idPath, qv } from "../../lib/routes";
 import { useScope } from "../../lib/scope";
 import PrBox, { usePrOverlay } from "./pr-box";
 
-const REPO_COLOR: Record<string, string> = { zaproxy: "#4389ff", "zap-extensions": "#e08e00", "zap-core-help": "#2f9e6f", "zap-hud": "#8e5bd0", zest: "#d94f70", "browser-extension": "#14a3b8" };
+import { REPO_COLOR } from "../../lib/colours";
 const EVIDENCE = ["resolved", "documented", "inferred", "syntactic"];
 const TYPES = ["CALLS", "IMPORTS", "EXTENDS", "IMPLEMENTS", "USES_API", "DEPENDS_ON", "OPTIONAL_DEPENDS_ON", "REFERENCES", "BUNDLES"];
 const DEFAULT_TYPES = TYPES.filter(t => t !== "OPTIONAL_DEPENDS_ON");     // optional dependencies are off in All links, on in Add-on dependencies
@@ -1005,7 +1005,7 @@ export default function CodeGraphView() {
   const counts = [["types", "type"], ["files", "file"], ["directories", "dir"]]
     .map(([label, k]) => [label, [...kinds.values()].filter(v => v === k).length] as const).filter(([, n]) => n > 0);
   const childOf = (n: string) => typeParent.get(n) ?? "";
-  const sourceLink = (m: string, dir: string) => `/source?repo=${repoOf(m)}&mod=${qv(pathOf(m))}${dir ? `&dir=${qv(dir)}` : ""}&tab=symbols`;
+  const sourceLink = (m: string, _dir = "") => `/code?view=table&sel=${qv(`module:${repoOf(m)}:${pathOf(m)}`)}`;
   const modules = [...data.nodes].sort((a, b) => short(a).localeCompare(short(b)));
   const repoNames = [...new Set(data.nodes.map(repoOf))];
   const findMap = new Map<string, string>();
@@ -1285,14 +1285,14 @@ export default function CodeGraphView() {
                 <div>{kindLabel} in <button className="text-indigo-600 hover:underline" onClick={() => setSel(childOf(sel))}>{short(childOf(sel))}</button> ·{" "}
                   {kind === "type"
                     ? <Link className="text-indigo-600 hover:underline" to={`/symbol/${idPath(sel)}`}>open symbol</Link>
-                    : <Link className="text-indigo-600 hover:underline" to={sourceLink(childOf(sel), pathOf(sel))}>open in Source</Link>}</div>
+                    : <Link className="text-indigo-600 hover:underline" to={sourceLink(childOf(sel), pathOf(sel))}>open in the Code explorer</Link>}</div>
                 {kind !== "dir" && (() => { const a = actOf(sel); return a ? <div>{a.commits.toLocaleString()} commits · {a.lines.toLocaleString()} lines changed · first {a.first}, last {a.last}</div> : null; })()}
                 {kind !== "type" && <div className="break-all font-mono">{pathOf(sel)}</div>}
               </div>
             ) : (
               <div className="text-xs text-slate-500 mb-2 space-y-1">
                 <div>{repoOf(sel)} · {neighbours.length} linked ·{" "}
-                  <Link className="text-indigo-600 hover:underline" to={sourceLink(sel, "")}>open in Source</Link></div>
+                  <Link className="text-indigo-600 hover:underline" to={sourceLink(sel, "")}>open in the Code explorer</Link></div>
                 {activity[sel] && <div>{activity[sel].commits.toLocaleString()} commits · {activity[sel].lines.toLocaleString()} lines changed · first {activity[sel].first}, last {activity[sel].last}</div>}
                 {expanded.includes(sel) && (
                   <div>showing {modes[sel] === "files" ? `${detail.get(sel)!.files.length} of ${detail.get(sel)!.totalFiles} files` : `${detail.get(sel)!.types.length} of ${detail.get(sel)!.total} types`} (the most connected)</div>)}

@@ -14,7 +14,7 @@ export interface CNode { key: string; label: string; sub: string; files: number[
 export interface CEdge { s: number; t: number; n: number; types: Map<string, number>; back: boolean }
 export interface CanvasModel { nodes: CNode[]; edges: CEdge[]; hidden: number; width: number; height: number; note?: string }
 
-export const NODE_W = 190, NODE_H = 38;
+export const NODE_W = 210, NODE_H = 44;
 export const COL_GAP = 80, ROW_GAP = 14, PAD = 28, MAX_ROWS = 14;
 
 export const layerOf = (type: string): string => LAYERS.find(l => (l.types as readonly string[]).includes(type))?.id ?? "imports";
@@ -58,7 +58,8 @@ export function levelsOfFiles(ix: Index, sel: Sel, types: Set<string>, evidence:
       note = `Packages are named after ${head}.`;
     }
   }
-  return { ...build([...kids.values()], [...pairs.values()], cap), note };
+  const built = build([...kids.values()], [...pairs.values()], cap);
+  return { ...built, note: note ?? built.note };
 }
 
 /** The code graph's symbols for each file, built once per code graph. */
@@ -99,7 +100,8 @@ export function levelsOfSymbols(cg: CodeGraph, byFile: Map<number, number[]>, se
     p.n += e[k + 4]; p.types.set(type, (p.types.get(type) ?? 0) + e[k + 4]);
   }
   const raw = nodes.map(i => ({ key: symKey(cg, i), label: sel.level === "file" && !note ? labelOf(symKey(cg, i)) : memberLabel(cg, i), sub: cg.kinds[cg.kind[i]], files: [cg.file[i]] }));
-  return { ...build(raw, [...pairs.values()], cap), note };
+  const built = build(raw, [...pairs.values()], cap);
+  return { ...built, note: note ?? built.note };
 }
 
 /** Focus: the selection in the centre with the busiest links on each side. */
@@ -114,6 +116,9 @@ export function focusModel(centre: Raw, nb: Neighbours, filesOf: (key: string) =
   return { nodes, edges, hidden: nb.inc.length - inc.length + nb.out.length - out.length, width: 3 * NODE_W + 2 * COL_GAP + 2 * PAD, height };
 }
 
+/** Which column a repository goes in at the top level: 0 is the original software. */
+export const GENERATION: Record<string, number> = { zaproxy: 0, "zap-extensions": 1, "zap-hud": 1, zest: 2, "browser-extension": 2 };
+
 /** Keeps the `cap` busiest nodes, then places them in columns by dependency order. */
 function build(raw: Raw[], pairs: { a: string; b: string; n: number; types: Map<string, number> }[], cap: number): CanvasModel {
   const weight = new Map<string, number>();
@@ -123,11 +128,14 @@ function build(raw: Raw[], pairs: { a: string; b: string; n: number; types: Map<
   const at = new Map(kept.map((r, i) => [r.key, i]));
   const edges: CEdge[] = [];
   for (const p of pairs) { const s = at.get(p.a), t = at.get(p.b); if (s !== undefined && t !== undefined) edges.push({ s, t, n: p.n, types: p.types, back: false }); }
-  const place = layered(kept.length, edges);
+  // Repositories sit by generation, not by dependency: the core on the left, then what grew from it, so links run back toward the core.
+  const gen = kept.map(r => (r.key.startsWith("repo:") ? GENERATION[r.key.slice(5)] ?? 2 : -1));
+  const byGen = gen.length > 0 && gen.every(g => g >= 0);
+  const place = byGen ? gen.map((g, i) => ({ col: g, row: gen.slice(0, i).filter(x => x === g).length })) : layered(kept.length, edges);
   const cols = Math.max(1, ...place.map(p => p.col + 1)), rows = Math.max(1, ...place.map(p => p.row + 1));
   const nodes: CNode[] = kept.map((r, i) => ({ ...r, weight: weight.get(r.key) ?? 0, x: PAD + place[i].col * (NODE_W + COL_GAP), y: PAD + place[i].row * (NODE_H + ROW_GAP) }));
-  for (const e of edges) e.back = place[e.t].col <= place[e.s].col;
-  return { nodes, edges, hidden: raw.length - kept.length, width: cols * NODE_W + (cols - 1) * COL_GAP + 2 * PAD, height: rows * NODE_H + (rows - 1) * ROW_GAP + 2 * PAD };
+  for (const e of edges) e.back = !byGen && place[e.t].col <= place[e.s].col;
+  return { nodes, edges, hidden: raw.length - kept.length, note: byGen ? "Repositories are placed by generation: the core on the left, then the add-ons and the HUD, then Zest and the browser extension. Arrows point at what is used." : undefined, width: cols * NODE_W + (cols - 1) * COL_GAP + 2 * PAD, height: rows * NODE_H + (rows - 1) * ROW_GAP + 2 * PAD };
 }
 
 /** Column by longest path from the nodes nothing uses (cycles broken where a depth-first walk meets them), rows ordered by neighbours. */

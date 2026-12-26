@@ -14,9 +14,6 @@ const XIcon = () => (
 const MapIcon = () => (
   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" /></svg>
 );
-const FilesIcon = () => (
-  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 7h-3a2 2 0 01-2-2V2" /><path d="M9 18a2 2 0 01-2-2V4a2 2 0 012-2h7l4 4v10a2 2 0 01-2 2z" /><path d="M3 7.6v12.8A1.6 1.6 0 004.6 22h9.8" /></svg>
-);
 const CodeIcon = () => (
   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 18l6-6-6-6" /><path d="M8 6l-6 6 6 6" /></svg>
 );
@@ -49,8 +46,7 @@ export const NAV = [
   { to: "/releases", label: "Releases", icon: TagIcon },
   { to: "/stories", label: "Stories", icon: BookIcon },
   { to: "/history", label: "History", icon: HistoryIcon },
-  { to: "/source", label: "Source", icon: FilesIcon },
-  { to: "/files", label: "Files", icon: CodeIcon },
+  { to: "/code", label: "Code explorer", icon: CodeIcon },
   { to: "/repositories", label: "Repositories", icon: CylinderIcon },
   { to: "/search", label: "Search", icon: SearchIcon },
 ];
@@ -168,7 +164,7 @@ function NavLinks({ pathname }: { pathname: string }) {
 }
 
 // Pages with wide content can use the whole window; the choice is offered only on screens 1352 px and wider (the standard width leaves at least 150 px unused from there).
-const WIDE_PAGES = ["/graph", "/timeline", "/source", "/releases", "/history", "/code"];
+const WIDE_PAGES = ["/graph", "/timeline", "/releases", "/history", "/code"];
 
 function useWide(): [boolean, () => void] {
   const [wide, setWide] = useState(() => { try { return localStorage.getItem("atlas-wide") === "1"; } catch { return false; } });

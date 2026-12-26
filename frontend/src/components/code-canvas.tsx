@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { CanvasModel, NODE_H, NODE_W, dominant, layerOf } from "../lib/canvas";
+import { CanvasModel, NODE_H, NODE_W, layerOf } from "../lib/canvas";
 
 /** Link colours by layer; the same in the legend. */
 export const LAYER_COLOUR: Record<string, string> = { calls: "#6366f1", inherit: "#059669", imports: "#d97706", typeflow: "#e11d48" };
+const LAYER_ORDER = Object.keys(LAYER_COLOUR), LANE = 7;
 const words = (types: Map<string, number>) => [...types].sort((a, b) => b[1] - a[1]).map(([t, c]) => `${t.toLowerCase().replace(/_/g, " ")} ${c}`).join(", ");
 
 /**
@@ -17,15 +18,31 @@ export default function CodeCanvas({ model, fills, rings, selected, pick, label,
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   const [hot, setHot] = useState<number | null>(null);
-  const fit = () => { const w = box.current?.clientWidth ?? model.width; setScale(Math.max(0.75, Math.min(1, (w - 4) / (model.width + 60)))); };
+  const [tip, setTip] = useState<{ x: number; y: number; head: string; lines: string[] } | null>(null);
+  const showAt = (x: number, y: number, head: string, lines: string[]) => setTip({ x, y, head, lines });
+  const showFor = (el: Element, head: string, lines: string[]) => { const b = el.getBoundingClientRect(); showAt(b.left + b.width / 2, b.bottom, head, lines); };
+  const fit = () => { const w = box.current?.clientWidth ?? model.width; setScale(Math.max(0.85, Math.min(1, (w - 4) / (model.width + 60)))); };
   useLayoutEffect(fit, [model]);
-  useEffect(() => setHot(null), [model]);
+  useEffect(() => { setHot(null); setTip(null); }, [model]);
   const near = new Set<number>();
   if (hot !== null) { near.add(hot); for (const e of model.edges) if (e.s === hot || e.t === hot) { near.add(e.s); near.add(e.t); } }
+  const [grabbing, setGrabbing] = useState(false);
+  // Dragging the empty background pans the diagram, so there is no need to find the scroll bars; boxes and buttons still click.
+  const startPan = (ev: React.PointerEvent<HTMLDivElement>) => {
+    const el = box.current;
+    if (!el || ev.button !== 0 || (ev.target as Element).closest(".cc-node, .cc-expand")) return;
+    const x = ev.clientX, y = ev.clientY, left = el.scrollLeft, top = el.scrollTop;
+    setGrabbing(true);
+    const move = (m: PointerEvent) => { el.scrollLeft = left - (m.clientX - x); el.scrollTop = top - (m.clientY - y); };
+    const up = () => { setGrabbing(false); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+    ev.preventDefault();
+  };
   const nodes = model.nodes;
-  const path = (s: number, t: number, back: boolean) => {
-    const a = nodes[s], b = nodes[t], ay = a.y + NODE_H / 2, by = b.y + NODE_H / 2;
-    if (!back) { const x1 = a.x + NODE_W, x2 = b.x, dx = Math.max(40, (x2 - x1) / 2); return `M${x1},${ay} C${x1 + dx},${ay} ${x2 - dx},${by} ${x2},${by}`; }
+  const nodeTip = (n: CanvasModel["nodes"][number]) => [...(n.sub ? [n.sub.trim()] : []), n.centre ? "The selection." : n.weight ? `${n.weight} links to or from the selection here.` : "", n.centre ? "" : "Click to make it the selection."].filter(Boolean);
+  const path = (s: number, t: number, back: boolean, dy: number) => {
+    const a = nodes[s], b = nodes[t], ay = a.y + NODE_H / 2 + dy, by = b.y + NODE_H / 2 + dy;
+    if (!back && b.x > a.x) { const x1 = a.x + NODE_W, x2 = b.x, dx = Math.max(40, (x2 - x1) / 2); return `M${x1},${ay} C${x1 + dx},${ay} ${x2 - dx},${by} ${x2},${by}`; }
     if (Math.abs(a.x - b.x) < 1) { const x = a.x + NODE_W, bend = 40 + Math.min(60, Math.abs(ay - by) / 4); return `M${x},${ay} C${x + bend},${ay} ${x + bend},${by} ${x},${by}`; }
     const x1 = a.x, x2 = b.x + NODE_W; return `M${x1},${ay} C${x1 - 50},${ay + 30} ${x2 + 50},${by + 30} ${x2},${by}`;
   };
@@ -37,23 +54,32 @@ export default function CodeCanvas({ model, fills, rings, selected, pick, label,
         <button type="button" className="rounded border border-slate-400 px-2 leading-6" aria-label="Zoom in" onClick={() => setScale(s => Math.min(2, s * 1.25))}>+</button>
         <button type="button" className="rounded border border-slate-400 px-2 leading-6" onClick={fit}>Fit</button>
         <span className="tabular-nums text-slate-500">{Math.round(scale * 100)}%</span>
+        <span className="text-slate-500">Drag the background to move around.</span>
       </div>
-      <div ref={box} className="code-canvas overflow-auto rounded-xl border border-slate-300 bg-white max-h-[75vh]">
+      <div ref={box} onPointerDown={startPan} style={{ cursor: grabbing ? "grabbing" : "grab" }} className="code-canvas overflow-auto rounded-xl border border-slate-300 bg-white max-h-[75vh]">
         <svg role="group" aria-label={label} width={(model.width + 60) * scale} height={(model.height + 40) * scale} viewBox={`0 0 ${model.width + 60} ${model.height + 40}`} preserveAspectRatio="xMinYMin meet">
           <defs>
             <clipPath id="cc-clip"><rect x={4} width={NODE_W - 10} height={NODE_H} /></clipPath>
             {Object.entries(LAYER_COLOUR).map(([id, c]) => <marker key={id} id={`cc-arrow-${id}`} viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill={c} /></marker>)}
           </defs>
           <g>
-            {model.edges.map((e, i) => {
-              const layer = layerOf(dominant(e.types));
+            {model.edges.flatMap((e, i) => {
+              // One line per layer between the same two boxes, side by side, so the colours never sit on top of each other.
+              const byLayer = new Map<string, Map<string, number>>();
+              for (const [t, c] of e.types) { const l = layerOf(t), m = byLayer.get(l) ?? new Map<string, number>(); m.set(t, c); byLayer.set(l, m); }
+              const lanes = LAYER_ORDER.filter(l => byLayer.has(l));
               const dim = hot !== null && e.s !== hot && e.t !== hot;
-              return (
-                <path key={i} d={path(e.s, e.t, e.back)} fill="none" stroke={LAYER_COLOUR[layer]} strokeWidth={Math.min(8, 1 + Math.log2(e.n))} strokeDasharray={e.back ? "5 4" : undefined}
-                  opacity={dim ? 0.08 : 0.6} markerEnd={`url(#cc-arrow-${layer})`}>
-                  <title>{`${nodes[e.s].label} → ${nodes[e.t].label}: ${words(e.types)}${e.back ? " (points back: part of a cycle)" : ""}`}</title>
-                </path>
-              );
+              return lanes.map((layer, k) => {
+                const types = byLayer.get(layer)!, n = [...types.values()].reduce((a, b) => a + b, 0);
+                const head = `${nodes[e.s].label} → ${nodes[e.t].label}`, lines = [`${layer === "typeflow" ? "Type flow" : layer === "inherit" ? "Inheritance and API" : layer === "imports" ? "Imports and references" : "Calls"}: ${words(types)}`, ...(e.back ? ["Points back: the two are part of a cycle."] : [])];
+                const d = path(e.s, e.t, e.back, (k - (lanes.length - 1) / 2) * LANE);
+                return (
+                  <g key={`${i}-${layer}`} onMouseMove={ev => showAt(ev.clientX, ev.clientY + 14, head, lines)} onMouseLeave={() => setTip(null)}>
+                    <path d={d} fill="none" stroke={LAYER_COLOUR[layer]} strokeWidth={Math.min(5, 1 + Math.log2(n) / 1.5)} strokeDasharray={e.back ? "5 4" : undefined} opacity={dim ? 0.08 : 0.7} markerEnd={`url(#cc-arrow-${layer})`} />
+                    <path d={d} fill="none" stroke="transparent" strokeWidth={10} />
+                  </g>
+                );
+              });
             })}
           </g>
           <g>
@@ -62,12 +88,13 @@ export default function CodeCanvas({ model, fills, rings, selected, pick, label,
               const isSel = n.key === selected || n.centre;
               return (
                 <g key={`${n.key}-${i}`} className="cc-node" role="button" tabIndex={0} transform={`translate(${n.x},${n.y})`} opacity={dim ? 0.3 : 1}
-                  onMouseEnter={() => setHot(i)} onMouseLeave={() => setHot(null)} onFocus={() => setHot(i)} onBlur={() => setHot(null)}
+                  onMouseEnter={() => setHot(i)} onMouseMove={ev => showAt(ev.clientX, ev.clientY + 14, n.label, nodeTip(n))} onMouseLeave={() => { setHot(null); setTip(null); }}
+                  onFocus={ev => { setHot(i); showFor(ev.currentTarget, n.label, nodeTip(n)); }} onBlur={() => { setHot(null); setTip(null); }}
                   onClick={() => !n.centre && pick(n.key)} onKeyDown={ev => { if ((ev.key === "Enter" || ev.key === " ") && !n.centre) { ev.preventDefault(); pick(n.key); } }}>
                   <rect width={NODE_W} height={NODE_H} rx={6} fill={fills[i] ?? "#e2e8f0"} stroke={isSel ? "#4338ca" : rings?.[i] ? "#7c3aed" : "#64748b"} strokeWidth={isSel || rings?.[i] ? 3 : 1} />
-                  <text clipPath="url(#cc-clip)" fontSize={12.5}>
-                    <tspan x={8} y={n.sub ? 16 : 23} className="cc-label" fontWeight={isSel ? 700 : 500}>{n.label}</tspan>
-                    {n.sub && <tspan x={8} y={31} className="cc-sub" fontSize={10.5}>{` ${n.sub}`}</tspan>}
+                  <text clipPath="url(#cc-clip)" fontSize={14}>
+                    <tspan x={8} y={n.sub ? 19 : 27} className="cc-label" fontWeight={isSel ? 700 : 500}>{n.label}</tspan>
+                    {n.sub && <tspan x={8} y={36} className="cc-sub" fontSize={12}>{` ${n.sub}`}</tspan>}
                   </text>
                 </g>
               );
@@ -76,10 +103,12 @@ export default function CodeCanvas({ model, fills, rings, selected, pick, label,
           {expand && nodes[0]?.centre && <g>
             {nodes.map((n, i) => {
               if (n.centre) return null;
-              const left = n.x < nodes[0].x, open = expand.open(n.key), cx = left ? n.x - 11 : n.x + NODE_W + 11, cy = n.y + NODE_H / 2;
+              const left = n.x < nodes[0].x, open = expand.open(n.key), what = `${open ? "Hide" : "Show"} ${left ? `what depends on ${n.label}` : `what ${n.label} depends on`}`, hint = ["Adds or removes its busiest neighbours, a step further out."], cx = left ? n.x - 11 : n.x + NODE_W + 11, cy = n.y + NODE_H / 2;
               return (
                 <g key={`x-${n.key}-${i}`} className="cc-expand" role="button" tabIndex={0} aria-pressed={open}
                   aria-label={left ? `Show what depends on ${n.label}` : `Show what ${n.label} depends on`}
+                  onMouseMove={ev => showAt(ev.clientX, ev.clientY + 14, what, hint)} onMouseLeave={() => setTip(null)}
+                  onFocus={ev => showFor(ev.currentTarget, what, hint)} onBlur={() => setTip(null)}
                   onClick={() => expand.toggle(n.key)} onKeyDown={ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); expand.toggle(n.key); } }}>
                   <circle cx={cx} cy={cy} r={8} />
                   <path d={open ? `M${cx - 4},${cy} H${cx + 4}` : `M${cx - 4},${cy} H${cx + 4} M${cx},${cy - 4} V${cy + 4}`} />
@@ -89,6 +118,8 @@ export default function CodeCanvas({ model, fills, rings, selected, pick, label,
           </g>}
         </svg>
       </div>
+      {tip && <div aria-hidden="true" className="cc-tip fixed z-50 max-w-xs rounded border border-slate-400 bg-white px-2 py-1 text-xs shadow-lg pointer-events-none" style={{ left: Math.min(tip.x + 8, window.innerWidth - 280), top: tip.y }}>
+        <div className="font-semibold break-all">{tip.head}</div>{tip.lines.map(l => <div key={l}>{l}</div>)}</div>}
     </div>
   );
 }

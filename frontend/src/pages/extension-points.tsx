@@ -15,7 +15,7 @@ interface Group { key: string; module: string; label: string; addon: AddOn | nul
 const TEST_ONLY = /(^|\.)(TestUtils|[A-Za-z]*Test[A-Za-z]*)$|\.testutils\./;   // test helpers that test classes extend: real links, but not extension points
 
 /**
- * The Source page's Extension points tab. With a module selected it shows the types that module offers to others and the types it
+ * The Code explorer's Extension points view. With a module selected it shows the types that module offers to others and the types it
  * builds on; with none, every extension point. Pick a type to see who extends or implements it, grouped by add-on status.
  */
 export default function ExtensionPoints({ selected, type, setType }: { selected: string; type: string; setType: (id: string) => void }) {

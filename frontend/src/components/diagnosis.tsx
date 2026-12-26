@@ -44,7 +44,7 @@ function cycles(g: ModuleGraph): string[][] {
   return out;
 }
 
-const fileLink = (g: FileGraph, i: number) => `/files?repo=${qv(g.repos[g.files[i][0]])}&path=${qv(g.files[i][1])}`;
+const fileLink = (g: FileGraph, i: number) => `/code?sel=${qv(`file:${g.repos[g.files[i][0]]}:${g.files[i][1]}`)}`;
 /** Hotspots (busy files many others depend on) and groups of files that depend on each other, both outside test code. */
 function fileFindings(g: FileGraph, activity: FileActivity) {
   const { inc } = degrees(g);
@@ -161,7 +161,7 @@ export default function Diagnosis() {
         <h2 className="text-lg font-semibold">Hotspots</h2>
         <p className="text-xs text-slate-600">
           Files that change often and that many other files depend on, ranked by commits times dependent files (at least 5 commits and 3 dependents; test code left out). Commits are over the whole
-          history, on the file's current path. Each opens the Files explorer, where its blast radius is shown.
+          history, on the file's current path. Each opens in the Code explorer, where its blast radius is shown.
         </p>
         <ol className="text-sm divide-y divide-slate-100">
           {view.hot.map(h => (
@@ -214,7 +214,7 @@ export default function Diagnosis() {
           ))}
         </ol>
       </section>
-      <p className="text-sm text-slate-600">Add-ons with code changes but no help changes are on the <Link className="text-indigo-600 hover:underline" to="/source?tab=drift">Code and docs</Link> tab.</p>
+      <p className="text-sm text-slate-600">Add-ons with code changes but no help changes are on the <Link className="text-indigo-600 hover:underline" to="/code?view=docs">Code and docs</Link> tab.</p>
     </div>
   );
 }

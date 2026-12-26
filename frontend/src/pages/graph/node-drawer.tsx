@@ -45,7 +45,7 @@ export default function NodeDrawer({ moduleId, repo, path }: { moduleId: string;
       <div className="flex flex-wrap gap-x-3 gap-y-1">
         {addon && <Link className={link} to={`/addon/${idPath(addon.id)}`}>Add-on page</Link>}
         <Link className={link} to={`/module/${repo}/${path}`}>Module page</Link>
-        <Link className={link} to={`/source?tab=drift&repo=${repo}&mod=${qv(path)}`}>Code against help changes</Link>
+        <Link className={link} to={`/code?view=docs&sel=${qv(`module:${repo}:${path}`)}`}>Code against help changes</Link>
         {addon && repo === "zap-extensions" && lastYear && (
           <Link className={link} to={`/history?${new URLSearchParams({ repo, from: `${lastYear}-01`, to: `${lastYear}-12`, addon: addon.id.replace("addon:", "") })}`}>History</Link>)}
       </div>

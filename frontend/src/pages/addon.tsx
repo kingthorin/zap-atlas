@@ -87,7 +87,7 @@ export default function AddOnPage() {
       )}
       <section>
         <h2 className="text-lg font-semibold mb-1">Releases ({releases.length})</h2>
-        {mod && <p className="text-sm mb-1"><Link className="text-indigo-600 hover:underline" to={`/source?tab=drift&repo=${mod.repository}&mod=${qv(mod.path)}`}>Code against help changes</Link> for this add-on</p>}
+        {mod && <p className="text-sm mb-1"><Link className="text-indigo-600 hover:underline" to={`/code?view=docs&sel=${qv(`module:${mod.repository}:${mod.path}`)}`}>Code against help changes</Link> for this add-on</p>}
         {releases.length === 0 ? <p className="text-sm text-slate-400 italic">No release tags found.</p> : (
           <ul className="text-sm flex flex-wrap gap-x-4">
             {releases.slice(0, 40).map(r => (

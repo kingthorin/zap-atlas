@@ -117,7 +117,7 @@ export interface PrMapping {
   zapImports: number; otherImports: number;            // imports that resolved to ZAP types, and imports that did not (the JDK, other libraries)
 }
 
-/** Match changed paths to modules (the longest module path that contains the file) and to database tables (their DDL or owner file), through the paths the Source pages use. */
+/** Match changed paths to modules (the longest module path that contains the file) and to database tables (their DDL or owner file), through the paths the Code explorer uses. */
 export function mapPr(pr: PrData, modules: Module[], schemas: DbSchema[]): PrMapping {
   const repository = [...new Set(modules.map(m => m.repository))].find(r => r.toLowerCase() === pr.repo.toLowerCase()) ?? "";
   const out: PrMapping = { known: !!repository, repository, modules: new Map(), tables: new Map(), unmatched: [], uses: new Map(), dbTypes: [], schema: null, sqlFiles: 0, jdoClasses: 0, zapImports: 0, otherImports: 0 };

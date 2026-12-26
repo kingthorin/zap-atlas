@@ -125,3 +125,26 @@ def test_annotations_are_recorded_with_qualified_names():
     assert ann["p.A"] == ["java.lang.Deprecated"]
     assert ann["p.A#toString()"] == ["java.lang.Override", "org.x.Custom"]
     assert ann["p.A#f"] == ["java.lang.Deprecated"]
+
+
+def test_type_flow_edges_for_parameters_returns_fields_and_type_arguments():
+    src = """package a;
+import java.util.List;
+import b.Msg;
+import b.Item;
+class Svc {
+    Msg last;
+    int count;
+    List<Item> items;
+    Msg handle(Msg in, int n, List<Item> more) { return in; }
+}
+"""
+    r = JavaParser().parse_file("zaproxy", "sha", "a/Svc.java", src)
+    flow = {(x.source.split(":", 2)[2], x.target.split(":", 2)[2], x.type, x.evidence_type) for x in r.relationships if x.type in ("ACCEPTS", "RETURNS", "FIELD_OF")}
+    assert ("a.Svc#handle(Msg,int,List)", "b.Msg", "ACCEPTS", "syntactic") in flow
+    assert ("a.Svc#handle(Msg,int,List)", "b.Msg", "RETURNS", "syntactic") in flow
+    assert ("a.Svc#handle(Msg,int,List)", "b.Item", "ACCEPTS", "inferred") in flow          # a type argument
+    assert ("a.Svc#last", "b.Msg", "FIELD_OF", "syntactic") in flow
+    assert ("a.Svc#items", "b.Item", "FIELD_OF", "inferred") in flow
+    assert not any(t.endswith(".int") for _, t, _, _ in flow)                              # primitives never count
+    assert sum(1 for f in flow if f[0] == "a.Svc#handle(Msg,int,List)" and f[1] == "b.Msg" and f[2] == "ACCEPTS") == 1  # once per member

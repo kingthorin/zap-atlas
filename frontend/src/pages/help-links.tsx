@@ -8,7 +8,7 @@ const TOP = 15;
 const docLink = (d: Doc) => <Link className="text-indigo-600 hover:underline" to={`/doc/${idPath(d.id)}`}>{d.title}</Link>;
 
 /**
- * The Source page's Help links tab: how help pages link to each other. Hubs (most linked to), dead ends (link to nothing),
+ * The Code explorer's Help links view: how help pages link to each other. Hubs (most linked to), dead ends (link to nothing),
  * and pages nothing links to. With a module selected, only its pages. No help link crosses from one module to another in this data
  * (add-on help links only to its own pages), so there is no cross-add-on section.
  */

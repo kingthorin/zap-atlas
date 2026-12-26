@@ -1,5 +1,8 @@
 import { FileGraph } from "./data";
 
+/** Type flow links (accepts, returns, field of) only belong to the Code explorer; the file pages, blast radius, and cycles count the other links. */
+export const isFlow = (type: string) => type === "ACCEPTS" || type === "RETURNS" || type === "FIELD_OF";
+
 export interface Neighbour { file: number; n: number; types: Map<string, number> }
 export interface FileLinks { out: Neighbour[]; inc: Neighbour[] }
 
@@ -11,7 +14,7 @@ export function neighboursOf(g: FileGraph, file: number, evidence: Set<string>):
     x.n += n; x.types.set(type, (x.types.get(type) ?? 0) + n); m.set(other, x);
   };
   for (const [s, t, type, n, ev] of g.edges) {
-    if (!evidence.has(ev)) continue;
+    if (!evidence.has(ev) || isFlow(type)) continue;
     if (s === file) add(out, t, type, n);
     else if (t === file) add(inc, s, type, n);
   }
@@ -23,7 +26,7 @@ export function neighboursOf(g: FileGraph, file: number, evidence: Set<string>):
 export function degrees(g: FileGraph): { out: Uint32Array; inc: Uint32Array } {
   const out = new Uint32Array(g.files.length), inc = new Uint32Array(g.files.length);
   const seen = new Set<number>();
-  for (const [s, t] of g.edges) { const k = s * g.files.length + t; if (seen.has(k)) continue; seen.add(k); out[s]++; inc[t]++; }
+  for (const [s, t, type] of g.edges) { if (isFlow(type)) continue; const k = s * g.files.length + t; if (seen.has(k)) continue; seen.add(k); out[s]++; inc[t]++; }
   return { out, inc };
 }
 
@@ -37,7 +40,7 @@ export const isTestPath = (path: string) => /\/src\/(test|integrationTest)\//.te
 /** Every file that would be reached by following "depended on by" links from `file`, with the number of steps it takes (1 = directly). */
 export function blast(g: FileGraph, file: number, evidence: Set<string>): { levels: number[][] } {
   const into = new Map<number, number[]>();
-  for (const [s, t, , , ev] of g.edges) if (evidence.has(ev) && s !== t) (into.get(t) ?? into.set(t, []).get(t)!).push(s);
+  for (const [s, t, type, , ev] of g.edges) if (evidence.has(ev) && s !== t && !isFlow(type)) (into.get(t) ?? into.set(t, []).get(t)!).push(s);
   const seen = new Set<number>([file]), levels: number[][] = [];
   let front = [file];
   while (front.length) {
@@ -52,7 +55,7 @@ export function blast(g: FileGraph, file: number, evidence: Set<string>): { leve
 /** Groups of two or more files that depend on each other, directly or through others (Tarjan, iterative), largest first. */
 export function fileCycles(g: FileGraph, keep: (file: number) => boolean = () => true): number[][] {
   const adj: number[][] = g.files.map(() => []);
-  for (const [s, t] of g.edges) if (s !== t && keep(s) && keep(t)) adj[s].push(t);
+  for (const [s, t, type] of g.edges) if (s !== t && !isFlow(type) && keep(s) && keep(t)) adj[s].push(t);
   const n = g.files.length, index = new Int32Array(n).fill(-1), low = new Int32Array(n), on = new Uint8Array(n);
   const stack: number[] = [], out: number[][] = [];
   let counter = 0;
@@ -100,7 +103,8 @@ export function packageGraph(g: FileGraph): PackageGraph {
     pkgs[id].files.push(i); of[i] = id;
   });
   const seen = new Set<number>(), links = new Map<number, Map<number, number>>();
-  for (const [s, t] of g.edges) {
+  for (const [s, t, type] of g.edges) {
+    if (isFlow(type)) continue;
     const a = of[s], b = of[t];
     if (a < 0 || b < 0 || a === b) continue;
     const k = s * g.files.length + t;
