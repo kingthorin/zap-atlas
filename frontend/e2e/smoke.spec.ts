@@ -1726,15 +1726,38 @@ test("code explorer diagram: a type opens to its members with the calls between 
   await expect(canvas.getByRole("button", { name: /^supportsDb\(String\)\s*method/ })).toBeVisible();
 });
 
+test("code explorer tracing: every named flow finds a path", async ({ page }) => {
+  await page.goto("code");
+  const menu = page.getByRole("button", { name: /^Named flow:/ });
+  const list = page.locator(".cc-flow-menu");
+  await menu.click();
+  const groups = await list.locator(".cc-flow-group").allTextContents();
+  expect(groups.length).toBeGreaterThanOrEqual(5);
+  const flows: [string, string][] = [];
+  for (const g of groups) {
+    await list.locator(".cc-flow-group", { hasText: g.replace("›", "").trim() }).click();
+    for (const t of await list.locator(".cc-flow-items button").allTextContents()) flows.push([g.replace("›", "").trim(), t]);
+  }
+  expect(flows.length).toBeGreaterThanOrEqual(18);
+  for (const [g, title] of flows) {
+    if (!(await list.count())) await menu.click();
+    await list.locator(".cc-flow-group", { hasText: g }).click();
+    await list.locator(".cc-flow-items").getByRole("button", { name: title, exact: true }).click();
+    await expect(page.getByRole("status"), title).toContainText(/the (\d+ )?shortest paths?, \d steps?/);
+  }
+});
+
 test("code explorer tracing: a named flow, a typed path, and expanding a neighbour", async ({ page }) => {
   await page.goto("code");
-  await page.getByRole("combobox", { name: "Named flow:" }).selectOption({ label: "An active scan rule sends a request" });
+  await page.getByRole("button", { name: /^Named flow:/ }).click();
+  await page.getByRole("button", { name: /^Scanning/ }).click();
+  await page.getByRole("button", { name: "A parameter rule sends a request", exact: true }).click();
   await expect(page).toHaveURL(/flow=ascan-request/);
-  await expect(page.getByRole("status")).toContainText("A scan rule extends AbstractPlugin");
-  await expect(page.getByRole("status")).toContainText(/shortest paths?, 2 steps/);
-  const path = page.getByRole("group", { name: /Path diagram for SqlInjectionScanRule/ });
-  await expect(path.getByRole("button", { name: /^AbstractPlugin\s/ })).toBeVisible();
-  await expect(path.getByRole("button", { name: /^HttpSender\s/ })).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("AbstractAppParamPlugin");
+  await expect(page.getByRole("status")).toContainText(/shortest paths?, 4 steps/);
+  const path = page.getByRole("group", { name: /Path diagram for SqlInjectionScanRule#testErrorBasedSqlInjection/ });
+  await expect(path.getByRole("button", { name: /^AbstractPlugin#sendMessageImpl/ })).toBeVisible();
+  await expect(path.getByRole("button", { name: /^HttpSender#sendAndReceive/ })).toBeVisible();
   await page.getByRole("button", { name: "Clear the path" }).click();
   await expect(page).not.toHaveURL(/to=/);
   await page.goto("code?sel=symbol:zaproxy:org.parosproxy.paros.core.proxy.ProxyThread");

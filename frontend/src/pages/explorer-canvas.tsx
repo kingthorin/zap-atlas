@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import CodeCanvas, { LAYER_COLOUR } from "../components/code-canvas";
 import { isBot } from "../components/sweep";
 import { CanvasModel, GENERATION, blastSizes, dominant, expandFocus, filesOfKey, focusModel, isTypeAt, layerOf, levelsOfFiles, levelsOfSymbols, symbolsByFile } from "../lib/canvas";
+import FlowMenu from "../components/flow-menu";
 import { FLOWS } from "../lib/flows";
 import { groupGraph, pathModel, shortestPaths, symbolGraph } from "../lib/trace";
 import { CodeGraph, FileActivity, FileAuthors, loadContributorAliases, loadFileActivity, loadFileAuthors } from "../lib/data";
@@ -181,11 +182,7 @@ export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbo
             </ul>
           )}
         </div>
-        <label className="inline-flex max-w-full items-center gap-1"><span className="text-slate-600">Named flow:</span>
-          <select className="min-w-0 max-w-full rounded border border-slate-400 px-1 py-0.5" value={theFlow?.id ?? ""} onChange={e => { const f = FLOWS.find(x => x.id === e.target.value); if (f) set({ sel: f.from, to: f.to, flow: f.id, exp: "" }); }}>
-            <option value="">Choose…</option>
-            {FLOWS.map(f => <option key={f.id} value={f.id}>{f.title}</option>)}
-          </select></label>
+        <FlowMenu current={theFlow} pick={f => set({ sel: f.from, to: f.to, flow: f.id, exp: "" })} />
       </div>
       {to && (
         <div className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-2 text-sm space-y-1" role="status">

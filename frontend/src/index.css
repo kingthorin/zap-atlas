@@ -176,3 +176,10 @@ html[data-recording] .width-toggle { opacity: .45; pointer-events: none; }
 .dark .cc-expand circle { fill: #1e293b; stroke: #a5b4fc; }
 .dark .cc-expand path { stroke: #c7d2fe; }
 .dark .cc-tip { background: #1e293b; color: #e2e8f0; border-color: #64748b; }
+
+/* Menu entries and group headings in a dropdown: the browser's default grey heading is nearly unreadable on the dark menu. */
+.dark select option, .dark select optgroup { background-color: #1e293b; color: #f1f5f9; }
+.dark select optgroup { font-weight: 700; }
+.dark .cc-flow-menu { background-color: #1e293b; }
+.dark .cc-flow-menu button:hover, .dark .cc-flow-menu .cc-flow-group[aria-expanded="true"] { background-color: #334155; }
+.dark .cc-flow-items { border-color: #475569; }
