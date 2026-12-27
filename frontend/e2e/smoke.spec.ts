@@ -1738,7 +1738,7 @@ test("code explorer tracing: every named flow finds a path", async ({ page }) =>
     await list.locator(".cc-flow-group", { hasText: g.replace("›", "").trim() }).click();
     for (const t of await list.locator(".cc-flow-items button").allTextContents()) flows.push([g.replace("›", "").trim(), t]);
   }
-  expect(flows.length).toBeGreaterThanOrEqual(18);
+  expect(flows.length).toBeGreaterThanOrEqual(28);
   for (const [g, title] of flows) {
     if (!(await list.count())) await menu.click();
     await list.locator(".cc-flow-group", { hasText: g }).click();
