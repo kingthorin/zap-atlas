@@ -93,6 +93,7 @@ export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbo
   const base = want === "levels" ? levels ?? focusOpen : focusOpen ?? levels;
   const used: Mode = base === levels ? "levels" : "focus";
   const shown = to ? trace?.model ?? null : base;
+  const byGen = !!shown?.note?.startsWith("Repositories are placed by generation");
 
   const [activity, setActivity] = useState<FileActivity | null>(null);
   const [authors, setAuthors] = useState<{ files: FileAuthors; display: Map<string, string> } | null>(null);
@@ -198,7 +199,7 @@ export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbo
       )}
       {!shown ? (to ? null : <p className="text-sm text-slate-600">{(sel.level === "symbol" || sel.level === "file") && !cg ? "Waiting for the code graph." : "Nothing to draw here."}</p>) : (<>
         <p className="text-xs text-slate-600">
-          {to ? "Each column is one step along \"depends on\" links; a click on a box makes it the start." : used === "levels" ? "Inside the selection: a click opens a box, the breadcrumbs go back up. Links run left to right, from what uses to what is used; dashed links point back and are part of a cycle." : "The selection in the centre: what depends on it on the left, what it depends on on the right. A click moves the centre; the round button beside a box shows its own neighbours, a step further out."}
+          {to ? "Each column is one step along \"depends on\" links; a click on a box makes it the start." : used === "levels" ? `Inside the selection: a click opens a box, the breadcrumbs go back up. ${byGen ? "Dashed links point back and are part of a cycle." : "Links run left to right, from what uses to what is used; dashed links point back and are part of a cycle."}` : "The selection in the centre: what depends on it on the left, what it depends on on the right. A click moves the centre; the round button beside a box shows its own neighbours, a step further out."}
           {!to && want !== used && ` ${want === "levels" ? "Levels has nothing inside this selection, so Focus is shown." : "Focus has no links here, so Levels is shown."}`}
           {shown.note && ` ${shown.note}`}
         </p>
@@ -211,7 +212,7 @@ export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbo
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-700">
           <span className="text-slate-600">Links:</span>
           {LAYERS.map(l => <span key={l.id} className="inline-flex items-center gap-1"><span aria-hidden="true" className="inline-block h-0.5 w-5" style={{ background: LAYER_COLOUR[l.id] }} />{l.label}</span>)}
-          <span>Each layer has its own line between two boxes; thicker means more links. A solid line runs forward, from the box that uses to the box that is used. A dashed line points back, against that flow, and means the two are part of a cycle.</span>
+          <span>Each layer has its own line between two boxes; thicker means more links. The arrow points at the box that is used. A dashed line points back, against the usual direction, and means the two are part of a cycle.</span>
           {!to && shown.hidden > 0 && <span>{shown.hidden} {used === "levels" ? "smaller items" : "more neighbours"} not drawn{used === "levels" && <> - <button type="button" className="text-indigo-600 hover:underline" onClick={() => setAll(true)}>draw all</button></>}; the lists below have them all.</span>}
           {all && used === "levels" && <button type="button" className="text-indigo-600 hover:underline" onClick={() => setAll(false)}>Draw only the busiest {CAP}</button>}
         </div>
