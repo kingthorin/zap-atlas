@@ -26,7 +26,7 @@ def _find(types: dict, fqn: str, name: str, arity: int, skip_self: bool, seen: s
         return []
     seen.add(fqn)
     if not skip_self:
-        hit = [sid for a, sid in t["methods"].get(name, []) if a == arity]
+        hit = [sid for a, sid in t["methods"].get(name, []) if arity < 0 or a == arity]
         if hit:
             return hit
     for sup in t["supers"]:
@@ -59,6 +59,12 @@ def resolve_call_sites(types: dict, sites: list[CallSite]) -> tuple[list[Relatio
     rets = {sid: fqn for t in types.values() for sid, fqn in t.get("rets", {}).items()}
     out: list[Relationship] = []
     seen: set[tuple[str, str]] = set()
+    abstract = {sid for t in types.values() for sid in t.get("abstract", ())}
+    subs: dict[str, list[str]] = {}
+    for fqn, t in types.items():
+        for sup in t["supers"]:
+            subs.setdefault(sup, []).append(fqn)
+    stats["override_calls"] = 0
     for s in sites:
         chain_exact = True
         if s.chain:
@@ -85,14 +91,42 @@ def resolve_call_sites(types: dict, sites: list[CallSite]) -> tuple[list[Relatio
             stats["type_in_dataset_method_not_found"] += 1
         else:
             kind = "resolved" if len(hit) == 1 and chain_exact else "inferred"
-            stats[kind] += 1
-            for sid in hit:
+            if not s.overrides_only:
+                stats[kind] += 1
+            for sid in ([] if s.overrides_only else hit):
                 if (s.caller, sid) not in seen:
                     seen.add((s.caller, sid))
                     out.append(Relationship(source=s.caller, target=sid, type="CALLS", repository=s.repo,
                                             evidence_type=kind, confidence=1 / len(hit),
                                             source_file=s.path, source_line=s.line))
+            if not s.is_super:   # a call on a method with a body can still run an override in a subtype of the receiver
+                for sid in hit:
+                    if sid in abstract:
+                        continue   # dispatch_relationships links these
+                    for o in _overrides(types, subs, receiver, s.name, s.arity, _params(sid)):
+                        if (s.caller, o) not in seen:
+                            seen.add((s.caller, o))
+                            stats["override_calls"] += 1
+                            out.append(Relationship(source=s.caller, target=o, type="CALLS", repository=s.repo,
+                                                    evidence_type="inferred", confidence=0.5,
+                                                    source_file=s.path, source_line=s.line))
     return out, stats
+
+
+_MAX_OVERRIDES = 25   # a call on a very widely overridden method is left unlinked rather than fanned out
+
+
+def _overrides(types: dict, subs: dict, receiver: str, name: str, arity: int, params: str) -> list[str]:
+    """Methods in subtypes of receiver with this name and parameter types (the receiver's own are found by the caller)."""
+    found, seen, queue = [], {receiver}, list(subs.get(receiver, []))
+    while queue:
+        fqn = queue.pop()
+        if fqn in seen or types[fqn].get("ambiguous"):
+            continue
+        seen.add(fqn)
+        queue += subs.get(fqn, [])
+        found += [d for a, d in types[fqn]["methods"].get(name, []) if a == arity and _params(d) == params]
+    return found if len(found) <= _MAX_OVERRIDES else []
 
 
 def _params(sid: str) -> str:

@@ -156,3 +156,35 @@ def test_dispatch_to_overrides():
     assert ("p.Base#hook(String)", "p.Rule#hook(String)", "DISPATCHES_TO") in got                  # an empty body is a hook to override
     assert not any(s.endswith("start()") for s, _, _ in got)                              # has a body: no link to its overrides
     assert not any(t.endswith("other()") for _, t, _ in got)
+
+
+def test_method_references_count_as_calls():
+    files = {"a/Ref.java": '''package a;
+import java.util.List;
+public class Ref {
+  void scan(List<String> l) { l.forEach(this::each); l.forEach(Ref::stat); l.forEach(super::toString); }
+  void each(String s) {}
+  static void stat(String s) {}
+}
+'''}
+    edges, _stats, results = _run(files)
+    got = {r.target.split("#")[-1].split("(")[0] for r in results[0].relationships if r.type == "CALLS"}
+    got |= {t.split("#")[-1].split("(")[0] for _s, t, _e in _calls(edges)}
+    assert {"each", "stat"} <= got
+    assert "toString" not in got
+
+
+def test_call_on_a_concrete_method_reaches_overrides_but_not_super_or_siblings():
+    files = {
+        "a/Base.java": "package a;\npublic class Base { void start() { run(); } void run() { x(); } void x() {} }\n",
+        "a/Kid.java": "package a;\npublic class Kid extends Base { void run() { super.run(); } }\n",
+        "a/Twin.java": "package a;\npublic class Twin extends Base { void run() { y(); } void y() {} }\n",
+        "a/Use.java": "package a;\npublic class Use { void go(Kid k) { k.run(); } void any(Base b) { b.run(); } }\n",
+    }
+    edges, _stats, _ = _run(files)
+    got = {(e.source.split("#")[-1].split("(")[0], e.target.split("#")[0].split(".")[-1]) for e in edges
+           if e.target.split("#")[-1].startswith("run(")}
+    assert ("start", "Kid") in got and ("start", "Twin") in got   # this.run() in Base
+    assert ("go", "Kid") in got and ("go", "Twin") not in got                                 # Kid has no Twin below it
+    assert ("any", "Kid") in got and ("any", "Twin") in got
+    assert not any(a == "run" and b == "Twin" for a, b in got)                                # super.run() in Kid stays in Base

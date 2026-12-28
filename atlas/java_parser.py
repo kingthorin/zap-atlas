@@ -77,6 +77,8 @@ class CallSite:
     start_at_supers: bool = False
     fallbacks: tuple = ()   # classes from `import static` to try when the receiver type has no such method
     chain: tuple = ()       # (name, arity) of each call between the receiver and this call, innermost first
+    is_super: bool = False  # super.m(): runs that method, not an override
+    overrides_only: bool = False   # already linked to the method in its own type; only look for overrides below it
 
 
 _PRIMITIVES = {"void", "boolean", "byte", "char", "short", "int", "long", "float", "double"}
@@ -387,6 +389,13 @@ class JavaParser:
                 ctx.calls.append(_Call(caller, type_qual, _text(n.child_by_field_name("name")),
                                        len(args.named_children) if args is not None else 0,
                                        n.start_point[0] + 1, kind, text, locals_, tuple(reversed(chain))))
+            elif n.type == "method_reference" and n.named_child_count == 2 and n.named_children[1].type == "identifier":
+                obj = n.named_children[0]          # this::m, Type::m or var::m; super::m, X::new and chains are skipped
+                if obj.type != "super":
+                    kind, text = self._receiver(obj)
+                    if kind != "other":
+                        ctx.calls.append(_Call(caller, type_qual, _text(n.named_children[1]), -1,   # arity -1: any
+                                               n.start_point[0] + 1, kind, text, locals_))
             stack.extend(n.children)
 
     def _field_type(self, type_qual: str, name: str, ctx: "_Ctx") -> str | None:
@@ -410,18 +419,24 @@ class JavaParser:
             r.calls_total += 1
             if c.recv_kind in ("self", "super"):
                 cands = [] if c.recv_kind == "super" else \
-                    [sid for arity, sid in ctx.methods.get((c.type_qual, c.name), []) if arity == c.arity]
+                    [sid for arity, sid in ctx.methods.get((c.type_qual, c.name), []) if c.arity < 0 or arity == c.arity]
                 if len(cands) == 1:
                     r.calls_resolved_same_type += 1
                     edge(c.caller, cands[0], "resolved", c.line)
+                    r.call_sites.append(CallSite(ctx.repo, ctx.path, c.caller, c.type_qual, c.name, c.arity, c.line,
+                                                 overrides_only=True))
                 elif cands:
                     r.calls_inferred_same_type += 1
                     for sid in cands:
                         edge(c.caller, sid, "inferred", c.line, 1 / len(cands))
+                    if c.recv_kind == "self":
+                        r.call_sites.append(CallSite(ctx.repo, ctx.path, c.caller, c.type_qual, c.name, c.arity, c.line,
+                                                     overrides_only=True))
                 else:  # maybe inherited or statically imported: finish in the cross-file pass
                     static = tuple(ctx.static_explicit.get(c.name, [])) or tuple(ctx.static_wild)
                     r.call_sites.append(CallSite(ctx.repo, ctx.path, c.caller, c.type_qual, c.name, c.arity,
-                                                 c.line, start_at_supers=True, fallbacks=static))
+                                                 c.line, start_at_supers=True, fallbacks=static,
+                                                 is_super=c.recv_kind == "super"))
                 continue
             kind, chain = c.recv_kind, ()
             if kind.startswith("chain:"):

@@ -1706,7 +1706,7 @@ test("code explorer diagram: Levels opens a box, Focus centres the selection, co
   await expect(page).toHaveURL(/mode=focus/);
   const focus = page.getByRole("group", { name: /Focus diagram for commonlib/ });
   await expect(focus.getByRole("button", { name: /^zap\s*zaproxy/ }).first()).toBeVisible();     // what it depends on (and, through overridden methods, what depends on it)
-  await expect(focus.getByRole("button", { name: /^ascanrules\s*zap-extensions/ })).toBeVisible();     // what depends on it
+  await expect(focus.getByRole("button", { name: /^ascanrules\s*zap-extensions/ }).first()).toBeVisible();     // what depends on it
   await page.getByRole("radio", { name: "Owner" }).click();
   await expect(page).toHaveURL(/colour=owner/);
   await expect(page.getByText(/Each box takes the person with the most commits/)).toBeVisible();
