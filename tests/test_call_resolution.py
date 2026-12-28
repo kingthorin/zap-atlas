@@ -133,3 +133,26 @@ def test_chained_calls_follow_declared_return_types():
     assert stats["chain_not_followed"] == 4
     assert not any(e.target.endswith("size()") for e in edges)
     assert not any(e.target.endswith("Over#f(int)") or e.target.endswith("Over#f(long)") for e in edges if "apply" in e.target)
+
+
+def test_dispatch_to_overrides():
+    from atlas.call_resolution import dispatch_relationships
+    parser = JavaParser()
+    files = {
+        "p/Plugin.java": "package p;\npublic interface Plugin { void scan(); void add(int x); void add(String s); }\n",
+        "p/Base.java": "package p;\npublic abstract class Base implements Plugin { public void add(int x) {} public void start() { run(); } public void run() {} public void hook(String s) {} }\n",
+        "p/Rule.java": "package p;\npublic class Rule extends Base { public void scan() {} public void add(String s) {} public void other() {} public void start() {} public void hook(String s) { System.out.println(s); } }\n",
+        "p/Other.java": "package p;\npublic class Other extends Base { public void scan() {} public void start() {} }\n",
+    }
+    types = {}
+    for path, src in files.items():
+        types.update(parser.parse_file("fix", "sha", path, src).types)
+    got = {(r.source.split("fix:")[-1], r.target.split("fix:")[-1], r.type) for r in dispatch_relationships(types)}
+    assert ("p.Plugin#scan()", "p.Rule#scan()", "DISPATCHES_TO") in got
+    assert ("p.Plugin#scan()", "p.Other#scan()", "DISPATCHES_TO") in got                  # every implementation, past Base
+    assert ("p.Plugin#add(int)", "p.Base#add(int)", "DISPATCHES_TO") in got
+    assert ("p.Plugin#add(String)", "p.Rule#add(String)", "DISPATCHES_TO") in got        # same arity, told apart by parameter type
+    assert ("p.Plugin#add(int)", "p.Rule#add(String)", "DISPATCHES_TO") not in got
+    assert ("p.Base#hook(String)", "p.Rule#hook(String)", "DISPATCHES_TO") in got                  # an empty body is a hook to override
+    assert not any(s.endswith("start()") for s, _, _ in got)                              # has a body: no link to its overrides
+    assert not any(t.endswith("other()") for _, t, _ in got)

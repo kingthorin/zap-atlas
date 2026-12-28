@@ -18,7 +18,7 @@ from pathlib import Path
 
 from atlas.config import AtlasConfig
 from atlas.schema import TYPE_FLOW_TYPES
-from atlas.call_resolution import resolve_call_sites
+from atlas.call_resolution import dispatch_relationships, resolve_call_sites
 from atlas.ecosystem import discover_ecosystem
 from atlas.git_history import extract as extract_history
 from atlas.languages import count_languages
@@ -440,7 +440,10 @@ class AtlasGenerator:
         """Calls on typed receivers, then module-level USES_API edges from resolved cross-repo imports."""
         edges, call_stats = resolve_call_sites(self.java_types, self.call_sites)
         self.rows[CHUNK_RELS] += [asdict(e) for e in edges]
+        dispatch = dispatch_relationships(self.java_types)
+        self.rows[CHUNK_RELS] += [asdict(e) for e in dispatch]
         self.java_coverage["calls"] = call_stats
+        self.java_coverage["dispatch_edges"] = len(dispatch)
         mods: dict[str, list[tuple[str, str]]] = {}
         for m in self.rows[CHUNK_MODULES]:
             mods.setdefault(m["repository"], []).append((m["path"], m["id"]))

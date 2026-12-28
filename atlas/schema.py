@@ -53,6 +53,7 @@ RELATIONSHIP_TYPES = [
     "ACCEPTS",
     "RETURNS",
     "FIELD_OF",
+    "DISPATCHES_TO",
 ]
 
 # Type flow: a method accepts or returns a type, a field holds one. Only between types the dataset declares.

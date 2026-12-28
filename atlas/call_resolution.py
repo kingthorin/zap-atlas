@@ -93,3 +93,53 @@ def resolve_call_sites(types: dict, sites: list[CallSite]) -> tuple[list[Relatio
                                             evidence_type=kind, confidence=1 / len(hit),
                                             source_file=s.path, source_line=s.line))
     return out, stats
+
+
+def _params(sid: str) -> str:
+    """The parameter types of a method id, as written in its signature."""
+    return sid[sid.index("(") + 1:sid.rindex(")")] if "(" in sid else ""
+
+
+def dispatch_relationships(types: dict) -> list[Relationship]:
+    """A method without a body (abstract, in an interface, or an empty hook) to every method that implements or overrides it.
+
+    A call on such a method can run any of them, so the link lets a path continue from the call to the code that runs. Methods that
+    have a body are not linked to their overrides: a call on them usually means that method (``super.start()``), and linking
+    would join unrelated siblings. The match is the same name and the same parameter types as written, so an overload with other
+    parameter types is not linked, and a parameter written as a type variable in the declaration is missed. Constructors are left out.
+    """
+    out: list[Relationship] = []
+    seen: set[tuple[str, str]] = set()
+    abstract = {sid for t in types.values() for sid in t.get("abstract", ())}
+    if not abstract:
+        return out
+
+    def ancestors(fqn: str) -> list[str]:
+        order, queue, visited = [], list(types[fqn]["supers"]), {fqn}
+        while queue:
+            sup = queue.pop(0)
+            if sup in visited or sup not in types or types[sup].get("ambiguous"):
+                continue
+            visited.add(sup)
+            order.append(sup)
+            queue += types[sup]["supers"]
+        return order
+
+    for fqn, t in types.items():
+        if t.get("ambiguous"):
+            continue
+        ups = None
+        for name, entries in t["methods"].items():
+            if name == fqn.rsplit(".", 1)[-1]:   # a constructor
+                continue
+            for arity, sid in entries:
+                params = _params(sid)
+                if ups is None:
+                    ups = ancestors(fqn)
+                for sup in ups:
+                    for a, d in types[sup]["methods"].get(name, []):
+                        if a == arity and d in abstract and _params(d) == params and (d, sid) not in seen:
+                            seen.add((d, sid))
+                            out.append(Relationship(source=d, target=sid, type="DISPATCHES_TO", repository=sid.split(":", 2)[1],
+                                                    evidence_type="resolved"))
+    return out

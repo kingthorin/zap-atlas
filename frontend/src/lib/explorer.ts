@@ -31,9 +31,9 @@ export const selKey = {
   file: (repo: string, path: string) => `file:${repo}:${path}`,
 };
 
-/** Connection layers the canvas can switch on and off; each lists the link types it covers. Type flow: a method accepts or returns a type, a field holds one. */
+/** Connection layers the canvas can switch on and off; each lists the link types it covers. Overrides: a method links to the methods that override it, so a call on it can be followed to the code that runs. Type flow: a method accepts or returns a type, a field holds one. */
 export const LAYERS = [
-  { id: "calls", label: "Calls", types: ["CALLS"], on: true },
+  { id: "calls", label: "Calls and overrides", types: ["CALLS", "DISPATCHES_TO"], on: true },
   { id: "inherit", label: "Inheritance and API", types: ["EXTENDS", "IMPLEMENTS", "USES_API"], on: true },
   { id: "imports", label: "Imports and references", types: ["IMPORTS", "REFERENCES"], on: false },
   { id: "typeflow", label: "Type flow", types: ["ACCEPTS", "RETURNS", "FIELD_OF"], on: true },

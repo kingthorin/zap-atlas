@@ -167,7 +167,7 @@ export function loadFileGraph(): Promise<FileGraph> {
  * code_graph.json: every symbol as a number and the links between symbols as flat integer arrays (see atlas/sharding.py).
  * `file` indexes FileGraph.files; `parent` is a member's type or -1; `edges` is flat [source, target, type, evidence, count, ...].
  */
-export interface CodeGraph { repos: string[]; kinds: string[]; types: string[]; evidence: string[]; names: string[]; repo: number[]; kind: number[]; file: number[]; line: number[]; parent: number[]; edges: number[] }
+export interface CodeGraph { repos: string[]; kinds: string[]; types: string[]; evidence: string[]; names: string[]; repo: number[]; kind: number[]; file: number[]; line: number[]; parent: number[]; edges: number[]; site?: number[] }
 let codeGraphCache: Promise<CodeGraph> | null = null;
 export function loadCodeGraph(): Promise<CodeGraph> {
   if (!codeGraphCache) codeGraphCache = fetchText(`${DATA_DIR}/code_graph.json`).then(t => JSON.parse(t));

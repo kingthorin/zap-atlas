@@ -5,7 +5,7 @@ import { CanvasModel, GENERATION, blastSizes, dominant, expandFocus, filesOfKey,
 import FlowMenu from "../components/flow-menu";
 import { FLOWS } from "../lib/flows";
 import { groupGraph, pathModel, shortestPaths, symbolGraph } from "../lib/trace";
-import { CodeGraph, FileActivity, FileAuthors, loadContributorAliases, loadFileActivity, loadFileAuthors } from "../lib/data";
+import { CodeGraph, FileActivity, FileAuthors, Repo, githubBlob, loadContributorAliases, loadFileActivity, loadFileAuthors, loadRepos } from "../lib/data";
 import { Index, LAYERS, Link as NLink, Neighbours, Sel, contextOf, labelOf, neighboursAt, parseSel, selKey, symbolNeighbours } from "../lib/explorer";
 import { isTestPath, packageOf } from "../lib/file-graph";
 import { useScope } from "../lib/scope";
@@ -76,11 +76,27 @@ export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbo
   const trace = useMemo(() => {
     if (!to || !tg) return null;
     const a = tg.at.get(selected), b = tg.at.get(to);
-    if (a === undefined || b === undefined) return { model: null, reversed: false, steps: 0, count: 0 };
+    if (a === undefined || b === undefined) return { model: null, reversed: false, steps: 0, count: 0, first: [] as number[] };
     let paths = shortestPaths(tg, a, b), reversed = false;
     if (!paths.length) { paths = shortestPaths(tg, b, a); reversed = paths.length > 0; }
-    return { model: paths.length ? pathModel(tg, paths, contextOf, filesOf) : null, reversed, steps: (paths[0]?.length ?? 1) - 1, count: paths.length };
+    return { model: paths.length ? pathModel(tg, paths, contextOf, filesOf) : null, reversed, steps: (paths[0]?.length ?? 1) - 1, count: paths.length, first: paths[0] ?? [] };
   }, [to, tg, selected]);
+  // Where each step of the first path happens in the source: members only (a type-level step stands for many calls).
+  const [repoList, setRepoList] = useState<Repo[]>([]);
+  useEffect(() => { if (to && !repoList.length) loadRepos().then(setRepoList).catch(() => undefined); }, [to]);
+  const sites = useMemo(() => {
+    if (!to || !tg || !cg || isTypeSel || sel.level !== "symbol" || !trace || trace.first.length < 2) return [];
+    const VERB: Record<string, string> = { CALLS: "calls", DISPATCHES_TO: "is overridden by", EXTENDS: "extends", IMPLEMENTS: "implements", ACCEPTS: "accepts", RETURNS: "returns", FIELD_OF: "holds" };
+    const where = (i: number, line: number) => {
+      const [r, path] = ix.g.files[cg.file[i]] ?? [], repo = repoList.find(x => x.name === ix.g.repos[r]);
+      return line > 0 && path ? { text: `${path.split("/").pop()}:${line}`, href: repo ? githubBlob(repo, path, line) : undefined } : null;
+    };
+    return trace.first.slice(1).map((b, k) => {
+      const a = trace.first[k], link = tg.out.get(a)?.get(b), type = link ? [...link.types.keys()][0] : "";
+      const dispatch = type === "DISPATCHES_TO";
+      return { a, b, verb: VERB[type] ?? "uses", at: link?.site ? where(a, link.site) : dispatch ? where(b, cg.line[b]) : where(a, cg.line[a]), callSite: !!link?.site };
+    });
+  }, [to, tg, cg, trace, isTypeSel, sel.level, repoList, ix]);
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!tg || q.length < 2) return [];
@@ -192,6 +208,16 @@ export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbo
               : `${trace.reversed ? `Nothing leads from ${labelOf(selected)} to ${labelOf(to)}, but ${labelOf(to)} leads to ${labelOf(selected)}: ` : `From ${labelOf(selected)} to ${labelOf(to)}: `}${trace.count === 1 ? "the shortest path" : `the ${trace.count} shortest paths`}, ${trace.steps} ${trace.steps === 1 ? "step" : "steps"}.`}
             {" "}<button type="button" className="text-indigo-700 hover:underline" onClick={() => set({ to: "", flow: "" })}>Clear the path</button>
           </p>
+          {sites.length > 0 && (
+            <ol aria-label="Where each step happens" className="list-decimal pl-5 space-y-0.5">
+              {sites.map(x => (
+                <li key={`${x.a}-${x.b}`}>
+                  {labelOf(tg!.keys[x.a])} {x.verb} {labelOf(tg!.keys[x.b])}
+                  {x.at && <>{" "}({x.callSite ? "call at " : "declared at "}{x.at.href ? <a className="text-indigo-700 hover:underline" href={x.at.href} target="_blank" rel="noreferrer">{x.at.text}</a> : x.at.text})</>}
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
       )}
       {!shown ? (to ? null : <p className="text-sm text-slate-600">{(sel.level === "symbol" || sel.level === "file") && !cg ? "Waiting for the code graph." : "Nothing to draw here."}</p>) : (<>

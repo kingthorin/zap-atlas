@@ -7,13 +7,14 @@ import { Index, Level, groupOf, labelOf } from "./explorer";
  * paths from A to B along "depends on" links. A breadth-first search over these arrays takes milliseconds (143,476 symbol links),
  * so it runs in the page.
  */
-export interface TGraph { keys: string[]; at: Map<string, number>; out: Map<number, Map<number, { n: number; types: Map<string, number> }>> }
+export interface TGraph { keys: string[]; at: Map<string, number>; out: Map<number, Map<number, { n: number; types: Map<string, number>; site?: number }>> }
 
-const add = (g: TGraph, s: number, t: number, type: string, n: number) => {
+const add = (g: TGraph, s: number, t: number, type: string, n: number, site = 0) => {
   if (s === t) return;
   const row = g.out.get(s) ?? g.out.set(s, new Map()).get(s)!;
   const l = row.get(t) ?? row.set(t, { n: 0, types: new Map() }).get(t)!;
   l.n += n; l.types.set(type, (l.types.get(type) ?? 0) + n);
+  if (site && type === "CALLS" && (!l.site || site < l.site)) l.site = site;   // the first line in the caller that makes the call
 };
 
 /** Modules, packages, or files of the chosen repositories, with file links added up between them. */
@@ -37,7 +38,7 @@ export function symbolGraph(cg: CodeGraph, types: Set<string>, evidence: Set<str
   const evIdx = new Set(cg.evidence.map((e, i) => (evidence.has(e) ? i : -1)).filter(i => i >= 0));
   const roll = (i: number) => (asTypes && cg.parent[i] >= 0 ? cg.parent[i] : i);
   const e = cg.edges;
-  for (let k = 0; k < e.length; k += 5) if (typeIdx.has(e[k + 2]) && evIdx.has(e[k + 3])) add(g, roll(e[k]), roll(e[k + 1]), cg.types[e[k + 2]], e[k + 4]);
+  for (let k = 0; k < e.length; k += 5) if (typeIdx.has(e[k + 2]) && evIdx.has(e[k + 3])) add(g, roll(e[k]), roll(e[k + 1]), cg.types[e[k + 2]], e[k + 4], asTypes ? 0 : cg.site?.[k / 5] ?? 0);
   if (asTypes) for (let i = 0; i < keys.length; i++) if (!isTypeAt(cg, i)) g.at.delete(keys[i]);
   return g;
 }

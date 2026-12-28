@@ -97,7 +97,7 @@ class JavaFileResult:
     calls_resolved_same_type: int = 0
     calls_inferred_same_type: int = 0
     call_sites: list[CallSite] = field(default_factory=list)
-    # qualified type name -> {"id", "supers": [qualified names], "methods": {name: [(arity, id)]}, "rets": {method id: qualified return type}}
+    # qualified type name -> {"id", "supers": [qualified names], "methods": {name: [(arity, id)]}, "rets": {method id: qualified return type}, "abstract": [ids of methods without a body]}
     types: dict = field(default_factory=dict)
 
 
@@ -132,7 +132,8 @@ class JavaParser:
         for qual, raw in ctx.type_supers.items():
             r.types[qual] = {"id": ctx.type_ids[qual], "supers": [self._fqn(t, ctx) for t in raw],
                              "methods": {n: v for (tq, n), v in ctx.methods.items() if tq == qual},
-                             "rets": {sid: self._fqn(t, ctx) for sid, t in ctx.rets.get(qual, {}).items()}}
+                             "rets": {sid: self._fqn(t, ctx) for sid, t in ctx.rets.get(qual, {}).items()},
+                             "abstract": sorted(ctx.abstract.get(qual, ()))}
         return r
 
     def _fqn(self, name: str, ctx: "_Ctx") -> str:
@@ -281,6 +282,9 @@ class JavaParser:
         s = self._symbol(ctx, sid, f"{type_qual}#{sig}", "constructor" if is_ctor else "method", sig, node)
         self._rel(ctx, type_sid, sid, "CONTAINS", "resolved", s.start_line)
         ctx.methods.setdefault((type_qual, name), []).append((len(ptypes), sid))
+        body = node.child_by_field_name("body")
+        if not is_ctor and (body is None or all(c.type in ("line_comment", "block_comment") for c in body.named_children)):
+            ctx.abstract.setdefault(type_qual, set()).add(sid)   # no body (abstract, interface) or an empty one (a hook to override)
         for t in flow_params:
             self._flow(ctx, sid, t, "ACCEPTS", s.start_line)
         rt = node.child_by_field_name("type")
@@ -449,6 +453,7 @@ class _Ctx:
         self.methods: dict[tuple[str, str], list[tuple[int, str]]] = {}
         self.calls: list[_Call] = []
         self.rets: dict[str, dict[str, str]] = {}      # type -> {method id: erased return type}
+        self.abstract: dict[str, set[str]] = {}         # type -> ids of its methods that have no body
         self.top_level: list[tuple[str, str]] = []
         self.declared: dict[str, str] = {}      # simple name -> qualified name, types declared in this file
         self.type_ids: dict[str, str] = {}

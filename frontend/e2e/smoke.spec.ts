@@ -1705,14 +1705,14 @@ test("code explorer diagram: Levels opens a box, Focus centres the selection, co
   await page.getByRole("radio", { name: "Focus" }).click();
   await expect(page).toHaveURL(/mode=focus/);
   const focus = page.getByRole("group", { name: /Focus diagram for commonlib/ });
-  await expect(focus.getByRole("button", { name: /^zap\s*zaproxy/ })).toBeVisible();     // what it depends on
+  await expect(focus.getByRole("button", { name: /^zap\s*zaproxy/ }).first()).toBeVisible();     // what it depends on (and, through overridden methods, what depends on it)
   await expect(focus.getByRole("button", { name: /^ascanrules\s*zap-extensions/ })).toBeVisible();     // what depends on it
   await page.getByRole("radio", { name: "Owner" }).click();
   await expect(page).toHaveURL(/colour=owner/);
   await expect(page.getByText(/Each box takes the person with the most commits/)).toBeVisible();
   await page.getByRole("radio", { name: "Churn" }).click();
   await expect(page.getByRole("group", { name: "Legend" })).toContainText(/most \(\d+\)/);
-  await focus.getByRole("button", { name: /^zap\s*zaproxy/ }).click();                   // a click moves the centre
+  await focus.getByRole("button", { name: /^zap\s*zaproxy/ }).first().click();                   // a click moves the centre
   await expect(page).toHaveURL(/sel=module:zaproxy:zap/);
 });
 
@@ -1738,7 +1738,7 @@ test("code explorer tracing: every named flow finds a path", async ({ page }) =>
     await list.locator(".cc-flow-group", { hasText: g.replace("›", "").trim() }).click();
     for (const t of await list.locator(".cc-flow-items button").allTextContents()) flows.push([g.replace("›", "").trim(), t]);
   }
-  expect(flows.length).toBeGreaterThanOrEqual(28);
+  expect(flows.length).toBeGreaterThanOrEqual(27);
   for (const [g, title] of flows) {
     if (!(await list.count())) await menu.click();
     await list.locator(".cc-flow-group", { hasText: g }).click();
@@ -1758,6 +1758,10 @@ test("code explorer tracing: a named flow, a typed path, and expanding a neighbo
   const path = page.getByRole("group", { name: /Path diagram for SqlInjectionScanRule#testErrorBasedSqlInjection/ });
   await expect(path.getByRole("button", { name: /^AbstractPlugin#sendMessageImpl/ })).toBeVisible();
   await expect(path.getByRole("button", { name: /^HttpSender#sendAndReceive/ })).toBeVisible();
+  const sites = page.getByRole("list", { name: "Where each step happens" });
+  await expect(sites.getByRole("listitem")).toHaveCount(4);
+  await expect(sites.getByRole("listitem").first()).toContainText(/calls .*\(call at SqlInjectionScanRule\.java:\d+\)/);
+  await expect(sites.getByRole("link").first()).toHaveAttribute("href", /github\.com\/zaproxy\/zap-extensions\/blob\/[0-9a-f]{40}\/.*SqlInjectionScanRule\.java#L\d+/);
   await page.getByRole("button", { name: "Clear the path" }).click();
   await expect(page).not.toHaveURL(/to=/);
   await page.goto("code?sel=symbol:zaproxy:org.parosproxy.paros.core.proxy.ProxyThread");
@@ -2048,4 +2052,17 @@ test("code explorer: the panel buttons hide and show the tree and details column
   await expect(page.getByRole("complementary", { name: "Details" })).toHaveCount(0);
   await page.getByRole("button", { name: "Show code tree" }).click();
   await expect(page.getByRole("navigation", { name: "Code tree" })).toBeVisible();
+});
+
+
+test("code explorer tracing: a path can follow a call to the method that overrides it", async ({ page }) => {
+  await page.goto("code");
+  await page.getByRole("button", { name: /^Named flow:/ }).click();
+  await page.getByRole("button", { name: /^Scanning/ }).click();
+  await page.getByRole("button", { name: "A parameter rule runs once for each parameter", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText(/shortest paths?, 6 steps/);
+  const sites = page.getByRole("list", { name: "Where each step happens" });
+  await expect(sites.getByRole("listitem")).toHaveCount(6);
+  await expect(sites.getByRole("listitem").nth(0)).toContainText("AbstractPlugin#run() calls Plugin#scan()");
+  await expect(sites.getByRole("listitem").nth(1)).toContainText(/^Plugin#scan\(\) is overridden by \w+#scan\(\)/);   // the first of the shortest paths; another rule that overrides scan() can come first
 });

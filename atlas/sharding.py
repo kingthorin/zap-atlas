@@ -29,7 +29,7 @@ MODULE_GRAPH = "module_graph.json"
 FILE_GRAPH = "file_graph.json"
 CODE_GRAPH = "code_graph.json"
 # Links kept in the code graph: the ones a developer follows between symbols (structure and module-level links are elsewhere).
-CODE_EDGE_TYPES = ("CALLS", "USES_API", "EXTENDS", "IMPLEMENTS", "IMPORTS", "REFERENCES", "ACCEPTS", "RETURNS", "FIELD_OF")
+CODE_EDGE_TYPES = ("CALLS", "USES_API", "EXTENDS", "IMPLEMENTS", "IMPORTS", "REFERENCES", "ACCEPTS", "RETURNS", "FIELD_OF", "DISPATCHES_TO")
 SKIP_EDGE_TYPES = {"CONTAINS", "PART_OF"}
 
 
@@ -159,8 +159,9 @@ def _write_code_graph(output_dir: Path, repos: list[str], symbols: list[dict], r
 
     Symbols are sorted by (repository, file path, start line, id), and ``file`` indexes the files of file_graph.json (the same
     (repository, path) order). ``parent`` is the type a member belongs to, or -1. ``edges`` is flat: source, target, type index,
-    evidence index, count, for each distinct (source, target, type, evidence). Links to anything not declared here (libraries,
-    the JDK) are left out, as are links of a symbol to itself.
+    evidence index, count, for each distinct (source, target, type, evidence). ``site`` has one number for each edge, in the same
+    order: the line of the first place the source uses the target (0 when unknown); for a call that is a line of the source's file.
+    Links to anything not declared here (libraries, the JDK) are left out, as are links of a symbol to itself.
     """
     rows = sorted(symbols, key=lambda s: (s["repository"], file_path(s["file"]), s.get("start_line") or 0, s["id"]))
     at = {s["id"]: i for i, s in enumerate(rows)}
@@ -169,15 +170,22 @@ def _write_code_graph(output_dir: Path, repos: list[str], symbols: list[dict], r
     kinds = sorted({s.get("kind", "") for s in rows})
     evidence = sorted({r.get("evidence_type") or "resolved" for r in rels if r["type"] in CODE_EDGE_TYPES})
     edges: Counter = Counter()
+    first_line: dict[tuple, int] = {}
     for r in rels:
         if r["type"] not in CODE_EDGE_TYPES:
             continue
         a, b = at.get(r["source"]), at.get(r["target"])
         if a is not None and b is not None and a != b:
-            edges[(a, b, CODE_EDGE_TYPES.index(r["type"]), evidence.index(r.get("evidence_type") or "resolved"))] += 1
+            k = (a, b, CODE_EDGE_TYPES.index(r["type"]), evidence.index(r.get("evidence_type") or "resolved"))
+            edges[k] += 1
+            line = r.get("source_line") or 0
+            if line and (not first_line.get(k) or line < first_line[k]):
+                first_line[k] = line
     flat: list[int] = []
-    for (a, b, t, e), n in sorted(edges.items()):
-        flat += [a, b, t, e, n]
+    site: list[int] = []
+    for k, n in sorted(edges.items()):
+        flat += [*k, n]
+        site.append(first_line.get(k, 0))
     doc = {"repos": repos, "kinds": kinds, "types": list(CODE_EDGE_TYPES), "evidence": evidence,
            "names": [s.get("qualified_name") or s["id"].split(":", 2)[2] for s in rows],
            "repo": [repos.index(s["repository"]) for s in rows],
@@ -185,7 +193,7 @@ def _write_code_graph(output_dir: Path, repos: list[str], symbols: list[dict], r
            "file": [fat[(s["repository"], file_path(s["file"]))] for s in rows],
            "line": [s.get("start_line") or 0 for s in rows],
            "parent": [at.get(s["id"].split("#")[0], -1) if "#" in s["id"] else -1 for s in rows],
-           "edges": flat}
+           "edges": flat, "site": site}
     (output_dir / CODE_GRAPH).write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     return CODE_GRAPH
 

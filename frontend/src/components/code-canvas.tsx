@@ -4,7 +4,7 @@ import { CanvasModel, NODE_H, NODE_W, layerOf } from "../lib/canvas";
 /** Link colours by layer; the same in the legend. */
 export const LAYER_COLOUR: Record<string, string> = { calls: "#6366f1", inherit: "#059669", imports: "#d97706", typeflow: "#e11d48" };
 const LAYER_ORDER = Object.keys(LAYER_COLOUR), LANE = 7;
-const words = (types: Map<string, number>) => [...types].sort((a, b) => b[1] - a[1]).map(([t, c]) => `${t.toLowerCase().replace(/_/g, " ")} ${c}`).join(", ");
+const words = (types: Map<string, number>) => [...types].sort((a, b) => b[1] - a[1]).map(([t, c]) => `${(t === "DISPATCHES_TO" ? "overridden by" : t.toLowerCase().replace(/_/g, " "))} ${c}`).join(", ");
 
 /**
  * Draws a canvas model as SVG: boxes for nodes (filled by the chosen colour mode), curved links coloured by layer and as thick as
@@ -71,7 +71,7 @@ export default function CodeCanvas({ model, fills, rings, selected, pick, label,
               const dim = hot !== null && e.s !== hot && e.t !== hot;
               return lanes.map((layer, k) => {
                 const types = byLayer.get(layer)!, n = [...types.values()].reduce((a, b) => a + b, 0);
-                const head = `${nodes[e.s].label} → ${nodes[e.t].label}`, lines = [`${layer === "typeflow" ? "Type flow" : layer === "inherit" ? "Inheritance and API" : layer === "imports" ? "Imports and references" : "Calls"}: ${words(types)}`, ...(e.back ? ["Points back: the two are part of a cycle."] : [])];
+                const head = `${nodes[e.s].label} → ${nodes[e.t].label}`, lines = [`${layer === "typeflow" ? "Type flow" : layer === "inherit" ? "Inheritance and API" : layer === "imports" ? "Imports and references" : "Calls and overrides"}: ${words(types)}`, ...(e.back ? ["Points back: the two are part of a cycle."] : [])];
                 const d = path(e.s, e.t, e.back, (k - (lanes.length - 1) / 2) * LANE);
                 return (
                   <g key={`${i}-${layer}`} onMouseMove={ev => showAt(ev.clientX, ev.clientY + 14, head, lines)} onMouseLeave={() => setTip(null)}>
