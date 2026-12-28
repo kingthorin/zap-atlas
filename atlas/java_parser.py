@@ -78,6 +78,7 @@ class CallSite:
     fallbacks: tuple = ()   # classes from `import static` to try when the receiver type has no such method
     chain: tuple = ()       # (name, arity) of each call between the receiver and this call, innermost first
     is_super: bool = False  # super.m(): runs that method, not an override
+    field_path: tuple = ()   # a.b.m(): the fields to follow from the receiver type before the call (here b)
     overrides_only: bool = False   # already linked to the method in its own type; only look for overrides below it
 
 
@@ -135,7 +136,8 @@ class JavaParser:
             r.types[qual] = {"id": ctx.type_ids[qual], "supers": [self._fqn(t, ctx) for t in raw],
                              "methods": {n: v for (tq, n), v in ctx.methods.items() if tq == qual},
                              "rets": {sid: self._fqn(t, ctx) for sid, t in ctx.rets.get(qual, {}).items()},
-                             "abstract": sorted(ctx.abstract.get(qual, ()))}
+                             "abstract": sorted(ctx.abstract.get(qual, ())),
+                             "fields": {n: self._fqn(t, ctx) for n, t in ctx.fields.get(qual, {}).items()}}
         return r
 
     def _fqn(self, name: str, ctx: "_Ctx") -> str:
@@ -455,11 +457,23 @@ class JavaParser:
                 recv_type = self._field_type(c.type_qual, c.recv_text, ctx)
             elif kind in ("type", "qualified"):
                 recv_type = c.recv_text
+            fields: tuple = ()
+            if kind == "qualified" and "." in c.recv_text:      # plugin.parent.m(): the first name is a variable or field, the rest are fields
+                head, *rest = c.recv_text.split(".")
+                if head == "this" and rest:
+                    head, *rest = rest
+                    declared = None
+                else:
+                    declared = (c.locals or {}).get(head)
+                ht = (next(iter(declared)) if declared is not None and len(declared) == 1 and not next(iter(declared)).startswith("?")
+                      else None if declared is not None else self._field_type(c.type_qual, head, ctx))
+                if ht and rest:
+                    recv_type, fields = ht, tuple(rest)
             if recv_type is None:
                 r.unresolved_calls += 1
             else:
                 r.call_sites.append(CallSite(ctx.repo, ctx.path, c.caller, self._fqn(recv_type, ctx), c.name,
-                                             c.arity, c.line, chain=chain))
+                                             c.arity, c.line, chain=chain, field_path=fields))
 
 
 class _Ctx:

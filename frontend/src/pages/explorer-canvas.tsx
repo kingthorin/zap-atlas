@@ -34,10 +34,10 @@ function folderOf(key: string): string {
 const hash = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); };
 
 /** The diagram view: Levels or Focus on the selection, coloured by folder, churn, blast radius, layer, or owner, with a legend. */
-export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbours, types, evidence, repos, tests, fileIdx, pick, mode, setMode, colour, setColour, all, setAll, to, exp, flow, set }: {
+export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbours, types, evidence, repos, tests, fileIdx, pick, mode, setMode, colour, setColour, all, setAll, to, via, alt, exp, flow, set }: {
   ix: Index; sel: Sel; selected: string; cg: CodeGraph | null; cgIndex: Map<string, number> | null; neighbours: Neighbours | null; types: Set<string>; evidence: Set<string>; repos: Set<string>; tests: boolean;
   fileIdx: number; pick: (k: string) => void; mode: Mode | null; setMode: (m: Mode) => void; colour: Colour; setColour: (c: Colour) => void; all: boolean; setAll: (b: boolean) => void;
-  to: string; exp: Set<string>; flow: string; set: (next: Record<string, string>) => void;
+  to: string; via: string; alt: string; exp: Set<string>; flow: string; set: (next: Record<string, string>) => void;
 }) {
   const scope = useScope();
   const byFile = useMemo(() => (cg ? symbolsByFile(cg) : null), [cg]);
@@ -73,43 +73,83 @@ export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbo
     if (sel.level === "symbol") return cg ? symbolGraph(cg, types, evidence, isTypeSel) : null;
     return groupGraph(ix, sel.level, types, evidence, repos, f => tests || !isTestPath(ix.g.files[f][1]));
   }, [needGraph, sel.level, cg, types, evidence, isTypeSel, ix, repos, tests]);
+  // Waypoints (`via`, joined by |) make the path a walk: the shortest path for each leg, end to end. `alt` ends branch from the last waypoint.
+  const waypoints = useMemo(() => via.split("|").filter(Boolean), [via]);
+  const branches = useMemo(() => alt.split("|").filter(Boolean), [alt]);
   const trace = useMemo(() => {
     if (!to || !tg) return null;
-    const a = tg.at.get(selected), b = tg.at.get(to);
-    if (a === undefined || b === undefined) return { model: null, reversed: false, steps: 0, count: 0, first: [] as number[] };
-    let paths = shortestPaths(tg, a, b), reversed = false;
-    if (!paths.length) { paths = shortestPaths(tg, b, a); reversed = paths.length > 0; }
-    return { model: paths.length ? pathModel(tg, paths, contextOf, filesOf) : null, reversed, steps: (paths[0]?.length ?? 1) - 1, count: paths.length, first: paths[0] ?? [] };
-  }, [to, tg, selected]);
+    const ids = [selected, ...waypoints, to].map(k => tg.at.get(k));
+    const none = { model: null, reversed: false, steps: 0, count: 0, all: [] as number[][], failed: "" };
+    if (ids.some(i => i === undefined)) return none;
+    const leg = (a: number, b: number) => shortestPaths(tg, a, b, 1)[0];
+    if (!waypoints.length && !branches.length) {
+      let paths = shortestPaths(tg, ids[0]!, ids[1]!), reversed = false;
+      if (!paths.length) { paths = shortestPaths(tg, ids[1]!, ids[0]!); reversed = paths.length > 0; }
+      return { model: paths.length ? pathModel(tg, paths, contextOf, filesOf) : null, reversed, steps: (paths[0]?.length ?? 1) - 1, count: paths.length, all: paths, failed: "" };
+    }
+    let walk: number[] = [ids[0]!];
+    for (let k = 1; k < ids.length; k++) {
+      const p = leg(ids[k - 1]!, ids[k]!);
+      if (!p) return { ...none, failed: `No path from ${labelOf([selected, ...waypoints][k - 1])} to ${labelOf([...waypoints, to][k - 1])}, a stop on this flow, with these layers.` };
+      walk = [...walk, ...p.slice(1)];
+    }
+    const all = [walk];
+    const base = [selected, ...waypoints][waypoints.length];            // a branch with no start of its own leaves from the last stop
+    for (const b of branches) {
+      const stops = b.includes("~") ? b.split("~") : [base, b];          // "A~B~C": from A (a stop on the walk, or a start of its own) to B, then to C
+      const ids2 = stops.map(k => tg.at.get(k));
+      if (ids2.some(i => i === undefined)) continue;
+      const at0 = walk.indexOf(ids2[0]!);
+      let cur: number[] | null = at0 >= 0 ? walk.slice(0, at0 + 1) : [ids2[0]!];
+      for (let k = 1; k < ids2.length && cur; k++) { const p = leg(ids2[k - 1]!, ids2[k]!); cur = p ? [...cur, ...p.slice(1)] : null; }
+      if (cur) all.push(cur);
+    }
+    return { model: pathModel(tg, all, contextOf, filesOf), reversed: false, steps: walk.length - 1, count: all.length, all, failed: "" };
+  }, [to, tg, selected, waypoints, branches]);
   // Where each step of the first path happens in the source: members only (a type-level step stands for many calls).
   const [repoList, setRepoList] = useState<Repo[]>([]);
   useEffect(() => { if (to && !repoList.length) loadRepos().then(setRepoList).catch(() => undefined); }, [to]);
   const sites = useMemo(() => {
-    if (!to || !tg || !cg || isTypeSel || sel.level !== "symbol" || !trace || trace.first.length < 2) return [];
+    if (!to || !tg || !cg || isTypeSel || sel.level !== "symbol" || !trace || !trace.all.length || trace.all[0].length < 2) return [];
     const VERB: Record<string, string> = { CALLS: "calls", DISPATCHES_TO: "is overridden by", EXTENDS: "extends", IMPLEMENTS: "implements", ACCEPTS: "accepts", RETURNS: "returns", FIELD_OF: "holds" };
     const where = (i: number, line: number) => {
       const [r, path] = ix.g.files[cg.file[i]] ?? [], repo = repoList.find(x => x.name === ix.g.repos[r]);
       return line > 0 && path ? { text: `${path.split("/").pop()}:${line}`, href: repo ? githubBlob(repo, path, line) : undefined } : null;
     };
-    return trace.first.slice(1).map((b, k) => {
-      const a = trace.first[k], link = tg.out.get(a)?.get(b), type = link ? [...link.types.keys()][0] : "";
+    const steps: [number, number][] = [], seen = new Set<string>();
+    for (const p of trace.all.slice(0, waypoints.length || branches.length ? undefined : 1)) p.slice(1).forEach((b, k) => { const id = `${p[k]},${b}`; if (!seen.has(id)) { seen.add(id); steps.push([p[k], b]); } });
+    return steps.map(([a, b]) => {
+      const link = tg.out.get(a)?.get(b), type = link ? [...link.types.keys()][0] : "";
       const dispatch = type === "DISPATCHES_TO";
       return { a, b, verb: VERB[type] ?? "uses", at: link?.site ? where(a, link.site) : dispatch ? where(b, cg.line[b]) : where(a, cg.line[a]), callSite: !!link?.site };
     });
-  }, [to, tg, cg, trace, isTypeSel, sel.level, repoList, ix]);
+  }, [to, tg, cg, trace, isTypeSel, sel.level, repoList, ix, waypoints, branches]);
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!tg || q.length < 2) return [];
     const hits = tg.keys.filter(k => k !== selected && tg.at.has(k) && labelOf(k).toLowerCase().includes(q));
     return hits.sort((x, y) => Number(!labelOf(x).toLowerCase().startsWith(q)) - Number(!labelOf(y).toLowerCase().startsWith(q)) || labelOf(x).length - labelOf(y).length).slice(0, 8);
   }, [tg, query, selected]);
-  const theFlow = FLOWS.find(f => f.id === flow && f.from === selected && f.to === to);
+  const theFlow = FLOWS.find(f => f.id === flow && f.from === selected && f.to === to && (f.via ?? []).join("|") === via && (f.alt ?? []).join("|") === alt);
 
   // Levels when the selection has something inside it to show, otherwise Focus; the address can ask for either. A path wins over both.
   const want: Mode = mode ?? (levels && levels.nodes.length > 1 ? "levels" : "focus");
   const base = want === "levels" ? levels ?? focusOpen : focusOpen ?? levels;
   const used: Mode = base === levels ? "levels" : "focus";
   const shown = to ? trace?.model ?? null : base;
+  // On a path, a box becomes the new start only when a path from it still reaches the next stop; otherwise a click just marks it.
+  const stuck = useMemo(() => {
+    const out = new Set<string>();
+    if (!to || !tg || !shown) return out;
+    const goal = tg.at.get(waypoints[0] ?? to);
+    for (const n of shown.nodes) {
+      const id = tg.at.get(n.key);
+      if (id === undefined || goal === undefined || id === goal) { out.add(n.key); continue; }
+      const ok = shortestPaths(tg, id, goal, 1).length > 0 || (!waypoints.length && !branches.length && shortestPaths(tg, goal, id, 1).length > 0);
+      if (!ok) out.add(n.key);
+    }
+    return out;
+  }, [to, tg, shown, waypoints, branches]);
   const byGen = !!shown?.note?.startsWith("Repositories are placed by generation");
 
   const [activity, setActivity] = useState<FileActivity | null>(null);
@@ -193,31 +233,21 @@ export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbo
           <span id="cc-path-help" className="sr-only">Type two or more letters, then pick a result to draw the shortest paths from the selection to it.</span>
           {matches.length > 0 && (
             <ul aria-label="Path targets" className="absolute z-10 mt-1 w-80 rounded border border-slate-400 bg-white shadow-lg text-sm">
-              {matches.map(k => <li key={k}><button type="button" className="w-full text-left px-2 py-1 hover:bg-indigo-50" onClick={() => { setQuery(""); set({ to: k, flow: "" }); }}>
+              {matches.map(k => <li key={k}><button type="button" className="w-full text-left px-2 py-1 hover:bg-indigo-50" onClick={() => { setQuery(""); set({ to: k, via: "", alt: "", flow: "" }); }}>
                 <span className="text-indigo-700 break-all">{labelOf(k)}</span> <span className="text-xs text-slate-500 break-all">{contextOf(k)}</span></button></li>)}
             </ul>
           )}
         </div>
-        <FlowMenu current={theFlow} pick={f => set({ sel: f.from, to: f.to, flow: f.id, exp: "" })} />
+        <FlowMenu current={theFlow} pick={f => set({ sel: f.from, to: f.to, via: (f.via ?? []).join("|"), alt: (f.alt ?? []).join("|"), flow: f.id, exp: "" })} />
       </div>
       {to && (
-        <div className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-2 text-sm space-y-1" role="status">
-          {theFlow && <p><strong>{theFlow.title}.</strong> {theFlow.text}</p>}
+        <div className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-2 text-sm [overflow-wrap:anywhere]" role="status">
           <p>
-            {!tg ? "Working out the paths…" : !trace?.model ? `No path from ${labelOf(selected)} to ${labelOf(to)} with these layers, either way.`
+            {!tg ? "Working out the paths…" : !trace?.model ? (trace?.failed || `No path from ${labelOf(selected)} to ${labelOf(to)} with these layers, either way.`)
+              : waypoints.length || branches.length ? `From ${labelOf(selected)} to ${labelOf(to)}, through ${waypoints.map(labelOf).join(", ") || "no other stop"}${trace.count > 1 ? `, with ${trace.count - 1} ${trace.count === 2 ? "branch" : "branches"}` : ""}: ${trace.steps} ${trace.steps === 1 ? "step" : "steps"}.`
               : `${trace.reversed ? `Nothing leads from ${labelOf(selected)} to ${labelOf(to)}, but ${labelOf(to)} leads to ${labelOf(selected)}: ` : `From ${labelOf(selected)} to ${labelOf(to)}: `}${trace.count === 1 ? "the shortest path" : `the ${trace.count} shortest paths`}, ${trace.steps} ${trace.steps === 1 ? "step" : "steps"}.`}
-            {" "}<button type="button" className="text-indigo-700 hover:underline" onClick={() => set({ to: "", flow: "" })}>Clear the path</button>
+            {" "}<button type="button" className="text-indigo-700 hover:underline" onClick={() => set({ to: "", via: "", alt: "", flow: "" })}>Clear the path</button>
           </p>
-          {sites.length > 0 && (
-            <ol aria-label="Where each step happens" className="list-decimal pl-5 space-y-0.5">
-              {sites.map(x => (
-                <li key={`${x.a}-${x.b}`}>
-                  {labelOf(tg!.keys[x.a])} {x.verb} {labelOf(tg!.keys[x.b])}
-                  {x.at && <>{" "}({x.callSite ? "call at " : "declared at "}{x.at.href ? <a className="text-indigo-700 hover:underline" href={x.at.href} target="_blank" rel="noreferrer">{x.at.text}</a> : x.at.text})</>}
-                </li>
-              ))}
-            </ol>
-          )}
         </div>
       )}
       {!shown ? (to ? null : <p className="text-sm text-slate-600">{(sel.level === "symbol" || sel.level === "file") && !cg ? "Waiting for the code graph." : "Nothing to draw here."}</p>) : (<>
@@ -226,7 +256,7 @@ export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbo
           {!to && want !== used && ` ${want === "levels" ? "Levels has nothing inside this selection, so Focus is shown." : "Focus has no links here, so Levels is shown."}`}
           {shown.note && ` ${shown.note}`}
         </p>
-        <CodeCanvas model={shown} fills={paint?.fills ?? []} rings={paint && "rings" in paint ? paint.rings : undefined} selected={selected} pick={pick} label={`${to ? "Path" : used === "levels" ? "Levels" : "Focus"} diagram for ${labelOf(selected)}`}
+        <CodeCanvas model={shown} fills={paint?.fills ?? []} rings={paint && "rings" in paint ? paint.rings : undefined} selected={selected} pick={pick} stuck={to ? stuck : undefined} label={`${to ? "Path" : used === "levels" ? "Levels" : "Focus"} diagram for ${labelOf(selected)}`}
           expand={!to && used === "focus" ? { open: k => exp.has(k), toggle: k => { const n = new Set(exp); n.has(k) ? n.delete(k) : n.add(k); set({ exp: [...n].join("|") }); } } : undefined} />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-700" aria-label="Legend" role="group">
           {paint?.legend.map(l => <span key={l.text} className="inline-flex items-center gap-1"><span aria-hidden="true" className="inline-block h-3 w-4 rounded-sm border border-slate-500" style={{ background: l.swatch }} />{l.text}</span>)}
@@ -240,6 +270,21 @@ export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbo
           {all && used === "levels" && <button type="button" className="text-indigo-600 hover:underline" onClick={() => setAll(false)}>Draw only the busiest {CAP}</button>}
         </div>
       </>)}
+      {to && (theFlow || sites.length > 0) && (
+        <section aria-label="About this path" className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-2 text-sm space-y-1">
+          {theFlow && <p><strong>{theFlow.title}.</strong> {theFlow.text}</p>}
+          {sites.length > 0 && (
+            <ol aria-label="Where each step happens" className="list-decimal pl-5 space-y-0.5 [overflow-wrap:anywhere]">
+              {sites.map(x => (
+                <li key={`${x.a}-${x.b}`}>
+                  {labelOf(tg!.keys[x.a])} {x.verb} {labelOf(tg!.keys[x.b])}
+                  {x.at && <>{" "}({x.callSite ? "call at " : "declared at "}{x.at.href ? <a className="text-indigo-700 hover:underline" href={x.at.href} target="_blank" rel="noreferrer">{x.at.text}</a> : x.at.text})</>}
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      )}
     </section>
   );
 }

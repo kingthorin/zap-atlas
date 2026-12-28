@@ -188,3 +188,41 @@ def test_call_on_a_concrete_method_reaches_overrides_but_not_super_or_siblings()
     assert ("go", "Kid") in got and ("go", "Twin") not in got                                 # Kid has no Twin below it
     assert ("any", "Kid") in got and ("any", "Twin") in got
     assert not any(a == "run" and b == "Twin" for a, b in got)                                # super.run() in Kid stays in Base
+
+
+def test_inherited_member_type_names_resolve():
+    files = {
+        "a/Outer.java": "package a;\npublic class Outer { public interface Script { void run(); } }\n",
+        "b/Sub.java": '''package b;
+import a.Outer;
+public class Sub extends Outer {
+  public class Inner { void go(Script s) { s.run(); } }
+}
+''',
+    }
+    edges, _stats, _ = _run(files)
+    assert any(e.source.endswith("Inner#go(Script)") and e.target.endswith("Outer.Script#run()") for e in edges)
+
+
+def test_field_chains_and_inherited_nested_return_types_are_followed():
+    files = {
+        "a/Host.java": "package a;\npublic class Host { public void found(int x) {} }\n",
+        "a/Plugin.java": '''package a;
+public abstract class Plugin {
+  Host parent;
+  public class Builder { Plugin plugin; public void raise() { plugin.parent.found(1); } }
+  public Builder newAlert() { return new Builder(); }
+}
+''',
+        "b/Rule.java": '''package b;
+import a.Plugin;
+public class Rule extends Plugin {
+  private Builder build() { return newAlert(); }
+  void scan() { build().raise(); }
+}
+''',
+    }
+    edges, _stats, _ = _run(files)
+    got = {(e.source.split("#")[-1], e.target.split("#")[-1]) for e in edges}
+    assert ("raise()", "found(int)") in got      # plugin.parent.found(...): variable, then field, then the call
+    assert ("scan()", "raise()") in got          # build().raise(): build() returns Builder, which Rule inherits from Plugin

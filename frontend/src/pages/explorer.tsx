@@ -247,8 +247,8 @@ export default function ExplorerPage() {
                   <>Drawing symbols and their links needs the code graph (about 1.4 MB). <button type="button" className="text-indigo-600 hover:underline" onClick={loadCg}>Load the code graph</button></>)}</p>
               )}
               <ExplorerCanvas ix={ix} sel={sel} selected={selected} cg={cg} cgIndex={cgIndex} neighbours={neighbours} types={types} evidence={evidence} repos={repos} tests={tests} fileIdx={fileIdx} pick={pick}
-                mode={mode} setMode={m => put({ mode: m, to: "", flow: "" })} colour={colour} setColour={c => put({ colour: c === "folder" ? "" : c })} all={params.get("all") === "1"} setAll={b => put({ all: b ? "1" : "" })}
-                to={params.get("to") ?? ""} exp={new Set((params.get("exp") ?? "").split("|").filter(Boolean))} flow={params.get("flow") ?? ""} set={put} />
+                mode={mode} setMode={m => put({ mode: m, to: "", via: "", alt: "", flow: "" })} colour={colour} setColour={c => put({ colour: c === "folder" ? "" : c })} all={params.get("all") === "1"} setAll={b => put({ all: b ? "1" : "" })}
+                to={params.get("to") ?? ""} via={params.get("via") ?? ""} alt={params.get("alt") ?? ""} exp={new Set((params.get("exp") ?? "").split("|").filter(Boolean))} flow={params.get("flow") ?? ""} set={put} />
               {neighbours && (
                 <div className="grid gap-4 xl:grid-cols-2">
                   <Side title="Depends on" rows={neighbours.out} pick={pick} note={sel.level === "all" ? "Links from each repository to the others, added up." : undefined} />

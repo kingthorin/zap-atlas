@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { FLOWS } from "../src/lib/flows";
 
 // Every page must load real data: no error box, no script errors, no failed data requests.
 test.beforeEach(async ({ page }) => {
@@ -1738,12 +1739,14 @@ test("code explorer tracing: every named flow finds a path", async ({ page }) =>
     await list.locator(".cc-flow-group", { hasText: g.replace("›", "").trim() }).click();
     for (const t of await list.locator(".cc-flow-items button").allTextContents()) flows.push([g.replace("›", "").trim(), t]);
   }
-  expect(flows.length).toBeGreaterThanOrEqual(27);
+  expect(flows.length).toBeGreaterThanOrEqual(17);
   for (const [g, title] of flows) {
     if (!(await list.count())) await menu.click();
     await list.locator(".cc-flow-group", { hasText: g }).click();
     await list.locator(".cc-flow-items").getByRole("button", { name: title, exact: true }).click();
-    await expect(page.getByRole("status"), title).toContainText(/the (\d+ )?shortest paths?, \d steps?/);
+    await expect(page.getByRole("status"), title).toContainText(/the (\d+ )?shortest paths?, \d+ steps?|through .*: \d+ steps?/);
+    const want = FLOWS.find(f => f.title === title)?.alt?.length ?? 0;                      // every branch of the flow is drawn, none dropped
+    if (want) await expect(page.getByRole("status"), title).toContainText(`with ${want} ${want === 1 ? "branch" : "branches"}`);
   }
 });
 
@@ -1751,19 +1754,21 @@ test("code explorer tracing: a named flow, a typed path, and expanding a neighbo
   await page.goto("code");
   await page.getByRole("button", { name: /^Named flow:/ }).click();
   await page.getByRole("button", { name: /^Scanning/ }).click();
-  await page.getByRole("button", { name: "A parameter rule sends a request", exact: true }).click();
+  await page.getByRole("button", { name: "An active scan rule runs, sends requests, and raises an alert", exact: true }).click();
   await expect(page).toHaveURL(/flow=ascan-request/);
-  await expect(page.getByRole("status")).toContainText("AbstractAppParamPlugin");
-  await expect(page.getByRole("status")).toContainText(/shortest paths?, 4 steps/);
-  const path = page.getByRole("group", { name: /Path diagram for SqlInjectionScanRule#testErrorBasedSqlInjection/ });
-  await expect(path.getByRole("button", { name: /^AbstractPlugin#sendMessageImpl/ })).toBeVisible();
-  await expect(path.getByRole("button", { name: /^HttpSender#sendAndReceive/ })).toBeVisible();
+  await expect(page).toHaveURL(/via=/);
+  await expect(page.getByRole("region", { name: "About this path" })).toContainText("AbstractAppParamPlugin");
+  await expect(page.getByRole("status")).toContainText(/through .*CrlfInjectionScanRule#scan.*: \d+ steps/);   // a walk through waypoints, end to end
+  const path = page.getByRole("group", { name: /Path diagram for AbstractPlugin#run/ });
+  await expect(path.getByRole("button", { name: /^TableAlert#write/ }).first()).toBeVisible();
+  await expect(path.getByRole("button", { name: /^AbstractPlugin#sendMessageImpl/ }).first()).toBeVisible();
+  await expect(path.getByRole("button", { name: /^HttpSender#sendAndReceive/ }).first()).toBeVisible();
   const sites = page.getByRole("list", { name: "Where each step happens" });
-  await expect(sites.getByRole("listitem")).toHaveCount(4);
-  await expect(sites.getByRole("listitem").first()).toContainText(/calls .*\(call at SqlInjectionScanRule\.java:\d+\)/);
-  await expect(sites.getByRole("link").first()).toHaveAttribute("href", /github\.com\/zaproxy\/zap-extensions\/blob\/[0-9a-f]{40}\/.*SqlInjectionScanRule\.java#L\d+/);
+  expect(await sites.getByRole("listitem").count()).toBeGreaterThanOrEqual(10);
+  await expect(sites.getByRole("listitem").first()).toContainText(/calls .*\(call at AbstractPlugin\.java:\d+\)/);
+  await expect(sites.getByRole("link").first()).toHaveAttribute("href", /github\.com\/zaproxy\/zaproxy\/blob\/[0-9a-f]{40}\/.*AbstractPlugin\.java#L\d+/);
   await page.getByRole("button", { name: "Clear the path" }).click();
-  await expect(page).not.toHaveURL(/to=/);
+  await expect(page).not.toHaveURL(/to=|via=/);
   await page.goto("code?sel=symbol:zaproxy:org.parosproxy.paros.core.proxy.ProxyThread");
   await page.getByRole("searchbox", { name: "Path to:" }).fill("ProxyListener");
   await page.getByRole("list", { name: "Path targets" }).getByRole("button", { name: /^ProxyListener/ }).first().click();
@@ -2059,10 +2064,33 @@ test("code explorer tracing: a path can follow a call to the method that overrid
   await page.goto("code");
   await page.getByRole("button", { name: /^Named flow:/ }).click();
   await page.getByRole("button", { name: /^Scanning/ }).click();
-  await page.getByRole("button", { name: "A parameter rule runs once for each parameter", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText(/shortest paths?, 6 steps/);
+  await page.getByRole("button", { name: "An active scan rule runs, sends requests, and raises an alert", exact: true }).click();
   const sites = page.getByRole("list", { name: "Where each step happens" });
-  await expect(sites.getByRole("listitem")).toHaveCount(6);
   await expect(sites.getByRole("listitem").nth(0)).toContainText("AbstractPlugin#run() calls Plugin#scan()");
   await expect(sites.getByRole("listitem").nth(1)).toContainText(/^Plugin#scan\(\) is overridden by \w+#scan\(\)/);   // the first of the shortest paths; another rule that overrides scan() can come first
+});
+
+test("code explorer tracing: a flow with waypoints and branches draws every part", async ({ page }) => {
+  await page.goto("code");
+  await page.getByRole("button", { name: /^Named flow:/ }).click();
+  await page.getByRole("button", { name: /^Authentication/ }).click();
+  await page.getByRole("button", { name: "Browser Based Authentication logs a user in", exact: true }).click();
+  await expect(page).toHaveURL(/alt=/);
+  await expect(page.getByRole("status")).toContainText(/with 2 branches/);
+  const path = page.getByRole("group", { name: /Path diagram for User#authenticate/ });
+  for (const m of [/^BrowserBasedAuthenticationMethod#authenticateImpl/, /^AuthUtils#fillPassword/, /^ExtensionSelenium#getWebDriver/, /^AuthenticationHelper#notifyOutputAuthSuccessful/])
+    await expect(path.getByRole("button", { name: m })).toBeVisible();
+});
+
+test("code explorer tracing: a box with no path onward is only marked, the diagram stays", async ({ page }) => {
+  await page.goto("code");
+  await page.getByRole("button", { name: /^Named flow:/ }).click();
+  await page.getByRole("button", { name: /^Scanning/ }).click();
+  await page.getByRole("button", { name: "Passive scanning runs the scan rules", exact: true }).click();
+  const path = page.getByRole("group", { name: /Path diagram for ExtensionPassiveScan2/ });
+  const end = path.getByRole("button", { name: /^PluginPassiveScanner/ });
+  await end.click();
+  await expect(page).toHaveURL(/to=/);
+  await expect(path).toBeVisible();
+  await expect(end).toBeVisible();
 });

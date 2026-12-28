@@ -10,20 +10,26 @@ const words = (types: Map<string, number>) => [...types].sort((a, b) => b[1] - a
  * Draws a canvas model as SVG: boxes for nodes (filled by the chosen colour mode), curved links coloured by layer and as thick as
  * their count. Hovering or focusing a node fades what it is not linked to; a click or Enter picks it. Zoom with the buttons.
  */
-export default function CodeCanvas({ model, fills, rings, selected, pick, label, expand }: {
+export default function CodeCanvas({ model, fills, rings, selected, pick, stuck, label, expand }: {
   model: CanvasModel; fills: string[]; rings?: boolean[]; selected: string; pick: (key: string) => void; label: string;
+  /** Path only: boxes with nowhere further to go. A click marks one and leaves the diagram as it is. */
+  stuck?: Set<string>;
   /** Focus only: a round button on the outer side of each box shows or hides that box's own neighbours. */
   expand?: { open: (key: string) => boolean; toggle: (key: string) => void };
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
+  const [marked, setMarked] = useState<string | null>(null);
   const [hot, setHot] = useState<number | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number; head: string; lines: string[] } | null>(null);
-  const showAt = (x: number, y: number, head: string, lines: string[]) => setTip({ x, y, head, lines });
+  // While the diagram scrolls, boxes slide under a still pointer; reacting to that re-renders the whole SVG on every frame and makes the scroll stutter.
+  const quiet = useRef(0);
+  const calm = () => performance.now() < quiet.current;
+  const showAt = (x: number, y: number, head: string, lines: string[]) => { if (!calm()) setTip({ x, y, head, lines }); };
   const showFor = (el: Element, head: string, lines: string[]) => { const b = el.getBoundingClientRect(); showAt(b.left + b.width / 2, b.bottom, head, lines); };
-  const fit = () => { const w = box.current?.clientWidth ?? model.width; setScale(Math.max(0.85, Math.min(1, (w - 4) / (model.width + 60)))); };
-  useLayoutEffect(fit, [model]);
-  useEffect(() => { setHot(null); setTip(null); }, [model]);
+  const fit = () => { const w = box.current?.clientWidth ?? model.width; setScale(Math.max(0.6, Math.min(1, (w - 4) / (model.width + 60)))); };
+  useLayoutEffect(() => setScale(1), [model]);   // full size, so text and lines stay readable; a wide diagram scrolls (Fit shrinks it, to 60% at most)
+  useEffect(() => { setHot(null); setTip(null); setMarked(null); }, [model]);
   const near = new Set<number>();
   if (hot !== null) { near.add(hot); for (const e of model.edges) if (e.s === hot || e.t === hot) { near.add(e.s); near.add(e.t); } }
   const [grabbing, setGrabbing] = useState(false);
@@ -31,6 +37,8 @@ export default function CodeCanvas({ model, fills, rings, selected, pick, label,
   const startPan = (ev: React.PointerEvent<HTMLDivElement>) => {
     const el = box.current;
     if (!el || ev.button !== 0 || (ev.target as Element).closest(".cc-node, .cc-expand")) return;
+    const r = el.getBoundingClientRect();
+    if (ev.clientX - r.left >= el.clientWidth || ev.clientY - r.top >= el.clientHeight) return;   // the scroll bars are the browser's own: leave them alone
     const x = ev.clientX, y = ev.clientY, left = el.scrollLeft, top = el.scrollTop;
     setGrabbing(true);
     const move = (m: PointerEvent) => { el.scrollLeft = left - (m.clientX - x); el.scrollTop = top - (m.clientY - y); };
@@ -39,7 +47,8 @@ export default function CodeCanvas({ model, fills, rings, selected, pick, label,
     ev.preventDefault();
   };
   const nodes = model.nodes;
-  const nodeTip = (n: CanvasModel["nodes"][number]) => [...(n.sub ? [n.sub.trim()] : []), n.centre ? "The selection." : n.weight ? `${n.weight} links to or from the selection here.` : "", n.centre ? "" : "Click to make it the selection."].filter(Boolean);
+  const act = (n: CanvasModel["nodes"][number]) => { if (n.centre) return; if (stuck?.has(n.key)) setMarked(n.key); else pick(n.key); };
+  const nodeTip = (n: CanvasModel["nodes"][number]) => [...(n.sub ? [n.sub.trim()] : []), n.centre ? "The selection." : n.weight ? `${n.weight} links to or from the selection here.` : "", n.centre ? "" : stuck?.has(n.key) ? "No path continues from here, so a click only marks it." : "Click to make it the selection."].filter(Boolean);
   const path = (s: number, t: number, back: boolean, dy: number) => {
     const a = nodes[s], b = nodes[t], ay = a.y + NODE_H / 2 + dy, by = b.y + NODE_H / 2 + dy;
     if (!back && b.x > a.x) { const x1 = a.x + NODE_W, x2 = b.x, dx = Math.max(40, (x2 - x1) / 2); return `M${x1},${ay} C${x1 + dx},${ay} ${x2 - dx},${by} ${x2},${by}`; }
@@ -56,7 +65,7 @@ export default function CodeCanvas({ model, fills, rings, selected, pick, label,
         <span className="tabular-nums text-slate-500">{Math.round(scale * 100)}%</span>
         <span className="text-slate-500">Drag the background to move around.</span>
       </div>
-      <div ref={box} onPointerDown={startPan} style={{ cursor: grabbing ? "grabbing" : "grab" }} className="code-canvas overflow-auto rounded-xl border border-slate-300 bg-white max-h-[75vh]">
+      <div ref={box} onPointerDown={startPan} onScroll={() => { quiet.current = performance.now() + 150; setTip(t => (t ? null : t)); }} style={{ cursor: grabbing ? "grabbing" : "grab", overscrollBehavior: "contain" }} className="code-canvas overflow-auto rounded-xl border border-slate-300 bg-white max-h-[85vh]">
         <svg role="group" aria-label={label} width={(model.width + 60) * scale} height={(model.height + 40) * scale} viewBox={`0 0 ${model.width + 60} ${model.height + 40}`} preserveAspectRatio="xMinYMin meet">
           <defs>
             <clipPath id="cc-clip"><rect x={4} width={NODE_W - 10} height={NODE_H} /></clipPath>
@@ -75,7 +84,7 @@ export default function CodeCanvas({ model, fills, rings, selected, pick, label,
                 const d = path(e.s, e.t, e.back, (k - (lanes.length - 1) / 2) * LANE);
                 return (
                   <g key={`${i}-${layer}`} onMouseMove={ev => showAt(ev.clientX, ev.clientY + 14, head, lines)} onMouseLeave={() => setTip(null)}>
-                    <path d={d} fill="none" stroke={LAYER_COLOUR[layer]} strokeWidth={Math.min(5, 1 + Math.log2(n) / 1.5)} strokeDasharray={e.back ? "5 4" : undefined} opacity={dim ? 0.08 : 0.7} markerEnd={`url(#cc-arrow-${layer})`} />
+                    <path d={d} fill="none" stroke={LAYER_COLOUR[layer]} strokeWidth={Math.min(5, 1.5 + Math.log2(n) / 1.5)} strokeDasharray={e.back ? "5 4" : undefined} opacity={dim ? 0.08 : 0.85} markerEnd={`url(#cc-arrow-${layer})`} />
                     <path d={d} fill="none" stroke="transparent" strokeWidth={10} />
                   </g>
                 );
@@ -85,12 +94,12 @@ export default function CodeCanvas({ model, fills, rings, selected, pick, label,
           <g>
             {nodes.map((n, i) => {
               const dim = hot !== null && !near.has(i);
-              const isSel = n.key === selected || n.centre;
+              const isSel = n.key === selected || n.centre || n.key === marked;
               return (
                 <g key={`${n.key}-${i}`} className="cc-node" role="button" tabIndex={0} transform={`translate(${n.x},${n.y})`} opacity={dim ? 0.3 : 1}
-                  onMouseEnter={() => setHot(i)} onMouseMove={ev => showAt(ev.clientX, ev.clientY + 14, n.label, nodeTip(n))} onMouseLeave={() => { setHot(null); setTip(null); }}
+                  onMouseEnter={() => { if (!calm()) setHot(i); }} onMouseMove={ev => showAt(ev.clientX, ev.clientY + 14, n.label, nodeTip(n))} onMouseLeave={() => { setHot(null); setTip(null); }}
                   onFocus={ev => { setHot(i); showFor(ev.currentTarget, n.label, nodeTip(n)); }} onBlur={() => { setHot(null); setTip(null); }}
-                  onClick={() => !n.centre && pick(n.key)} onKeyDown={ev => { if ((ev.key === "Enter" || ev.key === " ") && !n.centre) { ev.preventDefault(); pick(n.key); } }}>
+                  onClick={() => act(n)} onKeyDown={ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); act(n); } }}>
                   <rect width={NODE_W} height={NODE_H} rx={6} fill={fills[i] ?? "#e2e8f0"} stroke={isSel ? "#4338ca" : rings?.[i] ? "#7c3aed" : "#64748b"} strokeWidth={isSel || rings?.[i] ? 3 : 1} />
                   <text clipPath="url(#cc-clip)" fontSize={14}>
                     <tspan x={8} y={n.sub ? 19 : 27} className="cc-label" fontWeight={isSel ? 700 : 500}>{n.label}</tspan>

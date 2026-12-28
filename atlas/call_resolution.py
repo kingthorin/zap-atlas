@@ -13,6 +13,8 @@ candidate, else ``inferred``.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from atlas.java_parser import CallSite
 from atlas.schema import Relationship
 
@@ -48,7 +50,46 @@ def _follow(types: dict, rets: dict[str, str], start: str, chain: tuple) -> tupl
             return None, False
         exact = exact and len(hit) == 1
         cur = next(iter(returned))
+        if cur not in types:   # a nested type the declaring class inherits, named by its simple name
+            cur = _member_type(types, hit[0], cur.rsplit(".", 1)[-1]) or cur
     return cur, exact
+
+
+def _field_type_of(types: dict, fqn: str, name: str) -> str | None:
+    """The type of a field of fqn (or inherited from a supertype), when it is in the dataset."""
+    for a in [fqn, *(_ancestors(types, fqn) if fqn in types else [])]:
+        t = types.get(a, {}).get("fields", {}).get(name)
+        if t:
+            if t not in types:
+                t = _member_type(types, types[a]["id"], t.rsplit(".", 1)[-1]) or t
+            return t if t in types else None
+    return None
+
+
+def _ancestors(types: dict, fqn: str) -> list[str]:
+    """Every supertype of fqn that is in the dataset, nearest first."""
+    order, queue, visited = [], list(types[fqn]["supers"]), {fqn}
+    while queue:
+        sup = queue.pop(0)
+        if sup in visited or sup not in types or types[sup].get("ambiguous"):
+            continue
+        visited.add(sup)
+        order.append(sup)
+        queue += types[sup]["supers"]
+    return order
+
+
+def _member_type(types: dict, caller: str, simple: str) -> str | None:
+    """A type named by its simple name that the caller's class (or an enclosing class) inherits as a member type."""
+    cur = caller.split(":", 2)[2].split("#")[0] if caller.count(":") >= 2 else ""
+    while cur:
+        if cur in types:
+            for a in [cur, *_ancestors(types, cur)]:
+                cand = f"{a}.{simple}"
+                if cand in types and not types[cand].get("ambiguous"):
+                    return cand
+        cur = cur.rpartition(".")[0]
+    return None
 
 
 def resolve_call_sites(types: dict, sites: list[CallSite]) -> tuple[list[Relationship], dict]:
@@ -67,6 +108,16 @@ def resolve_call_sites(types: dict, sites: list[CallSite]) -> tuple[list[Relatio
     stats["override_calls"] = 0
     for s in sites:
         chain_exact = True
+        if s.field_path:
+            cur = s.receiver_fqn
+            for f in s.field_path:
+                cur = _field_type_of(types, cur, f) if cur in types else None
+                if cur is None:
+                    break
+            if cur is None:
+                stats["chain_not_followed"] += 1
+                continue
+            s = replace(s, receiver_fqn=cur, field_path=())
         if s.chain:
             receiver, chain_exact = _follow(types, rets, s.receiver_fqn, s.chain)
             if receiver is None:
@@ -75,6 +126,8 @@ def resolve_call_sites(types: dict, sites: list[CallSite]) -> tuple[list[Relatio
             stats["chain_followed"] += 1
         else:
             receiver = s.receiver_fqn
+            if receiver not in types and not s.start_at_supers:   # a simple name that an enclosing class inherits as a member type
+                receiver = _member_type(types, s.caller, receiver.rsplit(".", 1)[-1]) or receiver
         hit = _find(types, receiver, s.name, s.arity, s.start_at_supers, set())
         if not hit and s.fallbacks:   # receiver-less call: maybe a statically imported member
             for cls in s.fallbacks:
@@ -148,17 +201,6 @@ def dispatch_relationships(types: dict) -> list[Relationship]:
     if not abstract:
         return out
 
-    def ancestors(fqn: str) -> list[str]:
-        order, queue, visited = [], list(types[fqn]["supers"]), {fqn}
-        while queue:
-            sup = queue.pop(0)
-            if sup in visited or sup not in types or types[sup].get("ambiguous"):
-                continue
-            visited.add(sup)
-            order.append(sup)
-            queue += types[sup]["supers"]
-        return order
-
     for fqn, t in types.items():
         if t.get("ambiguous"):
             continue
@@ -169,7 +211,7 @@ def dispatch_relationships(types: dict) -> list[Relationship]:
             for arity, sid in entries:
                 params = _params(sid)
                 if ups is None:
-                    ups = ancestors(fqn)
+                    ups = _ancestors(types, fqn)
                 for sup in ups:
                     for a, d in types[sup]["methods"].get(name, []):
                         if a == arity and d in abstract and _params(d) == params and (d, sid) not in seen:
