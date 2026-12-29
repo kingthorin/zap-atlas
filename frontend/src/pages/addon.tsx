@@ -4,6 +4,7 @@ import { AddOn, Doc, Milestone, Repo, loadAddons, loadDocs, loadMilestones, load
 import { Loading, ErrorBox, CopyForGitHub } from "../components/ui";
 import { githubBlob } from "../lib/data";
 import MovedFromCore from "../components/migrations";
+import StructureGrade from "../components/structure-grade";
 import { idPath, qv } from "../lib/routes";
 
 const safeUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : undefined);
@@ -63,6 +64,7 @@ export default function AddOnPage() {
         <dd>{mod && <Link className="text-indigo-600 hover:underline" to={`/module/${mod.repository}/${mod.path}`}>{mod.path}</Link>}
           {mod && graphNodes.has(mod.id) && <> · <Link className="text-indigo-600 hover:underline" to={`/graph?sel=${qv(mod.id)}`}>Show in graph</Link></>}</dd>
       </dl>
+      <StructureGrade key={addon.id} addon={addon} addons={data.addons} />
       <MovedFromCore addonId={addon.id} />
       <section>
         <h2 className="text-lg font-semibold mb-1">Depends on ({addon.dependencies.length})</h2>

@@ -1820,8 +1820,19 @@ test("graph: selecting a node on the canvas keeps the Colour by choice", async (
   await page.getByLabel("Colour by").selectOption("language");
   await expect(page).toHaveURL(/colour=language/);
   const box = (await page.locator("canvas").first().boundingBox())!;
-  for (let y = 0.2; y < 0.8 && !/sel=/.test(page.url()); y += 0.05)                  // the layout moves with the data, so look for a node
-    for (let x = 0.2; x < 0.8 && !/sel=/.test(page.url()); x += 0.05) { await page.mouse.move(box.x + box.width * x, box.y + box.height * y); await page.waitForTimeout(50); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(50); }
+  // The layout moves with the data, so hover until the pointer is over a node, then click once: Sigma reads quick
+  // successive clicks as double clicks, which zoom and select nothing.
+  const overNode = () => page.locator('[style*="cursor: pointer"] canvas').count().then(n => n > 0);
+  let found = false;
+  for (let y = 0.2; y < 0.8 && !found; y += 0.025)
+    for (let x = 0.2; x < 0.8 && !found; x += 0.025) {
+      await page.mouse.move(box.x + box.width * x, box.y + box.height * y);
+      await page.waitForTimeout(20);
+      found = await overNode();
+    }
+  expect(found, "a node under the pointer").toBe(true);
+  await page.mouse.down();
+  await page.mouse.up();
   await expect(page).toHaveURL(/sel=/);
   await expect(page).toHaveURL(/colour=language/);
   await expect(page.getByLabel("Colour by")).toHaveValue("language");
@@ -2093,4 +2104,25 @@ test("code explorer tracing: a box with no path onward is only marked, the diagr
   await expect(page).toHaveURL(/to=/);
   await expect(path).toBeVisible();
   await expect(end).toBeVisible();
+});
+
+test("an add-on page grades its structure and shows the inputs and rules", async ({ page }) => {
+  await page.goto("addon/addon:ascanrules");
+  const grade = page.getByRole("region", { name: "Structure grade" });
+  await expect(grade.getByTestId("grade")).toHaveText(/^[A-E]$/);
+  for (const label of ["Circular dependencies", "Coupling", "Possibly dead code (candidates)"]) await expect(grade.getByRole("term").filter({ hasText: label })).toBeVisible();
+  await expect(grade.getByText(/\d+ of \d+ files/).first()).toBeVisible();
+  await grade.getByText("How this is graded").click();
+  await expect(grade.getByRole("row")).toHaveCount(4);
+  await expect(grade.getByText(/Small add-ons: under 5 files/)).toBeVisible();
+  await grade.getByText(/Files nothing refers to \(\d+\)|Files in a cycle \(\d+\)/).first().click();
+  await expect(grade.locator("details[open] ul.font-mono a").first()).toHaveAttribute("href", /code\?sel=file:zap-extensions:/);
+});
+
+test("a small add-on gets numbers but no grade, also in contributor mode", async ({ page }) => {
+  await page.goto("kingthorin/addon/addon:beanshell");
+  const grade = page.getByRole("region", { name: "Structure grade" });
+  await expect(grade.getByText(/No grade: with \d+ files? \(fewer than 5\)/)).toBeVisible();
+  await expect(grade.getByTestId("grade")).toHaveCount(0);
+  await expect(grade.getByText("Contributor mode:")).toBeVisible();
 });

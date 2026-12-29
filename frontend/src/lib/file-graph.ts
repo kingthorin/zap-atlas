@@ -52,10 +52,11 @@ export function blast(g: FileGraph, file: number, evidence: Set<string>): { leve
   return { levels };
 }
 
-/** Groups of two or more files that depend on each other, directly or through others (Tarjan, iterative), largest first. */
+/** Groups of two or more files that depend on each other, directly or through others (Tarjan, iterative), largest first.
+ *  DISPATCHES_TO (a method to its overrides) is left out: the override already depends on what it overrides, so counting the way back would make every implementation a cycle. */
 export function fileCycles(g: FileGraph, keep: (file: number) => boolean = () => true): number[][] {
   const adj: number[][] = g.files.map(() => []);
-  for (const [s, t, type] of g.edges) if (s !== t && !isFlow(type) && keep(s) && keep(t)) adj[s].push(t);
+  for (const [s, t, type] of g.edges) if (s !== t && !isFlow(type) && type !== "DISPATCHES_TO" && keep(s) && keep(t)) adj[s].push(t);
   const n = g.files.length, index = new Int32Array(n).fill(-1), low = new Int32Array(n), on = new Uint8Array(n);
   const stack: number[] = [], out: number[][] = [];
   let counter = 0;

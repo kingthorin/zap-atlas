@@ -15,8 +15,12 @@ def _gz(path: Path) -> int:
     return n + len(c.flush())
 
 
-def _mb(n: int) -> str:
-    return f"{n / 1048576:.1f} MB"
+def _size(n: int) -> str:
+    """Bytes below 1 KB, whole kilobytes below 1 MB, then megabytes to one decimal."""
+    if n < 1024:
+        return f"{n} B"
+    kb = round(n / 1024)
+    return f"{kb} KB" if kb < 1024 else f"{n / 1048576:.1f} MB"
 
 
 def build_report(dataset: Path) -> str:
@@ -35,11 +39,11 @@ def build_report(dataset: Path) -> str:
            f"Generated {m['generated_at']} · schema {m['schema_version']} · generator {m['generator_version']}", "",
            "## Sources", "", "| Repository | Ref | SHA |", "|---|---|---|"]
     out += [f"| [{s['name']}]({s['url'].removesuffix('.git')}) | {s.get('ref') or ''} | `{s['sha']}` |" for s in m["sources"]]
-    out += ["", "## Size", "", f"{len(files)} files, {_mb(sum(t[1] for t in by_group.values()))} raw, "
-            f"{_mb(sum(t[2] for t in by_group.values()))} gzipped (static hosts serve gzip).", "",
+    out += ["", "## Size", "", f"{len(files)} files, {_size(sum(t[1] for t in by_group.values()))} raw, "
+            f"{_size(sum(t[2] for t in by_group.values()))} gzipped (static hosts serve gzip).", "",
             "| Group | Files | Raw | Gzipped |", "|---|---|---|---|"]
-    out += [f"| {g} | {t[0]} | {_mb(t[1])} | {_mb(t[2])} |" for g, t in sorted(by_group.items(), key=lambda x: -x[1][1])]
-    out += ["", "Largest single files: " + ", ".join(f"`{p.relative_to(dataset)}` ({_mb(p.stat().st_size)})" for p in biggest), ""]
+    out += [f"| {g} | {t[0]} | {_size(t[1])} | {_size(t[2])} |" for g, t in sorted(by_group.items(), key=lambda x: -x[1][1])]
+    out += ["", "Largest single files: " + ", ".join(f"`{p.relative_to(dataset)}` ({_size(p.stat().st_size)})" for p in biggest), ""]
     out += ["## Coverage and limitations", "", cov.get("note", ""), ""]
     for repo, c in cov.get("ecosystem", {}).items():
         out.append(f"- **{repo}**: " + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in c.items()))

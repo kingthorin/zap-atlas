@@ -5,6 +5,7 @@ import pytest
 
 from atlas.cli import main
 from atlas.inspect import find_entity, inspect_entity, resolve, suggestions
+from atlas.report import _size
 from atlas.sharding import write_module_shards
 
 
@@ -74,3 +75,8 @@ def test_unknown_entity_gives_suggestions(ds, capsys):
     assert main(["inspect", "--dataset", str(ds), "--entity", "x"]) == 0
     assert main(["inspect", "--dataset", str(ds), "--entity", "nope"]) == 1
     assert "is not in" in capsys.readouterr().out
+
+
+def test_report_sizes_use_the_unit_that_fits():
+    assert [_size(n) for n in (0, 1023, 1024, 40_000, 1_048_575, 1_048_576, 3_500_000)] == [
+        "0 B", "1023 B", "1 KB", "39 KB", "1.0 MB", "1.0 MB", "3.3 MB"]
