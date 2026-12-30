@@ -727,13 +727,12 @@ test("stories are one flat list tagged by group, sortable and filterable", async
   expect(tags).toEqual(new Set(["Student project", "Feature", "History"]));
   const sel = page.getByLabel("Sort");
   await sel.selectOption("date-asc");
-  expect(await dates()).toEqual(asc);
+  await expect.poll(dates).toEqual(asc);                                        // the list redraws after the choice
+  const az = [...await titles()].sort((a, b) => a.localeCompare(b));
   await sel.selectOption("az");
-  const az = await titles();
-  expect(az).toEqual([...az].sort((a, b) => a.localeCompare(b)));
+  await expect.poll(titles).toEqual(az);
   await sel.selectOption("za");
-  const za = await titles();
-  expect(za).toEqual([...za].sort((a, b) => b.localeCompare(a)));
+  await expect.poll(titles).toEqual([...az].reverse());
   await page.getByRole("button", { name: /^Features and add-ons/ }).click();
   await expect.poll(async () => new Set((await meta.allTextContents()).map(t => t.split(/\d{4}/)[0]))).toEqual(new Set(["Feature"]));
   expect(await cards.count()).toBeLessThan(asc.length);
