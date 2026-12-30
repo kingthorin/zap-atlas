@@ -26,6 +26,7 @@ from atlas.milestones import build_milestones
 from atlas.stories import load_stories
 from atlas.sharding import write_module_shards
 from atlas import fingerprint
+from atlas.timings import Timings
 from atlas.activity import write_activity
 from atlas.credits import CORE_TEAM, core_team
 from atlas.aliases import ALIASES, load_aliases
@@ -132,6 +133,7 @@ class AtlasGenerator:
     """Orchestrates analysis + generation for the configured source repos."""
 
     def __init__(self, config: AtlasConfig) -> None:
+        self.timings = Timings()
         self.config = config
         self.ecosystem_coverage: dict[str, dict] = {}
         self.java_coverage: dict = {}
@@ -163,7 +165,8 @@ class AtlasGenerator:
         remote: dict[str, str] = {}
         if not force:
             try:
-                remote = {s.name: fingerprint.remote_sha(s) for s in self.config.sources}
+                with self.timings.stage("Read upstream commits"):
+                    remote = {s.name: fingerprint.remote_sha(s) for s in self.config.sources}
             except Exception as e:               # offline or unknown ref: do the full work
                 print(f"[atlas] could not read the upstream commits ({e}); analysing everything")
         if remote:
@@ -175,7 +178,8 @@ class AtlasGenerator:
         cache_dir = sources_dir / CACHE_DIR
         deltas = {s.name: self._load_delta(cache_dir, s, remote.get(s.name)) for s in self.config.sources}
         misses = [s for s in self.config.sources if deltas[s.name] is None]
-        checkouts = checkout_sources(AtlasConfig(sources=misses, sources_dir=self.config.sources_dir), sources_dir) if misses else {}
+        with self.timings.stage(f"Clone or fetch ({len(misses)} of {len(self.config.sources)} repositories, in parallel)"):
+            checkouts = checkout_sources(AtlasConfig(sources=misses, sources_dir=self.config.sources_dir), sources_dir) if misses else {}
         for s in self.config.sources:
             if deltas[s.name] is not None:
                 s.sha, s.default_branch = deltas[s.name].sha, deltas[s.name].default_branch
@@ -185,32 +189,38 @@ class AtlasGenerator:
 
         for repo in self.config.sources:
             if deltas[repo.name] is not None:
-                self._apply_delta(deltas[repo.name])
+                with self.timings.stage(f"{repo.name} (from cache)"):
+                    self._apply_delta(deltas[repo.name])
             else:
-                before = self._snapshot()
-                self._process_repo(repo, checkouts[repo.name])
-                self._save_delta(cache_dir, repo, self._capture(repo, before))
+                with self.timings.stage(repo.name):
+                    before = self._snapshot()
+                    self._process_repo(repo, checkouts[repo.name])
+                    self._save_delta(cache_dir, repo, self._capture(repo, before))
 
-        self._resolve_cross_file()
-        self._resolve_calls_and_api()
-        self._link_milestones()
+        with self.timings.stage("Link across repositories"):
+            self._resolve_cross_file()
+            self._resolve_calls_and_api()
+            self._link_milestones()
         previous = _previous_chunks(output_dir)
-        chunk_names = self._write_history_shards(output_dir)
-        chunk_names += write_module_shards(
-            output_dir, [r["name"] for r in self.rows[CHUNK_REPOS]], self.rows[CHUNK_MODULES], self.rows[CHUNK_ADDONS],
-            self.rows[CHUNK_SYMBOLS], self.rows[CHUNK_RELS])
-        for name, rows in self.rows.items():
-            if name in (CHUNK_COMMITS, CHUNK_FILES, CHUNK_SYMBOLS, CHUNK_RELS):
-                continue
-            chunk_path = output_dir / name
-            count = _write_jsonl(chunk_path, rows)
-            chunk_names.append(name)
+        with self.timings.stage("Write history, activity, and lineage"):
+            chunk_names = self._write_history_shards(output_dir)
+        with self.timings.stage("Write module shards"):
+            chunk_names += write_module_shards(
+                output_dir, [r["name"] for r in self.rows[CHUNK_REPOS]], self.rows[CHUNK_MODULES], self.rows[CHUNK_ADDONS],
+                self.rows[CHUNK_SYMBOLS], self.rows[CHUNK_RELS])
+        with self.timings.stage("Write remaining files"):
+            for name, rows in self.rows.items():
+                if name in (CHUNK_COMMITS, CHUNK_FILES, CHUNK_SYMBOLS, CHUNK_RELS):
+                    continue
+                chunk_path = output_dir / name
+                count = _write_jsonl(chunk_path, rows)
+                chunk_names.append(name)
 
-        manifest = self._build_manifest(output_dir, chunk_names)
-        (output_dir / CHUNK_MANIFEST).write_text(
-            jsonfmt.dumps(asdict(manifest), ensure_ascii=False),
-            encoding="utf-8",
-        )
+            manifest = self._build_manifest(output_dir, chunk_names)
+            (output_dir / CHUNK_MANIFEST).write_text(
+                jsonfmt.dumps(asdict(manifest), ensure_ascii=False),
+                encoding="utf-8",
+            )
         removed = _remove_stale(output_dir, set(chunk_names), previous)
         print(f"[atlas] wrote {len(chunk_names)} chunks + manifest to {output_dir}" + (f"; removed {removed} stale files" if removed else ""))
         return manifest
@@ -324,7 +334,8 @@ class AtlasGenerator:
         self.ecosystem_coverage[repo.name] = eco.coverage
         self.rows[CHUNK_LANGS] += count_languages(repo.name, repo_path, [m["path"] for m in eco.modules])
 
-        history = extract_history(repo_path, repo.name)
+        with self.timings.stage(f"{repo.name}: of which git history"):
+            history = extract_history(repo_path, repo.name)
         team = core_team(repo_path)
         if team:
             self.core_team = team

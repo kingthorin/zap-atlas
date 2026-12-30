@@ -2126,3 +2126,75 @@ test("a small add-on gets numbers but no grade, also in contributor mode", async
   await expect(grade.getByTestId("grade")).toHaveCount(0);
   await expect(grade.getByText("Contributor mode:")).toBeVisible();
 });
+
+test("code explorer: a pull request marks the files, types and members it changes, found by text not line number", async ({ page }) => {
+  const file = "addOns/commonlib/src/main/java/org/zaproxy/addon/commonlib/ExtensionCommonlib.java";
+  // A stand-in for the analysed file: the line "changed here" sits where getDescription() is.
+  const symbols: { file: string; signature: string; start_line: number }[] = fs.readFileSync("public/data/symbols/zap-extensions/addOns__commonlib__src__main.jsonl", "utf8")
+    .trim().split("\n").map(l => JSON.parse(l)).filter(s => s.file.endsWith(file));
+  const method = symbols.find(s => s.signature.includes("getDescription"))!;
+  const source = Array.from({ length: method.start_line + 40 }, (_, i) => (i + 1 === method.start_line ? "changed here" : `line ${i + 1}`)).join("\n");
+  await page.route("https://raw.githubusercontent.com/**", r => r.fulfill({ contentType: "text/plain", body: source }));
+  await page.route("https://api.github.com/repos/**", r => r.request().url().includes("/files")
+    ? r.fulfill({ json: [{ filename: file, status: "modified", changes: 2, patch: "@@ -3,1 +3,1 @@\n-changed here\n+changed now" }] })
+    : r.fulfill({ json: { title: "A test change", state: "open", user: { login: "someone" }, head: { sha: "abc" }, html_url: "https://github.com/zaproxy/zap-extensions/pull/1" } }));
+  await page.goto(`code?sel=file:zap-extensions:${file}&pr=zaproxy/zap-extensions/1`);
+  await expect(page.getByRole("region", { name: "What the pull request touches" })).toContainText(/1 file, and [1-9]\d* types and members/);
+  const tagged = page.locator(".code-canvas .cc-node").filter({ has: page.locator(".cc-pr") });
+  await expect(tagged).toContainText("ExtensionCommonlib");
+  await tagged.click();                                                        // the class opens to its members
+  await expect(tagged.filter({ hasText: "getDescription" })).toHaveCount(1);
+  await expect(tagged).toHaveCount(1);
+  await expect(page.getByRole("navigation", { name: "Code tree" }).locator(".pr-tag").first()).toBeVisible();
+});
+
+test("code explorer: a pull request on a repository Atlas does not analyse shows its own files and only the ZAP modules its changes use", async ({ page }) => {
+  const dir = "src/main/java/org/zaproxy/zap/extension/neonmarker";
+  const panel = `${dir}/NeonmarkerPanel.java`, dao = `${dir}/NeonmarkerDao.java`;
+  const panelSource = "import org.zaproxy.zap.extension.spider.SpiderParam;\nimport org.parosproxy.paros.model.Model;\nclass NeonmarkerPanel { Model model; SpiderParam p; NeonmarkerDao dao; }";
+  const daoSource = "import org.zaproxy.zap.extension.spider.SpiderParam;\nclass NeonmarkerDao { SpiderParam p; NeonmarkerPanel owner; }";   // the last is on no changed line
+  await page.route("https://raw.githubusercontent.com/**", r => r.fulfill({ contentType: "text/plain", body: r.request().url().endsWith("Panel.java") ? panelSource : daoSource }));
+  await page.route("https://api.github.com/repos/**", r => r.request().url().includes("/files")
+    ? r.fulfill({ json: [
+      { filename: panel, status: "modified", changes: 1, patch: "@@ -3,1 +3,1 @@\n-class NeonmarkerPanel {}\n+class NeonmarkerPanel { Model model; NeonmarkerDao dao; }" },
+      { filename: dao, status: "added", changes: 2, patch: "@@ -0,0 +1,2 @@\n+import java.util.List;\n+class NeonmarkerDao {}" },
+      { filename: "CHANGELOG.md", status: "modified", changes: 1, patch: "@@ -1 +1 @@\n-a\n+b" }] })
+    : r.request().url().includes("/git/trees") ? r.fulfill({ json: { tree: [] } })
+    : r.fulfill({ json: { title: "Persist rules", state: "open", user: { login: "someone" }, head: { sha: "abc" }, html_url: "https://github.com/kingthorin/neonmarker/pull/74" } }));
+  await page.goto("code?pr=kingthorin/neonmarker/74");
+  const region = page.getByRole("region", { name: "What the pull request touches" });
+  // With nothing selected it opens on the package its Java files share, every box drawn.
+  const boxes = page.locator(".code-canvas .cc-node");
+  await expect(page).toHaveURL(/sel=pkg:neonmarker:neonmarker:org\.zaproxy\.zap\.extension\.neonmarker.*all=1|all=1.*sel=pkg:neonmarker/);
+  await expect(boxes.filter({ hasText: "NeonmarkerDao.java" })).toHaveCount(1);
+  await expect(boxes.filter({ hasText: "NeonmarkerPanel.java" })).toHaveCount(1);
+  // SpiderParam is imported but no changed line names it, so only Model's module is listed.
+  await expect(region.getByRole("list", { name: "ZAP modules used" }).getByRole("button")).toHaveText(["zap"]);
+  await region.getByRole("button", { name: "neonmarker", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Code tree" }).getByRole("button", { name: /^neonmarker\s*PR/ }).first()).toBeVisible();
+  await page.goto(`code?sel=file:neonmarker:${panel}&pr=kingthorin/neonmarker/74`);
+  await expect(page.getByRole("list", { name: "ZAP types used" }).getByRole("button")).toHaveText(["Model"]);
+  const out = page.getByRole("region", { name: "Depends on" });
+  await expect(out).toContainText("Model.java");
+  await expect(out).toContainText("NeonmarkerDao.java");
+  await expect(out).not.toContainText("SpiderParam");
+  await expect(page.getByRole("region", { name: "Depended on by" })).toContainText("NeonmarkerDao.java");
+});
+
+test("code explorer: a pull request entered on a page opens its temporary repository, listing packages when there are several", async ({ page }) => {
+  await page.route("https://raw.githubusercontent.com/**", r => r.fulfill({ contentType: "text/plain", body: "class A {}" }));
+  await page.route("https://api.github.com/repos/**", r => r.request().url().includes("/files")
+    ? r.fulfill({ json: ["app/core/A.java", "app/ui/B.java"].map(p => ({ filename: `src/main/java/${p}`, status: "added", changes: 1, patch: "@@ -0,0 +1 @@\n+class X {}" })) })
+    : r.request().url().includes("/git/trees") ? r.fulfill({ json: { tree: [] } })
+    : r.fulfill({ json: { title: "Two packages", state: "open", user: { login: "someone" }, head: { sha: "abc" }, html_url: "https://github.com/someone/thing/pull/2" } }));
+  await page.goto("code?sel=repo:zest");
+  const region = page.locator("details", { hasText: "Pull request or repository" });
+  await region.locator("summary").first().click();
+  await page.getByLabel("Address").fill("someone/thing#2");
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(page).toHaveURL(/sel=module:thing:thing/);
+  const boxes = page.locator(".code-canvas .cc-node");
+  await expect(boxes).toHaveCount(2);
+  await boxes.filter({ hasText: "ui" }).click();
+  await expect(page).toHaveURL(/sel=pkg:thing:thing:app\.ui/);
+});

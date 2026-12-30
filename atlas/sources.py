@@ -8,6 +8,7 @@ checkouts.
 from __future__ import annotations
 
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from atlas.config import AtlasConfig, SourceRepo
@@ -45,9 +46,8 @@ def checkout_sources(config: AtlasConfig, sources_dir: Path) -> dict[str, Path]:
     Returns a mapping of repo name -> local checkout path.
     """
     sources_dir.mkdir(parents=True, exist_ok=True)
-    checkouts: dict[str, Path] = {}
 
-    for repo in config.sources:
+    def checkout(repo: SourceRepo) -> Path:
         target = sources_dir / repo.name
         if not target.exists():
             print(f"[atlas] cloning {repo.name} (full history) ...")
@@ -70,8 +70,9 @@ def checkout_sources(config: AtlasConfig, sources_dir: Path) -> dict[str, Path]:
 
         full_sha = _run(["git", "rev-parse", "HEAD"], cwd=target)
         repo.sha = full_sha
-        checkouts[repo.name] = target
         print(f"[atlas] {repo.name} @ {full_sha} (ref={ref})")
+        return target
 
-    return checkouts
-
+    # git spends its time waiting on the network and the disk, so the repositories are fetched side by side.
+    with ThreadPoolExecutor(max_workers=max(1, len(config.sources))) as pool:
+        return {repo.name: target for repo, target in zip(config.sources, pool.map(checkout, config.sources))}

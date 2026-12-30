@@ -10,8 +10,10 @@ const words = (types: Map<string, number>) => [...types].sort((a, b) => b[1] - a
  * Draws a canvas model as SVG: boxes for nodes (filled by the chosen colour mode), curved links coloured by layer and as thick as
  * their count. Hovering or focusing a node fades what it is not linked to; a click or Enter picks it. Zoom with the buttons.
  */
-export default function CodeCanvas({ model, fills, rings, selected, pick, stuck, label, expand }: {
+export default function CodeCanvas({ model, fills, rings, touched, selected, pick, stuck, label, expand }: {
   model: CanvasModel; fills: string[]; rings?: boolean[]; selected: string; pick: (key: string) => void; label: string;
+  /** Keys a pull request in the address changes: their boxes carry a "PR" tag. */
+  touched?: Set<string>;
   /** Path only: boxes with nowhere further to go. A click marks one and leaves the diagram as it is. */
   stuck?: Set<string>;
   /** Focus only: a round button on the outer side of each box shows or hides that box's own neighbours. */
@@ -48,7 +50,7 @@ export default function CodeCanvas({ model, fills, rings, selected, pick, stuck,
   };
   const nodes = model.nodes;
   const act = (n: CanvasModel["nodes"][number]) => { if (n.centre) return; if (stuck?.has(n.key)) setMarked(n.key); else pick(n.key); };
-  const nodeTip = (n: CanvasModel["nodes"][number]) => [...(n.sub ? [n.sub.trim()] : []), n.centre ? "The selection." : n.weight ? `${n.weight} links to or from the selection here.` : "", n.centre ? "" : stuck?.has(n.key) ? "No path continues from here, so a click only marks it." : "Click to make it the selection."].filter(Boolean);
+  const nodeTip = (n: CanvasModel["nodes"][number]) => [...(touched?.has(n.key) ? ["The pull request changes this."] : []), ...(n.sub ? [n.sub.trim()] : []), n.centre ? "The selection." : n.weight ? `${n.weight} links to or from the selection here.` : "", n.centre ? "" : stuck?.has(n.key) ? "No path continues from here, so a click only marks it." : "Click to make it the selection."].filter(Boolean);
   const path = (s: number, t: number, back: boolean, dy: number) => {
     const a = nodes[s], b = nodes[t], ay = a.y + NODE_H / 2 + dy, by = b.y + NODE_H / 2 + dy;
     if (!back && b.x > a.x) { const x1 = a.x + NODE_W, x2 = b.x, dx = Math.max(40, (x2 - x1) / 2); return `M${x1},${ay} C${x1 + dx},${ay} ${x2 - dx},${by} ${x2},${by}`; }
@@ -105,6 +107,7 @@ export default function CodeCanvas({ model, fills, rings, selected, pick, stuck,
                     <tspan x={8} y={n.sub ? 19 : 27} className="cc-label" fontWeight={isSel ? 700 : 500}>{n.label}</tspan>
                     {n.sub && <tspan x={8} y={36} className="cc-sub" fontSize={12}>{` ${n.sub}`}</tspan>}
                   </text>
+                  {touched?.has(n.key) && <g className="cc-pr"><rect x={NODE_W - 28} y={-8} width={26} height={16} rx={4} /><text x={NODE_W - 15} y={4} textAnchor="middle" fontSize={11} fontWeight={700}>PR</text></g>}
                 </g>
               );
             })}

@@ -4,7 +4,8 @@ import { DbSchema, Module } from "./data";
 export interface PrData {
   owner: string; repo: string; number: number;          // number 0: the whole repository (its default branch), not a pull request
   title: string; state: string; author: string; head: string; url: string;
-  files: { path: string; previous?: string; status: string; size: number }[]; fetchedAt: number;
+  files: { path: string; previous?: string; status: string; size: number; patch?: string }[]; fetchedAt: number;
+  patches?: boolean;                                    // fetched with each file's diff (an older cached copy has none)
   sources?: Record<string, string>;                     // Java files read for a repository Atlas does not hold (at most MAX_SOURCES)
   sourceInfo?: { read: number; java: number };
   sql?: Record<string, string>;                         // Flyway migrations (and JDO metadata) of such a repository, read from its tree at the head
@@ -77,7 +78,7 @@ export function loadPr(ref: PrRef, refresh = false, sources = false): Promise<Pr
 }
 async function fetchPr(ref: PrRef, refresh: boolean, sources: boolean): Promise<PrData> {
   const key = prKey(ref), hit = refresh ? null : await cached(key);
-  if (hit && Date.now() - hit.fetchedAt < FRESH) {
+  if (hit && (hit.patches || !hit.number) && Date.now() - hit.fetchedAt < FRESH) {
     if (sources && !hit.sql) { await readSources(hit); await store(key, hit); }
     return hit;
   }
@@ -87,11 +88,11 @@ async function fetchPr(ref: PrRef, refresh: boolean, sources: boolean): Promise<
     const info = await gh<{ title: string; state: string; merged?: boolean; user?: { login: string }; head: { sha: string }; html_url: string }>(base);
     const files: PrData["files"] = [];
     for (let page = 1; page <= 30; page++) {                                 // GitHub lists at most 3,000 files
-      const rows = await gh<{ filename: string; previous_filename?: string; status: string; changes?: number }[]>(`${base}/files?per_page=100&page=${page}`);
-      for (const f of rows) files.push({ path: f.filename, previous: f.previous_filename, status: f.status, size: f.changes ?? 0 });
+      const rows = await gh<{ filename: string; previous_filename?: string; status: string; changes?: number; patch?: string }[]>(`${base}/files?per_page=100&page=${page}`);
+      for (const f of rows) files.push({ path: f.filename, previous: f.previous_filename, status: f.status, size: f.changes ?? 0, patch: f.patch });
       if (rows.length < 100) break;
     }
-    out = { ...ref, title: info.title, state: info.merged ? "merged" : info.state, author: info.user?.login ?? "", head: info.head.sha, url: info.html_url, files, fetchedAt: Date.now() };
+    out = { ...ref, title: info.title, state: info.merged ? "merged" : info.state, author: info.user?.login ?? "", head: info.head.sha, url: info.html_url, files, patches: true, fetchedAt: Date.now() };
   } else {
     const info = await gh<{ full_name: string; description: string | null; default_branch: string; owner: { login: string }; html_url: string; archived?: boolean }>(`/repos/${ref.owner}/${ref.repo}`);
     const tree = await gh<{ tree: { path: string; type: string; size?: number }[] }>(`/repos/${ref.owner}/${ref.repo}/git/trees/${encodeURIComponent(info.default_branch)}?recursive=1`);

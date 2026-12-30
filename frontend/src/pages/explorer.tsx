@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import AuthorsBox from "../components/authors-box";
 import Diagnosis from "../components/diagnosis";
@@ -22,6 +22,9 @@ import ExtensionPoints from "./extension-points";
 import HelpLinks from "./help-links";
 import { DepsTab, RelationshipsTab, SymbolsTab } from "../components/code-tabs";
 import { BlastBox } from "../components/blast-box";
+import PrBox, { usePrOverlay } from "./graph/pr-box";
+import { usePrMarks } from "../lib/pr-marks";
+import { PrVirtual, usePrVirtual } from "../lib/pr-virtual";
 
 const VIEWS = [["canvas", "Diagram"], ["table", "Table"], ["addons", "Add-ons"], ["findings", "Findings"], ["docs", "Code and docs"]] as const;
 type View = (typeof VIEWS)[number][0];
@@ -47,6 +50,15 @@ function trail(sel: Sel, symbolFile: string | null): { key: string; label: strin
   return out;
 }
 
+const Touched = createContext<Set<string>>(new Set());
+/** Beside anything a pull request in the address changes. */
+function PrTag({ k }: { k: string }) {
+  return useContext(Touched).has(k) ? <span className="pr-tag" title="The pull request changes or uses this">PR</span> : null;
+}
+
+/** The pull request's own repository, whose files have no symbols, pages, or history here. */
+const Temporary = createContext<PrVirtual | null>(null);
+
 /** One row of the tree; children are worked out when it opens (files open to their types and members from the shards). */
 function TreeRow({ ix, node, depth, selected, pick, repos, open, toggle }: {
   ix: Index; node: { key: string; label: string; files?: number; kind?: string }; depth: number; selected: string; pick: (k: string) => void; repos: Set<string>; open: Set<string>; toggle: (k: string) => void;
@@ -54,22 +66,23 @@ function TreeRow({ ix, node, depth, selected, pick, repos, open, toggle }: {
   const sel = parseSel(node.key);
   const isOpen = open.has(node.key);
   const [symbols, setSymbols] = useState<Symbol[] | null>(null);
+  const temporary = useContext(Temporary)?.repo === sel.repo;
   useEffect(() => { if (isOpen && sel.level === "file" && !symbols) loadFileView(sel.repo, sel.path).then(v => setSymbols(v?.symbols ?? [])).catch(() => setSymbols([])); }, [isOpen]);
   const kids: { key: string; label: string; files?: number; kind?: string }[] = !isOpen ? [] : sel.level === "file"
     ? (symbols ?? []).filter(s => TYPE_KINDS.has(s.kind)).map(s => ({ key: s.id, label: s.signature, kind: s.kind }))
     : sel.level === "symbol" ? [] : childrenOf(ix, sel, repos);
-  const leaf = sel.level === "symbol";
+  const leaf = sel.level === "symbol" || (temporary && sel.level === "file");
   return (
     <li>
       <span className="flex items-start gap-1" style={{ paddingLeft: depth * 12 }}>
         <button type="button" aria-expanded={leaf ? undefined : isOpen} aria-label={`${isOpen ? "Collapse" : "Expand"} ${node.label}`} disabled={leaf}
           className="w-3 shrink-0 text-slate-500 disabled:invisible" onClick={() => toggle(node.key)}>{isOpen ? "▾" : "▸"}</button>
         <button type="button" onClick={() => pick(node.key)} className={`min-w-0 text-left break-all hover:underline ${node.key === selected ? "font-bold text-indigo-700" : "text-slate-800"} ${sel.level === "symbol" || sel.level === "file" ? "font-mono text-xs" : ""}`}>
-          {node.label}{node.kind && <span className="ml-1 font-sans text-[11px] text-slate-500">{node.kind}</span>}
+          {node.label}{node.kind && <span className="ml-1 font-sans text-[11px] text-slate-500">{node.kind}</span>}<PrTag k={node.key} />
         </button>
         {node.files !== undefined && <span className="shrink-0 text-[11px] text-slate-500">{node.files}</span>}
       </span>
-      {isOpen && sel.level === "file" && !symbols && <p className="text-xs text-slate-500" style={{ paddingLeft: depth * 12 + 16 }}>Loading…</p>}
+      {isOpen && !leaf && sel.level === "file" && !symbols && <p className="text-xs text-slate-500" style={{ paddingLeft: depth * 12 + 16 }}>Loading…</p>}
       {kids.length > 0 && <ul>{kids.map(k => <TreeRow key={k.key} ix={ix} node={k} depth={depth + 1} selected={selected} pick={pick} repos={repos} open={open} toggle={toggle} />)}</ul>}
     </li>
   );
@@ -89,7 +102,7 @@ function Side({ title, rows, pick, note }: { title: string; rows: NLink[]; pick:
           {shown.map(l => (
             <li key={l.key}>
               <button type="button" onClick={() => pick(l.key)} className="file-card w-full text-left rounded border border-slate-300 bg-white hover:border-indigo-400 px-2 py-1">
-                <span className="flex justify-between gap-2"><span className="break-all text-indigo-700">{labelOf(l.key)}</span><span className="tabular-nums text-slate-600">{l.n}</span></span>
+                <span className="flex justify-between gap-2"><span className="break-all text-indigo-700">{labelOf(l.key)}<PrTag k={l.key} /></span><span className="tabular-nums text-slate-600">{l.n}</span></span>
                 <span className="block text-xs text-slate-500 break-all">{contextOf(l.key)} · {[...l.types].sort((a, b) => b[1] - a[1]).map(([t, c]) => `${t.toLowerCase().replace(/_/g, " ")} ${c}`).join(", ")}</span>
               </button>
             </li>
@@ -105,7 +118,7 @@ export default function ExplorerPage() {
   const navigate = useNavigate();
   const scope = useScope();
   const { wide } = useContext(WidthContext);
-  const [g, setG] = useState<FileGraph | null>(null);
+  const [base, setG] = useState<FileGraph | null>(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [cg, setCg] = useState<CodeGraph | null>(null);
@@ -132,10 +145,15 @@ export default function ExplorerPage() {
   const mode = (MODES.find(m => m[0] === params.get("mode"))?.[0] ?? null) as Mode | null;
   const colour = (COLOURS.find(c => c[0] === params.get("colour"))?.[0] ?? "folder") as Colour;
 
+  const { pr, mapping } = usePrOverlay();
+  const virtual = usePrVirtual(base, pr, mapping);
+  const g = virtual?.g ?? base;
+
   const pk = useMemo(() => (g ? packageGraph(g) : null), [g]);
   const ix = useMemo(() => (g && pk ? buildIndex(g, pk) : null), [g, pk]);
-  const repos = useMemo(() => new Set(repoParam ? repoParam.split(",") : g?.repos ?? []), [repoParam, g]);
-  const pick = (key: string) => {
+  const repos = useMemo(() => new Set(repoParam ? [...repoParam.split(","), ...(virtual ? [virtual.repo] : [])] : g?.repos ?? []), [repoParam, g]);
+  const pick = (picked: string) => {
+    const key = virtual && picked === selKey.repo(virtual.repo) ? selKey.module(virtual.repo, virtual.repo) : picked;   // a temporary repository has just the one module
     put({ sel: key, exp: "" });
     const s = parseSel(key), add: string[] = [];             // open the tree down to the new selection
     if (s.repo) add.push(selKey.repo(s.repo));
@@ -187,6 +205,24 @@ export default function ExplorerPage() {
   }, [ix, sel, types, evidence, repos, tests, cg, cgIndex]);
   const children: Child[] = useMemo(() => (ix ? childrenOf(ix, sel, repos) : []), [ix, sel, repos]);
 
+  const marks = usePrMarks(ix, pr, mapping, virtual);
+
+  // A pull request's own repository opens where its Java files can be seen together: their package when they share one, else the list
+  // of packages, with every box drawn. An address that already names a selection keeps it; a pull request entered later moves there.
+  const shownFor = useRef<PrVirtual | null>(null);
+  const openedWith = useRef(params.get("pr"));
+  useEffect(() => {
+    if (!virtual || !ix || ix.g !== virtual.g || shownFor.current === virtual) return;
+    shownFor.current = virtual;
+    const entered = params.get("pr") !== openedWith.current;
+    openedWith.current = null;
+    if (selected && !entered) return;
+    const java = filesIn(ix, parseSel(selKey.repo(virtual.repo)), new Set([virtual.repo])).filter(f => ix.g.files[f][1].endsWith(".java"));
+    const packages = new Set(java.map(f => ix.packageName[f]));
+    const [only] = packages;
+    put({ sel: packages.size === 1 && only ? selKey.pkg(virtual.repo, virtual.repo, only) : selKey.module(virtual.repo, virtual.repo), exp: "", all: "1" }, true);
+  }, [virtual, ix]);                                                               // eslint-disable-line react-hooks/exhaustive-deps
+
   if (error) return <ErrorBox message={error} />;
   if (!g || !ix || !pk) return <Loading />;
   const toggleIn = (key: "layers" | "evidence", all: string[], cur: Set<string>, id: string, dflt: string[]) => {
@@ -194,7 +230,8 @@ export default function ExplorerPage() {
     const same = n.size === dflt.length && dflt.every(d => n.has(d));
     put({ [key]: same ? "" : all.filter(x => n.has(x)).join(",") || "-" });
   };
-  const toggleRepo = (r: string) => { const n = new Set(repos); n.has(r) ? n.delete(r) : n.add(r); put({ repos: n.size === g.repos.length ? "" : g.repos.filter(x => n.has(x)).join(",") || "-" }); };
+  const stored = base!.repos;
+  const toggleRepo = (r: string) => { const n = new Set(repos); n.has(r) ? n.delete(r) : n.add(r); const kept = stored.filter(x => n.has(x)); put({ repos: kept.length === stored.length ? "" : kept.join(",") || "-" }); };
   const crumbs = trail(sel, symFile);
   const showTree = params.get("tree") !== "0", showDetails = params.get("details") !== "0";
   // The wide layout adds a right column for the details; either side column can be hidden to give the diagram the room.
@@ -202,7 +239,22 @@ export default function ExplorerPage() {
   const moduleId = sel.repo && (sel.level === "module" || sel.level === "pkg") ? `module:${sel.repo}:${sel.module}` : sel.level === "file" && ix.byKey.has(`${sel.repo}\u0000${sel.path}`) ? (() => { const m = g.files[ix.byKey.get(`${sel.repo}\u0000${sel.path}`)!][3]; return m >= 0 ? g.modules[m] : ""; })() : "";
   const fileIdx = sel.level === "file" ? ix.byKey.get(`${sel.repo}\u0000${sel.path}`) ?? -1 : -1;
 
+  const prNote = virtual && pr ? (
+    <div className="space-y-1">
+      <p>{pr.owner}/{pr.repo} is not analysed by Atlas, so its changed files are shown as a temporary repository, <button type="button" className="text-indigo-600 hover:underline" onClick={() => pick(selKey.repo(virtual.repo))}>{virtual.repo}</button>, marked with <span className="pr-tag">PR</span>.
+        {virtual.modules.length > 0 ? " Its changed lines use these ZAP modules:" : " Its changed lines name no ZAP types."}</p>
+      {virtual.modules.length > 0 && <ul className="flex flex-wrap gap-x-3 gap-y-1" aria-label="ZAP modules used">{virtual.modules.map(k => <li key={k}><button type="button" className="text-indigo-600 hover:underline" onClick={() => pick(k)}>{labelOf(k)}</button></li>)}</ul>}
+      {virtual.unread > 0 && <p>GitHub sent no diff for {virtual.unread} {virtual.unread === 1 ? "file" : "files"}, so nothing is linked from {virtual.unread === 1 ? "it" : "them"}.</p>}
+    </div>
+  ) : marks && mapping?.known ? (
+    <p>{marks.busy ? "Matching changed lines…" : <>Marked with <span className="pr-tag">PR</span>: {marks.files} {marks.files === 1 ? "file" : "files"}, and {marks.symbols} types and members.
+      {marks.fileOnly.length > 0 && <> {marks.fileOnly.length} of the files could not be matched by line, so only the file is marked.</>}
+      {marks.absent > 0 && <> {marks.absent} changed {marks.absent === 1 ? "file is" : "files are"} not in the explorer (new, or without Java symbols).</>}</>}</p>
+  ) : null;
+
   return (
+    <Temporary.Provider value={virtual ?? null}>
+    <Touched.Provider value={marks?.keys ?? new Set()}>
     <div className="space-y-3">
       <div>
         <TitleRow><h1 className="text-2xl font-bold">Code explorer</h1></TitleRow>
@@ -214,13 +266,14 @@ export default function ExplorerPage() {
       </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
         <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1"><legend className="sr-only">Repositories</legend><span className="text-slate-600">Repositories:</span>
-          {g.repos.filter(r => g.files.some(f => g.repos[f[0]] === r)).map(r => <label key={r} className="inline-flex items-center gap-1"><input type="checkbox" checked={repos.has(r)} onChange={() => toggleRepo(r)} />{r}</label>)}</fieldset>
+          {stored.filter(r => g.files.some(f => g.repos[f[0]] === r)).map(r => <label key={r} className="inline-flex items-center gap-1"><input type="checkbox" checked={repos.has(r)} onChange={() => toggleRepo(r)} />{r}</label>)}</fieldset>
         <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1"><legend className="sr-only">Layers</legend><span className="text-slate-600">Layers:</span>
           {LAYERS.map(l => <label key={l.id} className="inline-flex items-center gap-1"><input type="checkbox" checked={layers.has(l.id)} onChange={() => toggleIn("layers", LAYERS.map(x => x.id), layers, l.id, DEFAULT_LAYERS)} />{l.label}</label>)}</fieldset>
         <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1"><legend className="sr-only">Evidence level</legend><span className="text-slate-600">Evidence:</span>
           {EVIDENCE.map(e => <label key={e} className="inline-flex items-center gap-1"><input type="checkbox" checked={evidence.has(e)} onChange={() => toggleIn("evidence", EVIDENCE, evidence, e, EVIDENCE)} />{e}</label>)}</fieldset>
         <label className="inline-flex items-center gap-1"><input type="checkbox" checked={tests} onChange={e => put({ tests: e.target.checked ? "" : "0" })} />Test files</label>
       </div>
+      <PrBox explorer={prNote} />
       <nav aria-label="Breadcrumbs" className="text-sm"><ol className="flex flex-wrap items-center gap-1">
         {crumbs.map((c, i) => <li key={c.key || "all"} className="flex items-center gap-1">{i > 0 && <span aria-hidden="true" className="text-slate-400">/</span>}
           {i === crumbs.length - 1 ? <span aria-current="page" className="font-semibold break-all">{c.label}</span> : <button type="button" className="text-indigo-600 hover:underline break-all" onClick={() => pick(c.key)}>{c.label}</button>}</li>)}
@@ -246,7 +299,7 @@ export default function ExplorerPage() {
                 <p className="text-sm text-slate-600">{cgState === "loading" ? "Loading the code graph…" : cgState === "error" ? "The code graph could not be loaded." : (
                   <>Drawing symbols and their links needs the code graph (about 1.4 MB). <button type="button" className="text-indigo-600 hover:underline" onClick={loadCg}>Load the code graph</button></>)}</p>
               )}
-              <ExplorerCanvas ix={ix} sel={sel} selected={selected} cg={cg} cgIndex={cgIndex} neighbours={neighbours} types={types} evidence={evidence} repos={repos} tests={tests} fileIdx={fileIdx} pick={pick}
+              <ExplorerCanvas touched={marks?.keys} ix={ix} sel={sel} selected={selected} cg={cg} cgIndex={cgIndex} neighbours={neighbours} types={types} evidence={evidence} repos={repos} tests={tests} fileIdx={fileIdx} pick={pick}
                 mode={mode} setMode={m => put({ mode: m, to: "", via: "", alt: "", flow: "" })} colour={colour} setColour={c => put({ colour: c === "folder" ? "" : c })} all={params.get("all") === "1"} setAll={b => put({ all: b ? "1" : "" })}
                 to={params.get("to") ?? ""} via={params.get("via") ?? ""} alt={params.get("alt") ?? ""} exp={new Set((params.get("exp") ?? "").split("|").filter(Boolean))} flow={params.get("flow") ?? ""} set={put} />
               {neighbours && (
@@ -259,7 +312,7 @@ export default function ExplorerPage() {
                 <section aria-label="Contains" className="space-y-1">
                   <h3 className="font-semibold">Contains <span className="font-normal text-slate-500">({children.length})</span></h3>
                   <ul className="text-sm columns-1 md:columns-2 xl:columns-3">
-                    {children.map(c => <li key={c.key} className="break-inside-avoid"><button type="button" className="text-indigo-600 hover:underline text-left break-all" onClick={() => pick(c.key)}>{c.label}</button> {parseSel(c.key).level !== "file" && <span className="text-xs text-slate-500">{c.files} {c.files === 1 ? "file" : "files"}</span>}</li>)}
+                    {children.map(c => <li key={c.key} className="break-inside-avoid"><button type="button" className="text-indigo-600 hover:underline text-left break-all" onClick={() => pick(c.key)}>{c.label}</button><PrTag k={c.key} /> {parseSel(c.key).level !== "file" && <span className="text-xs text-slate-500">{c.files} {c.files === 1 ? "file" : "files"}</span>}</li>)}
                   </ul>
                 </section>
               )}
@@ -275,6 +328,8 @@ export default function ExplorerPage() {
         </aside>}
       </div>
     </div>
+    </Touched.Provider>
+    </Temporary.Provider>
   );
 }
 
@@ -298,8 +353,17 @@ function Details({ sel, ix, fileIdx, symData, evidence, tests, pick }: {
   sel: Sel; ix: Index; fileIdx: number; symData: { sym: Symbol | null; symbols: Symbol[]; rels: Relationship[] } | null; evidence: Set<string>; tests: boolean; pick: (k: string) => void;
 }) {
   const g = ix.g;
+  const virtual = useContext(Temporary);
   const card = (title: string, body: React.ReactNode) => <section aria-label="Selection" className="rounded-xl border-2 border-indigo-400 bg-white p-3 space-y-1 text-sm"><h2 className="font-bold break-all">{title}</h2>{body}</section>;
   if (sel.level === "all") return card("All repositories", <p className="text-slate-600">{g.files.length} files with code in {g.repos.length} repositories. Pick one in the tree.</p>);
+  if (virtual && sel.repo === virtual.repo && sel.level === "file" && fileIdx >= 0) {
+    const used = virtual.uses.get(sel.path) ?? [];
+    return card(nameOf(sel.path), <>
+      <p className="font-mono text-xs text-slate-600 break-all">{sel.repo}: {sel.path}</p>
+      <p className="text-slate-600">{used.length ? "ZAP types named on its changed lines:" : "No ZAP types named on its changed lines."}</p>
+      {used.length > 0 && <ul className="font-mono text-xs" aria-label="ZAP types used">{used.map(u => <li key={u.key}><button type="button" className="text-indigo-600 hover:underline text-left break-all" title={u.name} onClick={() => pick(u.key)}>{u.name.slice(u.name.lastIndexOf(".") + 1)}</button></li>)}</ul>}
+    </>);
+  }
   if (sel.level === "repo") return card(sel.repo, <p className="text-slate-600">{filesIn(ix, sel, new Set(g.repos)).length} files. <Link className="text-indigo-600 hover:underline" to="/repositories">Repositories</Link></p>);
   if (sel.level === "module") {
     const files = filesIn(ix, sel, new Set(g.repos));
@@ -315,7 +379,7 @@ function Details({ sel, ix, fileIdx, symData, evidence, tests, pick }: {
         <p className="text-slate-600">{files.length} files in {labelOf(selKey.module(sel.repo, sel.module))}.</p>
         <ul className="font-mono text-xs">{files.slice(0, 60).map(i => <li key={i}><button type="button" className="text-indigo-600 hover:underline text-left break-all" onClick={() => pick(selKey.file(sel.repo, g.files[i][1]))}>{nameOf(g.files[i][1])}</button></li>)}</ul>
       </>)}
-      <AuthorsBox repo={sel.repo} paths={files.map(i => g.files[i][1])} title="Who changed this package" />
+      {virtual?.repo !== sel.repo && <AuthorsBox repo={sel.repo} paths={files.map(i => g.files[i][1])} title="Who changed this package" />}
     </>;
   }
   if (sel.level === "file") {

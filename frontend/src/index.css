@@ -183,3 +183,7 @@ html[data-recording] .width-toggle { opacity: .45; pointer-events: none; }
 .dark .cc-flow-menu { background-color: #1e293b; }
 .dark .cc-flow-menu button:hover, .dark .cc-flow-menu .cc-flow-group[aria-expanded="true"] { background-color: #334155; }
 .dark .cc-flow-items { border-color: #475569; }
+/* Code explorer: what a pull request in the address changes. */
+.cc-pr rect { fill: #4338ca; stroke: #fff; }
+.cc-pr text { fill: #fff; }
+.pr-tag { display: inline-block; margin-left: 0.25rem; border-radius: 4px; background: #4338ca; color: #fff; font: 700 10px/14px ui-sans-serif, system-ui, sans-serif; padding: 0 4px; vertical-align: middle; }

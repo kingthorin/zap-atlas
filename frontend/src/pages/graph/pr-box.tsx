@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Module, loadDbSchemas, loadModules } from "../../lib/data";
 import { PrData, PrMapping, getToken, loadPr, mapPr, parsePr, prKey, setToken } from "../../lib/pr";
@@ -44,7 +44,7 @@ export function usePrOverlay(): { pr: PrData | null; mapping: PrMapping | null; 
 const FORMATS = "Accepted:\nhttps://github.com/org/repo/pull/1337 (a pull request)\norg/repo#1337\norg/repo/1337\nhttps://github.com/org/repo (a whole repository)\norg/repo";
 
 /** A box above the Code graph and Database views: paste a pull request and what it touches is lit on both. */
-export default function PrBox({ compact: narrow = false, inline = false }: { compact?: boolean; inline?: boolean }) {
+export default function PrBox({ compact: narrow = false, inline = false, explorer }: { compact?: boolean; inline?: boolean; explorer?: ReactNode }) {
   const compact = narrow || inline;
   const [open, setOpen] = useState(false);
   const [params, setParams] = useSearchParams();
@@ -60,9 +60,10 @@ export default function PrBox({ compact: narrow = false, inline = false }: { com
   const sel = params.get("sel") ?? "";
   const [copied, setCopied] = useState(false);
   const copy = () => navigator.clipboard?.writeText(window.location.href).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2000); }, () => {});
+  const own = explorer !== undefined && !!pr?.number && !mapping?.known;       // the explorer shows such a pull request's own files and says so itself
   const inner = (
       <div className="mt-2 space-y-2">
-        {!(compact && pr) && <p className="text-slate-600">Paste a GitHub pull request or repository to light what it touches. Your browser asks GitHub directly and keeps the answer for an hour.</p>}
+        {!(compact && pr) && <p className="text-slate-600">Paste a GitHub pull request or repository to {explorer !== undefined ? "mark" : "light"} what it touches. Your browser asks GitHub directly and keeps the answer for an hour.</p>}
         <form className={compact ? "space-y-2" : "flex flex-wrap items-center gap-2"} onSubmit={e => { e.preventDefault(); load(); }}>
           <label className={compact ? "block" : "flex items-center gap-2"} title={FORMATS}>Address
             <input className={`border border-slate-500 rounded px-2 py-1 max-w-full ${compact ? "w-full block mt-1" : "w-80"}`} value={text} placeholder="ex: https://github.com/org/repo/pull/1337" onChange={e => setText(e.target.value)} aria-invalid={bad} aria-description={FORMATS} /></label>
@@ -83,22 +84,23 @@ export default function PrBox({ compact: narrow = false, inline = false }: { com
         {pr && mapping && (
           <div className="space-y-1" role="region" aria-label="What the pull request touches">
             <p><a className="text-indigo-600 hover:underline" href={pr.url}>{pr.title}</a> <span className="text-slate-500">({pr.state}{pr.number ? `, by ${pr.author}` : ""}; {plural(pr.files.length, "file")})</span></p>
-            {!mapping.known && pr.sourceInfo && (
+            {!own && !mapping.known && pr.sourceInfo && (
               <p>{pr.owner}/{pr.repo} is not one of the repositories Atlas analyses, so its files cannot be placed. Its Java code (read {pr.sourceInfo.read} of {plural(pr.sourceInfo.java, "Java file")}{pr.sourceInfo.read < pr.sourceInfo.java ? ", the largest first" : ""}) has {plural(mapping.zapImports, "import")} of ZAP types
-                {mapping.zapImports ? <> in {plural(mapping.modules.size, "ZAP module")}; they are lit on the Code graph</> : <> (and {plural(mapping.otherImports, "other import")} of the JDK and other libraries)</>}.</p>
+                {mapping.zapImports ? <> in {plural(mapping.modules.size, "ZAP module")}; they are {explorer !== undefined ? "marked in the diagram and tree" : "lit on the Code graph"}</> : <> (and {plural(mapping.otherImports, "other import")} of the JDK and other libraries)</>}.</p>
             )}
-            {!mapping.known && mapping.schema && (
+            {!own && !mapping.known && mapping.schema && (
               <p>It defines {plural(mapping.schema.tables.length, "database table")} ({mapping.sqlFiles ? `${plural(mapping.sqlFiles, "Flyway migration")}` : ""}{mapping.sqlFiles && mapping.jdoClasses ? " and " : ""}{mapping.jdoClasses ? `${`${mapping.jdoClasses} JDO ${mapping.jdoClasses === 1 ? "class" : "classes"}`}` : ""}); they are drawn on the Database tab beside the core tables, with links to the core tables they point at.</p>
             )}
-            {!mapping.known && (mapping.dbTypes.length > 0 || mapping.tables.size > 0) && (
+            {!own && !mapping.known && (mapping.dbTypes.length > 0 || mapping.tables.size > 0) && (
               <p>{mapping.dbTypes.length > 0 && <>It uses ZAP's database layer ({mapping.dbTypes.map(t => t.split(".").pop()).join(", ")}). </>}
                 {mapping.schema ? "" : mapping.tables.size > 0 ? `It imports the classes behind ${plural(mapping.tables.size, "core table")}; they are outlined on the Database tab.` : "It imports no class that owns a core table, so no table is outlined on the Database tab, and no Flyway migration or JDO class was found to draw its own."}</p>
             )}
-            {mapping.known && <p>Touches {plural(mapping.modules.size, "module")}{mapping.tables.size ? ` and ${plural(mapping.tables.size, "database table")}` : ""}; they are lit on the Code graph.</p>}
+            {mapping.known && <p>Touches {plural(mapping.modules.size, "module")}{mapping.tables.size ? ` and ${plural(mapping.tables.size, "database table")}` : ""}; they are {explorer !== undefined ? "marked in the diagram and tree" : "lit on the Code graph"}.</p>}
+            {explorer}
             {mapping.modules.size > 0 && compact && !inline && (
               <label className="flex items-center gap-1.5"><input type="checkbox" checked={params.get("prfade") === "1"} onChange={e => put({ prfade: e.target.checked ? "1" : "" })} />Fade the other modules</label>
             )}
-            {mapping.modules.size > 0 && (
+            {!own && mapping.modules.size > 0 && (
               <ul className="flex flex-wrap gap-x-3 gap-y-1" aria-label="Touched modules">
                 {[...mapping.modules].sort((a, b) => b[1].length - a[1].length).map(([id, files]) => (
                   <li key={id}><button type="button" className={`text-indigo-600 hover:underline ${sel === id ? "font-bold" : ""}`} title={mapping.uses.get(id) ? `Imports: ${mapping.uses.get(id)!.types.slice(0, 12).map(([t, n]) => `${t.split(".").pop()} (${n})`).join(", ")}\nIn: ${files.join(", ")}` : files.join("\n")} onClick={() => put({ sel: sel === id ? "" : id })}>{labelOf(id)}</button> <span className="text-slate-500">({files.length})</span></li>

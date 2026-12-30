@@ -34,8 +34,8 @@ function folderOf(key: string): string {
 const hash = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); };
 
 /** The diagram view: Levels or Focus on the selection, coloured by folder, churn, blast radius, layer, or owner, with a legend. */
-export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbours, types, evidence, repos, tests, fileIdx, pick, mode, setMode, colour, setColour, all, setAll, to, via, alt, exp, flow, set }: {
-  ix: Index; sel: Sel; selected: string; cg: CodeGraph | null; cgIndex: Map<string, number> | null; neighbours: Neighbours | null; types: Set<string>; evidence: Set<string>; repos: Set<string>; tests: boolean;
+export default function ExplorerCanvas({ touched, ix, sel, selected, cg, cgIndex, neighbours, types, evidence, repos, tests, fileIdx, pick, mode, setMode, colour, setColour, all, setAll, to, via, alt, exp, flow, set }: {
+  touched?: Set<string>; ix: Index; sel: Sel; selected: string; cg: CodeGraph | null; cgIndex: Map<string, number> | null; neighbours: Neighbours | null; types: Set<string>; evidence: Set<string>; repos: Set<string>; tests: boolean;
   fileIdx: number; pick: (k: string) => void; mode: Mode | null; setMode: (m: Mode) => void; colour: Colour; setColour: (c: Colour) => void; all: boolean; setAll: (b: boolean) => void;
   to: string; via: string; alt: string; exp: Set<string>; flow: string; set: (next: Record<string, string>) => void;
 }) {
@@ -256,7 +256,7 @@ export default function ExplorerCanvas({ ix, sel, selected, cg, cgIndex, neighbo
           {!to && want !== used && ` ${want === "levels" ? "Levels has nothing inside this selection, so Focus is shown." : "Focus has no links here, so Levels is shown."}`}
           {shown.note && ` ${shown.note}`}
         </p>
-        <CodeCanvas model={shown} fills={paint?.fills ?? []} rings={paint && "rings" in paint ? paint.rings : undefined} selected={selected} pick={pick} stuck={to ? stuck : undefined} label={`${to ? "Path" : used === "levels" ? "Levels" : "Focus"} diagram for ${labelOf(selected)}`}
+        <CodeCanvas touched={touched} model={shown} fills={paint?.fills ?? []} rings={paint && "rings" in paint ? paint.rings : undefined} selected={selected} pick={pick} stuck={to ? stuck : undefined} label={`${to ? "Path" : used === "levels" ? "Levels" : "Focus"} diagram for ${labelOf(selected)}`}
           expand={!to && used === "focus" ? { open: k => exp.has(k), toggle: k => { const n = new Set(exp); n.has(k) ? n.delete(k) : n.add(k); set({ exp: [...n].join("|") }); } } : undefined} />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-700" aria-label="Legend" role="group">
           {paint?.legend.map(l => <span key={l.text} className="inline-flex items-center gap-1"><span aria-hidden="true" className="inline-block h-3 w-4 rounded-sm border border-slate-500" style={{ background: l.swatch }} />{l.text}</span>)}

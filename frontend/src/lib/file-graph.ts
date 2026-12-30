@@ -86,7 +86,7 @@ export function fileCycles(g: FileGraph, keep: (file: number) => boolean = () =>
 
 /** "org.zaproxy.addon.commonlib": the Java package of a source file, or null when it is not under a source root. */
 export function packageOf(path: string): string | null {
-  const m = path.match(/\/src\/(?:main|test|integrationTest)\/(?:java|kotlin)\/(.*)\/[^/]+$/);
+  const m = path.match(/(?:^|\/)src\/(?:main|test|integrationTest)\/(?:java|kotlin)\/(.*)\/[^/]+$/);
   return m ? m[1].replace(/\//g, ".") : null;
 }
 

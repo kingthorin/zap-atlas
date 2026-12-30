@@ -117,7 +117,9 @@ def cmd_analyze(args) -> int:
     if gen.run(args.sources, args.output, force=args.force) is None:
         return 0
     from atlas.search_index import build_search_index
-    build_search_index(args.output)
+    with gen.timings.stage("Build the search index"):
+        build_search_index(args.output)
+    gen.timings.report()
     print("[atlas] analyze complete")
     return 0
 
