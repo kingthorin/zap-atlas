@@ -2130,7 +2130,7 @@ test("a small add-on gets numbers but no grade, also in contributor mode", async
 test("code explorer: a pull request marks the files, types and members it changes, found by text not line number", async ({ page }) => {
   const file = "addOns/commonlib/src/main/java/org/zaproxy/addon/commonlib/ExtensionCommonlib.java";
   // A stand-in for the analysed file: the line "changed here" sits where getDescription() is.
-  const symbols: { file: string; signature: string; start_line: number }[] = fs.readFileSync("public/data/symbols/zap-extensions/addOns__commonlib__src__main.jsonl", "utf8")
+  const symbols: { file: string; signature: string; start_line: number }[] = (await (await page.request.get("data/symbols/zap-extensions/addOns__commonlib__src__main.jsonl")).text())
     .trim().split("\n").map(l => JSON.parse(l)).filter(s => s.file.endsWith(file));
   const method = symbols.find(s => s.signature.includes("getDescription"))!;
   const source = Array.from({ length: method.start_line + 40 }, (_, i) => (i + 1 === method.start_line ? "changed here" : `line ${i + 1}`)).join("\n");
