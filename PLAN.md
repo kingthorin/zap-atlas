@@ -307,3 +307,5 @@ against 84 for a full run, output identical for all 673 files; a run that writes
    - The options listed above, starting with the small ones.
 
 **Faster CI and deploy** (done): browser tests run fully in parallel (4 workers on CI); the generator clones or fetches the repositories in parallel and adds a table of stage timings to the workflow run summary. Parsing repositories in parallel was measured and left out: at most about 16s of 78s, because `zap-extensions` is most of the work. On GitHub (CI for `7da694b`, one run) data generation took 118s against 149s before, and browser tests 146s against 241s. Browser tests must read data through the served site: CI has no `frontend/public/data`.
+
+**Dependencies** (2026-12-30): upgraded to Vite 8, `@vitejs/plugin-react` 6, and React Router 7, which clears the four `npm audit` advisories. Vite 8 bundles with Rolldown, so the vendor chunk is set with `codeSplitting` groups in `vite.config.ts`. Vite 8 needs Node 20.19+ or 22.12+.

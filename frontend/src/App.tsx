@@ -30,7 +30,7 @@ export default function App() {
   const base = import.meta.env.BASE_URL;
   return (
     <ScopeContext.Provider value={scope}>
-    <BrowserRouter basename={scope ? `${base.replace(/\/$/, "")}/${encodeURIComponent(scope.slug)}` : base} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <BrowserRouter basename={scope ? `${base.replace(/\/$/, "")}/${encodeURIComponent(scope.slug)}` : base}>
       <Layout>
         <Routes>
           <Route path="/" element={scope ? <Profile /> : <Home />} />
