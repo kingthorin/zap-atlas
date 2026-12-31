@@ -42,7 +42,7 @@ atlas/              Python generator (analysis, sharding, search index, validati
 frontend/           React + TypeScript + Vite app, and Playwright smoke tests (e2e/)
 stories/            Curated stories (JSON, one file per story)
 tests/              Python tests; git and Gradle fixtures are built in conftest.py
-.github/workflows/  Analyze, validate, build, smoke test, deploy
+.github/workflows/  CI (build and browser tests) and deploy
 data/               Generated output (gitignored)
 sources/            Upstream checkouts (gitignored)
 ```
@@ -92,8 +92,8 @@ npx playwright install chromium && npx playwright test   # browser smoke tests
 
 The workflow in `.github/workflows/deploy.yml` runs on manual dispatch and weekly
 (Mondays 02:00 UTC). It checks out the upstream repositories, runs the generator,
-validates, runs the tests, builds the frontend, runs the browser smoke tests and
-deploys a Pages artifact. A failed step stops the run before the deploy, so the
+validates, runs the Python tests, builds the frontend and deploys a Pages artifact
+(the browser tests run in CI, not here). A failed step stops the run before the deploy, so the
 last good site stays live. A newer run cancels one in progress.
 
 **One-time setting:** Settings → Pages → Source → **GitHub Actions**.

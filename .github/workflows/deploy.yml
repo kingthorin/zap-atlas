@@ -131,22 +131,6 @@ jobs:
           mkdir -p frontend/dist/data
           cp -r data/. frontend/dist/data/
 
-      # The browser download is cached by lockfile; the system libraries are still installed each run.
-      - name: Cache Playwright browsers
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # 6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
-
-      - name: Browser smoke test
-        working-directory: frontend
-        env:
-          ATLAS_BASE_PATH: /${{ github.event.repository.name }}/
-          CI: "true"
-        run: |
-          npx playwright install --with-deps chromium
-          npx playwright test
-
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # 5.0.1
         with:
