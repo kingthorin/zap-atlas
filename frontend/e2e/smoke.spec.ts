@@ -2128,6 +2128,9 @@ test("a small add-on gets numbers but no grade, also in contributor mode", async
   await expect(grade.getByText("Contributor mode:")).toBeVisible();
 });
 
+/** The explorer keeps the pull request box behind a button, so the diagram stays in view. */
+const overlay = (page: import("@playwright/test").Page) => page.getByRole("button", { name: /^Overlay/ }).click();
+
 test("code explorer: a pull request marks the files, types and members it changes, found by text not line number", async ({ page }) => {
   const file = "addOns/commonlib/src/main/java/org/zaproxy/addon/commonlib/ExtensionCommonlib.java";
   // A stand-in for the analysed file: the line "changed here" sits where getDescription() is.
@@ -2140,6 +2143,7 @@ test("code explorer: a pull request marks the files, types and members it change
     ? r.fulfill({ json: [{ filename: file, status: "modified", changes: 2, patch: "@@ -3,1 +3,1 @@\n-changed here\n+changed now" }] })
     : r.fulfill({ json: { title: "A test change", state: "open", user: { login: "someone" }, head: { sha: "abc" }, html_url: "https://github.com/zaproxy/zap-extensions/pull/1" } }));
   await page.goto(`code?sel=file:zap-extensions:${file}&pr=zaproxy/zap-extensions/1`);
+  await overlay(page);
   await expect(page.getByRole("region", { name: "What the pull request touches" })).toContainText(/1 file, and [1-9]\d* types and members/);
   const tagged = page.locator(".code-canvas .cc-node").filter({ has: page.locator(".cc-pr") });
   await expect(tagged).toContainText("ExtensionCommonlib");
@@ -2163,6 +2167,7 @@ test("code explorer: a pull request on a repository Atlas does not analyse shows
     : r.request().url().includes("/git/trees") ? r.fulfill({ json: { tree: [] } })
     : r.fulfill({ json: { title: "Persist rules", state: "open", user: { login: "someone" }, head: { sha: "abc" }, html_url: "https://github.com/kingthorin/neonmarker/pull/74" } }));
   await page.goto("code?pr=kingthorin/neonmarker/74");
+  await overlay(page);
   const region = page.getByRole("region", { name: "What the pull request touches" });
   // With nothing selected it opens on the package its Java files share, every box drawn.
   const boxes = page.locator(".code-canvas .cc-node");
@@ -2174,6 +2179,7 @@ test("code explorer: a pull request on a repository Atlas does not analyse shows
   await region.getByRole("button", { name: "neonmarker", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Code tree" }).getByRole("button", { name: /^neonmarker\s*PR/ }).first()).toBeVisible();
   await page.goto(`code?sel=file:neonmarker:${panel}&pr=kingthorin/neonmarker/74`);
+  await overlay(page);
   await expect(page.getByRole("list", { name: "ZAP types used" }).getByRole("button")).toHaveText(["Model"]);
   const out = page.getByRole("region", { name: "Depends on" });
   await expect(out).toContainText("Model.java");
@@ -2189,13 +2195,42 @@ test("code explorer: a pull request entered on a page opens its temporary reposi
     : r.request().url().includes("/git/trees") ? r.fulfill({ json: { tree: [] } })
     : r.fulfill({ json: { title: "Two packages", state: "open", user: { login: "someone" }, head: { sha: "abc" }, html_url: "https://github.com/someone/thing/pull/2" } }));
   await page.goto("code?sel=repo:zest");
-  const region = page.locator("details", { hasText: "Pull request or repository" });
-  await region.locator("summary").first().click();
+  await overlay(page);
   await page.getByLabel("Address").fill("someone/thing#2");
   await page.getByRole("button", { name: "Show", exact: true }).click();
   await expect(page).toHaveURL(/sel=module:thing:thing/);
+  const panel = page.getByRole("group", { name: "Pull request or repository" });
+  await panel.getByRole("region", { name: "What the pull request touches" }).click();
+  await expect(panel).toBeVisible();                                            // a press inside keeps it open
+  await page.getByRole("heading", { level: 1 }).click();                        // one anywhere else closes it
+  await expect(panel).toBeHidden();
   const boxes = page.locator(".code-canvas .cc-node");
   await expect(boxes).toHaveCount(2);
   await boxes.filter({ hasText: "ui" }).click();
   await expect(page).toHaveURL(/sel=pkg:thing:thing:app\.ui/);
+});
+
+test("contributor mode: a pull request says whether it is this person's, and lists the files they know in someone else's", async ({ page }) => {
+  const people: { display: string; names: string[] }[] = (await (await page.request.get("data/contributor_aliases.json")).json()).people;
+  const names = new Set(people.filter(p => [p.display, ...p.names].includes("kingthorin")).flatMap(p => [p.display, ...p.names]).concat("kingthorin"));
+  const authors: Record<string, [string, number][]> = (await (await page.request.get("data/file_authors.json")).json())["zap-extensions"];
+  const file = Object.keys(authors).find(p => p.endsWith(".java") && authors[p].some(([who]) => names.has(who)))!;
+  let writer = { login: "kingthorin", name: "kingthorin" };
+  await page.route("https://raw.githubusercontent.com/**", r => r.fulfill({ contentType: "text/plain", body: "" }));
+  await page.route("https://api.github.com/repos/**", r => {
+    const url = r.request().url();
+    if (url.includes("/commits")) return r.fulfill({ json: [{ author: { login: writer.login }, commit: { author: { name: writer.name, date: "2026-01-01T00:00:00Z" } } }] });
+    if (url.includes("/files")) return r.fulfill({ json: [{ filename: file, status: "modified", changes: 1, patch: "@@ -1 +1 @@\n-a\n+b" }] });
+    const n = url.split("/").pop();
+    return r.fulfill({ json: { title: "A change", state: "open", user: { login: writer.login }, head: { sha: `abc${n}` }, html_url: url } });
+  });
+  const region = page.getByRole("region", { name: "What the pull request touches" });
+  await page.goto("kingthorin/code?pr=zaproxy/zap-extensions/1");
+  await overlay(page);
+  await expect(region).toContainText(/This is kingthorin[^.]*'s pull request\./);
+  writer = { login: "someone", name: "Some One" };
+  await page.goto("kingthorin/code?pr=zaproxy/zap-extensions/2");
+  await overlay(page);
+  await expect(region).toContainText(/Written by Some One, not kingthorin/);
+  await expect(region.getByRole("list", { name: /^Files kingthorin.* knows$/ }).getByRole("link")).toHaveText([file.split("/").pop()!]);
 });

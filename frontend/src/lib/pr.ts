@@ -104,6 +104,31 @@ async function fetchPr(ref: PrRef, refresh: boolean, sources: boolean): Promise<
   return out;
 }
 
+/** Who wrote a pull request, as git author names (contributor mode knows people by those, not by GitHub logins). */
+export interface PrAuthor { names: string[]; how: "opened" | "most" | "latest" }
+const authorCache = new Map<string, Promise<PrAuthor>>();
+/**
+ * The names on the commits by whoever opened it (one request, the first 100 commits). When none of the commits is theirs,
+ * the name with the most commits, and between equals the one with the latest commit.
+ */
+export function loadPrAuthor(pr: PrData): Promise<PrAuthor> {
+  const key = `${prKey(pr)}@${pr.head}`;
+  let hit = authorCache.get(key);
+  if (!hit) {
+    hit = gh<{ author: { login: string } | null; commit: { author: { name: string; date: string } } }[]>(`/repos/${pr.owner}/${pr.repo}/pulls/${pr.number}/commits?per_page=100`).then(rows => {
+      const opened = [...new Set(rows.filter(r => r.author?.login === pr.author).map(r => r.commit.author.name))];
+      if (opened.length) return { names: opened, how: "opened" as const };
+      const by = new Map<string, { n: number; last: string }>();
+      for (const { commit: { author: { name, date } } } of rows) { const c = by.get(name) ?? { n: 0, last: "" }; by.set(name, { n: c.n + 1, last: date > c.last ? date : c.last }); }
+      const ranked = [...by].sort((x, y) => y[1].n - x[1].n || y[1].last.localeCompare(x[1].last));
+      return { names: ranked.slice(0, 1).map(r => r[0]), how: ranked[1]?.[1].n === ranked[0]?.[1].n ? "latest" as const : "most" as const };
+    });
+    hit.catch(() => authorCache.delete(key));                                  // a rate limit or a network error may pass
+    authorCache.set(key, hit);
+  }
+  return hit;
+}
+
 /** What a pull request touches in the dataset. */
 export interface PrMapping {
   known: boolean;                                      // the repository is one the dataset holds

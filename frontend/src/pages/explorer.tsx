@@ -247,9 +247,9 @@ export default function ExplorerPage() {
       {virtual.unread > 0 && <p>GitHub sent no diff for {virtual.unread} {virtual.unread === 1 ? "file" : "files"}, so nothing is linked from {virtual.unread === 1 ? "it" : "them"}.</p>}
     </div>
   ) : marks && mapping?.known ? (
-    <p>{marks.busy ? "Matching changed lines…" : <>Marked with <span className="pr-tag">PR</span>: {marks.files} {marks.files === 1 ? "file" : "files"}, and {marks.symbols} types and members.
+    <p>{marks.busy ? "Matching changed lines…" : marks.files === 0 ? <>Nothing to mark: {pr!.files.some(f => /\.(java|kts?)$/.test(f.path)) ? "the changed code is not in the version Atlas analysed (new files, for example)" : "no changed file is Java or Kotlin code"}.</> : <>Marked with <span className="pr-tag">PR</span>: {marks.files} {marks.files === 1 ? "file" : "files"}, and {marks.symbols} types and members.
       {marks.fileOnly.length > 0 && <> {marks.fileOnly.length} of the files could not be matched by line, so only the file is marked.</>}
-      {marks.absent > 0 && <> {marks.absent} changed {marks.absent === 1 ? "file is" : "files are"} not in the explorer (new, or without Java symbols).</>}</>}</p>
+      {marks.absent > 0 && <> {marks.absent} other changed {marks.absent === 1 ? "file is" : "files are"} not in the explorer (new, or not code).</>}</>}</p>
   ) : null;
 
   return (
@@ -261,7 +261,7 @@ export default function ExplorerPage() {
         <p className="text-sm text-slate-600">
           Drill from repositories to modules, packages, files, types, and members. The diagram shows what the selection depends on and what depends on it, added up at its level; switch layers to change which links count.
           For how the code changed over time and who changed it, see the <Link className="text-indigo-600 hover:underline" to="/graph">Graph</Link>.
-          {scope && <ScopeNote>Code structure is the same for everyone, so nothing here is split by person.</ScopeNote>}
+          {scope && <ScopeNote>Code structure is the same for everyone; only the pull request overlay is about this person.</ScopeNote>}
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
@@ -273,7 +273,7 @@ export default function ExplorerPage() {
           {EVIDENCE.map(e => <label key={e} className="inline-flex items-center gap-1"><input type="checkbox" checked={evidence.has(e)} onChange={() => toggleIn("evidence", EVIDENCE, evidence, e, EVIDENCE)} />{e}</label>)}</fieldset>
         <label className="inline-flex items-center gap-1"><input type="checkbox" checked={tests} onChange={e => put({ tests: e.target.checked ? "" : "0" })} />Test files</label>
       </div>
-      <PrBox explorer={prNote} />
+      <PrBox inline explorer={prNote} />
       <nav aria-label="Breadcrumbs" className="text-sm"><ol className="flex flex-wrap items-center gap-1">
         {crumbs.map((c, i) => <li key={c.key || "all"} className="flex items-center gap-1">{i > 0 && <span aria-hidden="true" className="text-slate-400">/</span>}
           {i === crumbs.length - 1 ? <span aria-current="page" className="font-semibold break-all">{c.label}</span> : <button type="button" className="text-indigo-600 hover:underline break-all" onClick={() => pick(c.key)}>{c.label}</button>}</li>)}

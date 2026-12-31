@@ -1,9 +1,11 @@
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Module, loadDbSchemas, loadModules } from "../../lib/data";
 import { PrData, PrMapping, getToken, loadPr, mapPr, parsePr, prKey, setToken } from "../../lib/pr";
 import { resolveImports } from "../../lib/pr-imports";
 import { externalSchema } from "../../lib/pr-schema";
+import { useScope } from "../../lib/scope";
+import PrOwner from "../../components/pr-owner";
 import { labelOf, plural } from "./deps";
 
 /** The pull request in the address (`pr=owner/repo/12`), fetched and mapped onto modules and tables; null while there is none or it is still loading. */
@@ -46,7 +48,15 @@ const FORMATS = "Accepted:\nhttps://github.com/org/repo/pull/1337 (a pull reques
 /** A box above the Code graph and Database views: paste a pull request and what it touches is lit on both. */
 export default function PrBox({ compact: narrow = false, inline = false, explorer }: { compact?: boolean; inline?: boolean; explorer?: ReactNode }) {
   const compact = narrow || inline;
+  const scope = useScope();
   const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null), toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {                                                            // a press anywhere outside the panel closes it
+    if (!open) return;
+    const outside = (e: PointerEvent) => { const t = e.target as Node; if (!panel.current?.contains(t) && !toggle.current?.contains(t)) setOpen(false); };
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, [open]);
   const [params, setParams] = useSearchParams();
   const { pr, mapping, error, loading, reload } = usePrOverlay();
   const [text, setText] = useState(params.get("pr")?.replace(/^(.*)\/(\d+)$/, "$1#$2") ?? "");
@@ -84,6 +94,7 @@ export default function PrBox({ compact: narrow = false, inline = false, explore
         {pr && mapping && (
           <div className="space-y-1" role="region" aria-label="What the pull request touches">
             <p><a className="text-indigo-600 hover:underline" href={pr.url}>{pr.title}</a> <span className="text-slate-500">({pr.state}{pr.number ? `, by ${pr.author}` : ""}; {plural(pr.files.length, "file")})</span></p>
+            {scope && !!pr.number && <PrOwner pr={pr} mapping={mapping} scope={scope} files={explorer !== undefined} />}
             {!own && !mapping.known && pr.sourceInfo && (
               <p>{pr.owner}/{pr.repo} is not one of the repositories Atlas analyses, so its files cannot be placed. Its Java code (read {pr.sourceInfo.read} of {plural(pr.sourceInfo.java, "Java file")}{pr.sourceInfo.read < pr.sourceInfo.java ? ", the largest first" : ""}) has {plural(mapping.zapImports, "import")} of ZAP types
                 {mapping.zapImports ? <> in {plural(mapping.modules.size, "ZAP module")}; they are {explorer !== undefined ? "marked in the diagram and tree" : "lit on the Code graph"}</> : <> (and {plural(mapping.otherImports, "other import")} of the JDK and other libraries)</>}.</p>
@@ -95,7 +106,7 @@ export default function PrBox({ compact: narrow = false, inline = false, explore
               <p>{mapping.dbTypes.length > 0 && <>It uses ZAP's database layer ({mapping.dbTypes.map(t => t.split(".").pop()).join(", ")}). </>}
                 {mapping.schema ? "" : mapping.tables.size > 0 ? `It imports the classes behind ${plural(mapping.tables.size, "core table")}; they are outlined on the Database tab.` : "It imports no class that owns a core table, so no table is outlined on the Database tab, and no Flyway migration or JDO class was found to draw its own."}</p>
             )}
-            {mapping.known && <p>Touches {plural(mapping.modules.size, "module")}{mapping.tables.size ? ` and ${plural(mapping.tables.size, "database table")}` : ""}; they are {explorer !== undefined ? "marked in the diagram and tree" : "lit on the Code graph"}.</p>}
+            {mapping.known && <p>Touches {plural(mapping.modules.size, "module")}{mapping.tables.size ? ` and ${plural(mapping.tables.size, "database table")}` : ""}{explorer !== undefined ? "." : "; they are lit on the Code graph."}</p>}
             {explorer}
             {mapping.modules.size > 0 && compact && !inline && (
               <label className="flex items-center gap-1.5"><input type="checkbox" checked={params.get("prfade") === "1"} onChange={e => put({ prfade: e.target.checked ? "1" : "" })} />Fade the other modules</label>
@@ -119,13 +130,14 @@ export default function PrBox({ compact: narrow = false, inline = false, explore
   if (inline) return (
     <div className="relative text-sm" onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" aria-expanded={open} className="border border-slate-500 rounded px-2.5 py-1 bg-white hover:bg-slate-100" onClick={() => setOpen(o => !o)}>{pr ? "Overlay" : "Overlay a pull request or repository"}{open ? " ▴" : " ▾"}</button>
-        {pr && <span className="text-slate-700">{pr.owner}/{pr.repo}{pr.number ? ` #${pr.number}` : ""}: {mapping?.schema ? plural(mapping.schema.tables.length, "table") : mapping?.known ? `${plural(mapping.tables.size, "table")} touched` : "no tables found"}</span>}
+        <button ref={toggle} type="button" aria-expanded={open} className="border border-slate-500 rounded px-2.5 py-1 bg-white hover:bg-slate-100" onClick={() => setOpen(o => !o)}>{pr ? "Overlay" : "Overlay a pull request or repository"}{open ? " ▴" : " ▾"}</button>
+        {pr && <span className="text-slate-700">{pr.owner}/{pr.repo}{pr.number ? ` #${pr.number}` : ""}: {explorer !== undefined ? `${plural(pr.files.length, "file")}${pr.number ? `, by ${pr.author}` : ""}` : mapping?.schema ? plural(mapping.schema.tables.length, "table") : mapping?.known ? `${plural(mapping.tables.size, "table")} touched` : "no tables found"}</span>}
         {pr && <button type="button" className="text-indigo-600 hover:underline" onClick={copy}>{copied ? "Link copied" : "Copy link"}</button>}
         {pr && <button type="button" className="text-indigo-600 hover:underline" onClick={() => { setText(""); setBad(false); put({ pr: "" }); }}>Clear</button>}
         {loading && <span role="status" className="text-slate-600">Asking GitHub…</span>}
+        {error && !open && <span role="alert" className="text-red-700">{error}</span>}
       </div>
-      {open && <div className="absolute right-0 z-20 mt-1 w-[34rem] max-w-[92vw] max-h-[70vh] overflow-y-auto rounded-xl border border-slate-300 bg-white p-3 shadow-lg" role="group" aria-label="Pull request or repository">{inner}</div>}
+      {open && <div ref={panel} className={`absolute ${explorer !== undefined ? "left-0" : "right-0"} z-20 mt-1 w-[34rem] max-w-[92vw] max-h-[70vh] overflow-y-auto rounded-xl border border-slate-300 bg-white p-3 shadow-lg`} role="group" aria-label="Pull request or repository">{inner}</div>}
     </div>
   );
   return (
