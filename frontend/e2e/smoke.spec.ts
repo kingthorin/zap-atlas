@@ -1479,6 +1479,7 @@ test("file lineage: an earlier name finds the current file and its partners", as
   await expect(page.getByText("Found as an earlier name of this file.")).toBeVisible();
   await expect(page.getByRole("heading", { name: /^Names \(\d+\)$/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: /^Changes with \(\d+\)$/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Who changed this" }).getByRole("listitem").first()).toContainText("commits");
   await page.goto("lineage?repo=zap-extensions");
   await page.getByLabel("Path").fill("CloudMetadataScanRule");
   await expect(page.getByRole("region", { name: "Matching files" })).toBeVisible();
@@ -1637,6 +1638,7 @@ test("symbol page for a method: a call tree of callers and callees, one level at
   await tree.getByRole("button", { name: /^Expand / }).first().click();
   await expect(tree.getByRole("button", { name: /^Collapse / }).first()).toBeVisible();
   await noError(page);
+  await expect(page.getByRole("region", { name: "Who changed this file" }).getByRole("listitem").first()).toContainText("commits");
 });
 
 test("file page: who changed it most, and the same for a package", async ({ page }) => {

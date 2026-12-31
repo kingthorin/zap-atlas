@@ -4,6 +4,7 @@ import LineageLink from "../components/lineage-link";
 import { Relationship, Repo, Symbol, filePathOf, githubBlob, isDeprecated, loadRepos, loadShardIndex, loadSymbolShard } from "../lib/data";
 import { Loading, ErrorBox, CopyForGitHub } from "../components/ui";
 import ScopeNote from "../components/scope-note";
+import AuthorsBox from "../components/authors-box";
 import { CallTree, HierarchyTrees, Members, Neighbourhood } from "../components/type-views";
 import { useScope } from "../lib/scope";
 import { idPath, qv } from "../lib/routes";
@@ -70,7 +71,8 @@ export default function SymbolPage() {
           : `${path}:${sym.start_line}-${sym.end_line}`}
           {" "}<Link className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100" to={`/file?repo=${qv(repoName)}&path=${qv(path)}`}>File</Link> <LineageLink repo={repoName} path={path} /></dd>
       </dl>
-      {scope && <p className="text-sm text-slate-600"><ScopeNote>A symbol's members, hierarchy, and links are the same for everyone, so nothing here is split by person.</ScopeNote></p>}
+      {scope && <p className="text-sm text-slate-600"><ScopeNote>A symbol's members, hierarchy, and links are the same for everyone, so only the list of authors marks this person.</ScopeNote></p>}
+      <AuthorsBox repo={repoName} paths={[path]} title="Who changed this file" />
       {isType && <><Members id={id} symbols={data.symbols} /><HierarchyTrees id={id} /><Neighbourhood id={id} rels={data.rels} /></>}
       {isCallable && <CallTree id={id} />}
       <section><h2 className="text-lg font-semibold mb-1">Outgoing ({out.length})</h2>

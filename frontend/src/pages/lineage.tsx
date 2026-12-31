@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Lineage, Repo, githubBlob, loadLineage, loadRepos } from "../lib/data";
 import { PedigreeIcon } from "../components/lineage-link";
+import AuthorsBox from "../components/authors-box";
 import { Loading, ErrorBox } from "../components/ui";
 import { qv } from "../lib/routes";
 
@@ -61,6 +62,7 @@ export default function LineagePage() {
               <ul className="text-sm font-mono break-all">{matches.map(p => <li key={p}><Link className="text-indigo-600 hover:underline" to={`/lineage?repo=${repo}&path=${qv(p)}`}>{p}</Link></li>)}</ul></section>
           )}
           {!row && path && <p className="text-sm italic text-slate-500">No lineage for {path} in {repo}: it has no rename and no regular partners, or it is a translation or binary.</p>}
+          {row && current && !row.deleted && <AuthorsBox repo={repo} paths={[current]} />}
           {row && current && (
             <section aria-label="Lineage" className="space-y-3">
               <h2 className="font-mono text-sm break-all">{repoRow && !row.deleted ? <a className="text-indigo-600 hover:underline" href={githubBlob(repoRow, current)}>{current}</a> : current}</h2>
